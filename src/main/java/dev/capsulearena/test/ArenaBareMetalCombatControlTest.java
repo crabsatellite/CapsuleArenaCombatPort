@@ -9,6 +9,11 @@ import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.neoforge.network.PacketDistributor;
 import dev.capsulearena.CapsuleArena;
 import dev.capsulearena.client.ClientSetup;
+import dev.capsulearena.client.camera.ArenaCameraController;
+import dev.capsulearena.client.camera.ArenaMouseInputController;
+import dev.capsulearena.client.camera.SourceMouseProfile;
+import dev.capsulearena.client.camera.SourceMouseTestAccess;
+import dev.capsulearena.client.camera.SourceOrbitCamera;
 import dev.capsulearena.combat.AttackState;
 import dev.capsulearena.entity.UnitEntity;
 import dev.capsulearena.entity.ArenaProjectileEntity;
@@ -37,6 +42,8 @@ public final class ArenaBareMetalCombatControlTest {
     private static long ignoredShotEdgesBefore;
     private static int slotStage;
     private static String projectionFailure;
+    private static int scopedProbeTarget = -1;
+    private static boolean scopedLockSampling, scopedAimMeasured;
     private static final StringBuilder PROJECTIONS=new StringBuilder("sample,stage,stageTick,fovDegrees,m11,scoped,scopeSequence\n");
 
     private ArenaBareMetalCombatControlTest() {}
@@ -75,6 +82,7 @@ public final class ArenaBareMetalCombatControlTest {
             case CHECK_ITEM -> checkItem();
             case SELECT_SNIPER -> selectSniper();
             case HOLD_SCOPE -> waitForScope();
+            case CHECK_SCOPED_LOCK_AIM -> checkScopedLockAim();
             case FIRE_SNIPER -> fireSniper();
             case WAIT_SNIPER_RESULT -> waitForSniperResult();
             case RELEASE_SCOPE -> waitForScopeRelease();
@@ -296,19 +304,79 @@ public final class ArenaBareMetalCombatControlTest {
                 && owner.getSyncedAttackFsmState() == AttackState.SNIPING
                 && stageTicks >= 45 && Math.abs(lastRenderedFov-7.5)<0.001) {
             if(owner.getSourceCameraScopeSequence()!=1){fail("held/repeat/release produced an extra scope transition");return finish();}
-            advance(Stage.FIRE_SNIPER);
+            advance(Boolean.getBoolean("capsulearena.tests.scopedLockAim") ? Stage.CHECK_SCOPED_LOCK_AIM : Stage.FIRE_SNIPER);
         }
         return null;
     }
 
+    private static Integer checkScopedLockAim() {
+        var mc = Minecraft.getInstance();
+        var owner = currentMachine();
+        if (owner == null || owner.getSyncedAttackFsmState() != AttackState.SNIPING) return null;
+        if (scopedAimMeasured) {
+            ArenaEvidenceCapture.still("scoped-lock-aim");
+            stopScopedLockProbe();
+            advance(Stage.FIRE_SNIPER);
+            return null;
+        }
+        if (scopedProbeTarget < 0) {
+            var aligned = findAlignedTarget(owner);
+            if (!(aligned instanceof UnitEntity target)) return null;
+            scopedProbeTarget = target.getId();
+            ArenaMouseInputController.beginDeterministicTest(SourceMouseProfile.load());
+            scopedLockSampling = true;
+            mc.player.setYRot(24);
+            mc.player.setXRot(6);
+            mc.options.keyUse.setDown(true);
+            return null;
+        }
+        if (owner.getLockedTargetId() != scopedProbeTarget
+                || !(mc.level.getEntity(scopedProbeTarget) instanceof UnitEntity target)) return null;
+        var view = ArenaCameraController.lastViewObservation();
+        if (view == null || !view.ownerUuid().equals(owner.getStringUUID())) return null;
+        var camera = mc.gameRenderer.getMainCamera();
+        float partial = mc.getTimer().getGameTimeDeltaPartialTick(false);
+        var aim = target.getPosition(partial);
+        var horizontal = aim.subtract(owner.getPosition(partial));
+        var direction = camera.getLookVector();
+        var eyeToTarget = aim.add(0, dev.capsulearena.hud.ArenaTargetReticlePlan.sourceUnitPivotOffsetBlocks(
+                target.getSourceModelBaseScaleRaw()), 0).subtract(camera.getPosition());
+        double expectedYaw = mc.player.getYRot() + net.minecraft.util.Mth.wrapDegrees(
+                Math.toDegrees(Math.atan2(-horizontal.x, horizontal.z)) - mc.player.getYRot()) / 30;
+        double pitchError = Math.atan2(direction.y(), Math.hypot(direction.x(), direction.z()))
+                - Math.atan2(eyeToTarget.y, eyeToTarget.horizontalDistance());
+        double expectedPitch = Math.toDegrees(view.sourcePitch() + pitchError / 6 - SourceOrbitCamera.DEFAULT_PITCH);
+        long before = ArenaMouseInputController.nativeUpdates();
+        ((SourceMouseTestAccess)(Object)mc.mouseHandler).capsulearena$injectMouseMotion(0, 0, 1f / 60);
+        if (ArenaMouseInputController.nativeUpdates() != before + 1
+                || Math.abs(mc.player.getYRot() - expectedYaw) > .02
+                || Math.abs(mc.player.getXRot() - expectedPitch) > .02) {
+            fail("scoped lock expected yaw/pitch " + expectedYaw + "/" + expectedPitch
+                    + " but observed " + mc.player.getYRot() + "/" + mc.player.getXRot());
+            return finish();
+        }
+        scopedAimMeasured = true;
+        return null;
+    }
+
+    private static void stopScopedLockProbe() {
+        if (!scopedLockSampling) return;
+        scopedLockSampling = false;
+        Minecraft.getInstance().options.keyUse.setDown(false);
+        ArenaMouseInputController.endDeterministicTest();
+    }
+
     private static Integer fireSniper() {
-        if (stageTicks < 10) return null;
         UnitEntity owner = currentMachine();
         if (owner == null) return null;
-        Minecraft.getInstance().player.setYRot(0.0f);
-        Minecraft.getInstance().player.setXRot(0.0f);
+        var mc = Minecraft.getInstance();
+        mc.player.setYRot(0.0f);
+        mc.player.setXRot(0.0f);
         owner.setYRot(0.0f);
         owner.setXRot(0.0f);
+        // The normal client publishes its rendered camera on subsequent updates.
+        // Let the corrected view reach the server before sending the fire edge.
+        if (stageTicks < 10 || Math.abs(mc.gameRenderer.getMainCamera().getLookVector().x()) > .02) return null;
         LivingEntity target = findAlignedTarget(owner);
         if (target != null) {
             targetId = target.getId();
@@ -504,6 +572,7 @@ public final class ArenaBareMetalCombatControlTest {
     }
 
     private static Integer finish() {
+        stopScopedLockProbe();
         releaseInputs();
         removeSideTargets();
         projectionActive=false;
@@ -534,6 +603,6 @@ public final class ArenaBareMetalCombatControlTest {
 
     private enum Stage {
         PREPARE, WAIT_SOURCE, HOLD_RIGHT_LOCK, MOVEMENT_KEYS_KEEP_LOCK, RELEASE_RIGHT_LOCK, SELECT_ITEM, CHECK_ITEM, SELECT_SNIPER,
-        HOLD_SCOPE, FIRE_SNIPER, WAIT_SNIPER_RESULT, RELEASE_SCOPE, SECOND_SCOPE, SWITCH_WEAPON, EXIT_PILOT, COMPLETE
+        HOLD_SCOPE, CHECK_SCOPED_LOCK_AIM, FIRE_SNIPER, WAIT_SNIPER_RESULT, RELEASE_SCOPE, SECOND_SCOPE, SWITCH_WEAPON, EXIT_PILOT, COMPLETE
     }
 }

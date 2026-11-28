@@ -76,7 +76,7 @@ public final class ArenaMouseInputController {
                 pitch=SourceCameraInputKernel.applyPitch(pitch,rates.pitchRate(),true);
             }
             previousAutoLock=autoLockHeld(mc, g);
-            if (previousAutoLock && enabled && !exempt && !mc.isPaused() && !g.sourceMeleeOwnsFacing())
+            if (previousAutoLock && enabled && !mc.isPaused() && !g.sourceMeleeOwnsFacing())
                 aimAtLockedTarget(mc, g);
             nativeUpdates++;
             if(clock.deadline()<=0)break;
