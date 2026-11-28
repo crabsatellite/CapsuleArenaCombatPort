@@ -47,6 +47,7 @@ public final class ArenaDeliveryClientTest {
         public boolean mobImpact(){return suffix.equals("impact_mob");}
         public boolean unit10058ShieldRegression(){return unit.equals("10058")&&kind==WeaponDeliveryKind.RAPID_BEAM&&!impact();}
         public boolean rapid() { return kind == WeaponDeliveryKind.RAPID_BEAM || kind == WeaponDeliveryKind.RAPID_BALLISTIC; }
+        public boolean sourceHitWithoutHurtAction() { return weapon == 41002 || weapon == 41003; }
     }
     public static final List<Case> CASES = List.of(
             new Case("10001", 1, 41002, WeaponDeliveryKind.BEAM, 12),
@@ -93,7 +94,7 @@ public final class ArenaDeliveryClientTest {
     private static int stage, ticks, failures, ownerId, targetId, ammoBefore, minimumAmmo, soundBefore;
     private static boolean arranged, restoring, done, cleanupPassed, actionRendered, movingActorRendered, damageSeen;
     private static boolean ordinaryRangedHitSoundSuppressed;
-    private static int targetObsSoundBefore;
+    private static int targetObsSoundBefore, targetReactionBefore;
     private static long firstDamageTick = -1;
     private static boolean targetObsSoundVerified;
     private static boolean nodeBankReselected;
@@ -185,7 +186,7 @@ public final class ArenaDeliveryClientTest {
         stage = ticks = failures = 0; ownerId = targetId = -1;
         arranged = restoring = done = cleanupPassed = actionRendered = movingActorRendered = damageSeen = false;
         ordinaryRangedHitSoundSuppressed = false;
-        targetObsSoundBefore = 0;
+        targetObsSoundBefore = targetReactionBefore = 0;
         firstDamageTick = -1;
         targetObsSoundVerified = false;
         nodeBankReselected=false;
@@ -262,6 +263,12 @@ public final class ArenaDeliveryClientTest {
                 }
                 ammoBefore = minimumAmmo = sample.ammo(); soundBefore = sample.sounds();
                 declaredPrimarySound = sample.primarySound();
+                if (active.sourceHitWithoutHurtAction() && !active.mobImpact()) {
+                    var source = g.getAttackFSM().getWeaponSlot(active.slot()).getSourceProfile();
+                    if (source.hurtTypeRaw() != 0 || source.stunBaseRaw() != 0 || source.stunFinalRaw() != 0
+                            || source.specialFeatureId() != 0)
+                        throw new IllegalStateException("zero-hurt weapon fixture differs from its authored input");
+                }
                 if (mc.level.getEntity(targetId) instanceof UnitEntity victim) {
                     // Baseline on the client immediately before the real
                     // attack; the integrated server and render thread share
@@ -269,6 +276,7 @@ public final class ArenaDeliveryClientTest {
                     // can otherwise include fixture-load sounds.
                     targetObsSoundBefore = dev.capsulearena.animation.obs.ObsEventProcessor
                             .soundSequence(victim.getId());
+                    targetReactionBefore = victim.getSourceReactionSequence();
                 }
                 // Public lock action, not a target-id setter; the original lock
                 // resolver and C2S packet decide whether this target is legal.
@@ -399,11 +407,14 @@ public final class ArenaDeliveryClientTest {
                         ? sample.sounds() == soundBefore : sample.sounds() > soundBefore;
                 if (!damageSeen || !actionRendered || minimumAmmo >= ammoBefore || !primarySoundMatches)
                     throw new IllegalStateException("damage/render/ammo/audio causal evidence missing");
-                if (target instanceof UnitEntity && !active.mobImpact()
-                        && !targetObsSoundVerified && ticks < 30) return null;
-                if (target instanceof UnitEntity && !active.mobImpact()
-                        && !targetObsSoundVerified)
-                    throw new IllegalStateException("target hurt OBS sound was not observed in the damage window");
+                if (target instanceof UnitEntity && !active.mobImpact()) {
+                    if (!targetObsSoundVerified && ticks < 30) return null;
+                    if (active.sourceHitWithoutHurtAction()) {
+                        ArenaEvidenceCapture.still(active.scenario() + "-damage-without-hurt");
+                    } else if (!targetObsSoundVerified) {
+                        throw new IllegalStateException("target hurt OBS sound was not observed in the damage window");
+                    }
+                }
                 if(active.suffix().equals("node_double_sided")) {
                     // Literal3127 Box01..14 are descendants of BS. Source groups
                     // are [BS,Tube_R,BS,BS]; ranged slot1 correctly hides BS.
@@ -441,6 +452,17 @@ public final class ArenaDeliveryClientTest {
     private static void observeTargetHurtSound(Minecraft mc) {
         if (!damageSeen || targetObsSoundVerified
                 || !(mc.level.getEntity(targetId) instanceof UnitEntity victim)) return;
+        if (active.sourceHitWithoutHurtAction()) {
+            // The original zero-hurt command changes HP without starting a victim OBS action.
+            boolean victimHurtChannelStarted = SOUNDS.stream().anyMatch(sound ->
+                    sound instanceof dev.capsulearena.client.audio.SourceObsSoundInstance obs
+                            && obs.sourceEvent() != null
+                            && obs.sourceEvent().entityId() == victim.getId()
+                            && "victim-hurt-obs".equals(obs.sourceEvent().producer()));
+            if (victim.getSourceReactionSequence() != targetReactionBefore || victimHurtChannelStarted)
+                throw new IllegalStateException("zero-hurt hit started an unexpected victim reaction");
+            return;
+        }
         int sequence = dev.capsulearena.animation.obs.ObsEventProcessor.soundSequence(victim.getId());
         if (sequence <= targetObsSoundBefore) return;
         String producer = dev.capsulearena.animation.obs.ObsEventProcessor
@@ -686,6 +708,13 @@ public final class ArenaDeliveryClientTest {
         var target = g.level().getEntity(targetId) instanceof UnitEntity t ? t : null;
         row.addProperty("clientTargetHp", target == null ? 0 : target.getHealth());
         if (target != null) {
+            row.addProperty("targetReactionAction", target.getSourceReactionAction());
+            row.addProperty("targetReactionSequence", target.getSourceReactionSequence());
+            row.addProperty("targetReactionStage", target.getSourceReactionStage().name());
+            row.addProperty("targetReactionFrame", target.getSourceReactionFrame());
+            row.addProperty("targetReactionStartTick", target.getSourceReactionStartTick());
+            row.addProperty("targetRenderedAnimation", String.valueOf(
+                    UnitMeshRenderer.lastRenderedAnimation(target.getId())));
             row.addProperty("targetObsSoundSequence",
                     dev.capsulearena.animation.obs.ObsEventProcessor.soundSequence(target.getId()));
             row.addProperty("targetObsSoundId",
@@ -1131,6 +1160,7 @@ public final class ArenaDeliveryClientTest {
             receipt.addProperty("unit", active.unit()); receipt.addProperty("slot", active.slot()); receipt.addProperty("weapon", active.weapon());
             receipt.addProperty("delivery", active.kind().getId()); receipt.addProperty("passed", failures == 0 && cleanupPassed);
             receipt.addProperty("cleanupPassed", cleanupPassed); receipt.addProperty("initialTargetHp", targetHealthBefore);
+            receipt.addProperty("sourceHitWithoutHurtAction", active.sourceHitWithoutHurtAction() && !active.mobImpact());
             receipt.addProperty("targetEntityType",active.mobImpact()?"minecraft:iron_golem":"capsulearena:unit");
             if(active.mobImpact())receipt.addProperty("vanillaDamageSourceOwnerMatches",mobDamageAttributed);
             receipt.addProperty("ammoBefore", ammoBefore); receipt.addProperty("minimumAmmo", minimumAmmo);
