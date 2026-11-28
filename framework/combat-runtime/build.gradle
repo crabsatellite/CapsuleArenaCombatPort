@@ -1,0 +1,31 @@
+plugins { id 'java-library' }
+group='dev.combatcontent'
+version='0.16.0-SNAPSHOT'
+base { archivesName='combat-runtime' }
+java.toolchain.languageVersion=JavaLanguageVersion.of(21)
+def nativePlatform = System.getProperty('os.name').startsWith('Windows') ? 'windows-amd64' : 'linux-amd64'
+def nativeName = nativePlatform.startsWith('windows') ? 'lua50-bridge.dll' : 'liblua50-bridge.so'
+def nativeResources = layout.buildDirectory.dir('generated/native-resources')
+def nativeLua = tasks.register('buildLua50', Exec) {
+    def archive = providers.gradleProperty('lua50Archive').orElse(layout.projectDirectory.file('native/vendor/lua-5.0.3.tar.gz').asFile.absolutePath)
+    inputs.file(archive)
+    inputs.files(fileTree('native'))
+    outputs.dir(nativeResources)
+    def javaHome = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(21) }
+    commandLine 'python', file('native/build_lua50.py'), '--archive', archive.get(),
+            '--output', nativeResources.get().file('natives/' + nativePlatform + '/' + nativeName).asFile,
+            '--java', javaHome.get().metadata.installationPath.asFile
+}
+sourceSets.main.resources.srcDir(nativeResources)
+tasks.named('processResources').configure { dependsOn nativeLua }
+repositories { mavenCentral() }
+dependencies {
+    api project(':content-protocol')
+    api project(':combat-kernel')
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    implementation 'com.google.code.gson:gson:2.10.1'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+tasks.named('jar').configure { manifest { attributes 'Automatic-Module-Name':'dev.combatcontent.runtime' } }
+tasks.withType(JavaCompile).configureEach { options.encoding='UTF-8' }
+tasks.withType(Test).configureEach { inputs.dir('../content-protocol/examples').withPathSensitivity(PathSensitivity.RELATIVE);useJUnitPlatform();maxHeapSize='512m';jvmArgs '-Djava.awt.headless=true','-XX:ActiveProcessorCount=2' }

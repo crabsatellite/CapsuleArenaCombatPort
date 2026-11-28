@@ -1,0 +1,16 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.capsulearena.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": ["GameTestSpacingMixin", "GameTestEnclosureMixin", "GameTestSelectionMixin", "PlayerListTestAccessor",
+    "CinematicVictimMovementMixin", "CinematicVictimAiMixin", "ReactionRouteConnectionMixin", "SourceBattleRespawnVehicleMixin",
+    "UnitWaterSplashMixin"],
+  "client": ["CameraMixin", "GameRendererMixin", "MouseHandlerMixin", "KeyboardHandlerMixin", "PilotedPlayerRenderMixin",
+    "CarriedItemSynchronizer",
+    "PilotKeyMappingClicks",
+    "SourceSoundChannelMixin", "SourceSoundEngineMixin",
+    "SourceSoundManagerTestAccessor", "SourceSoundEngineTestAccessor", "SourceSoundBufferTestAccessor", "ShowcasePresentationMixin",
+    "SourceSoundManagerBufferAccessor", "SourceSoundEngineBufferAccessor", "CreativeInventoryTestAccessor", "ReactionRouteClientListenerMixin"],
+  "injectors": {"defaultRequire": 1}
+}

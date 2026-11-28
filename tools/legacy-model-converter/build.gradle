@@ -1,0 +1,195 @@
+plugins { id 'application' }
+group = 'private.compatibility'
+version = '0.9.0-SNAPSHOT'
+base { archivesName = 'legacy-model-converter' }
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+repositories { mavenCentral() }
+application { mainClass = 'dev.capsulearena.tools.convert.ModelConverterCli' }
+
+dependencies {
+    implementation project(':content-protocol')
+    implementation 'com.google.code.gson:gson:2.10.1'
+    implementation 'org.slf4j:slf4j-api:2.0.12'
+    compileOnly 'org.jetbrains:annotations:26.0.2'
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// Compile the SAME existing decoder sources, not a divergent second parser.
+// Move their ownership out of the host only when the legacy provider is retired.
+sourceSets.main.java {
+    srcDir '../../src/main/java'
+    include 'dev/capsulearena/tools/convert/**'
+    ['ZoaModParser','ZoaModFile','ZoaBone','ZoaMesh','ZoaMaterial','ZoaVertex','SourceModelCommonBounds','SourceModelRigProjection','SourceModelGeometryProjection','ZoaAniParser','ZoaAniFile','SourceAniLayout','SourceAniRigProjection'].each {
+        include "dev/capsulearena/format/${it}.java"
+    }
+    ['ObsDataStore','ObsAnimationData','ObsResourceTable','AnimEventDef','AnimEventType','SourceObsFrameQuery','SourceObsApiIdentity','SourcePresentationProjection'].each {
+        include "dev/capsulearena/animation/obs/${it}.java"
+    }
+}
+// The tools read and write content under the namespace and media root its descriptor declares
+// (-PcontentIdentity, default: the project's content/original/content-identity.json).
+def toolContentIdentity = rootProject.file(providers.gradleProperty('contentIdentity').getOrElse('content/original/content-identity.json')).absolutePath
+tasks.withType(JavaExec).configureEach { systemProperty 'capsulearena.content.identity', toolContentIdentity }
+tasks.withType(Test).configureEach { systemProperty 'capsulearena.content.identity', toolContentIdentity }
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
+    maxHeapSize = '512m'
+    jvmArgs '-Djava.awt.headless=true', '-XX:ActiveProcessorCount=2'
+}
+
+tasks.register('verifyPlayPacks', JavaExec) {
+    description = 'Verify a deployed pack collection and optionally compare it with another installation'
+    dependsOn classes
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = application.mainClass
+    maxHeapSize = '1g'
+    jvmArgs '-Djava.awt.headless=true', '-XX:ActiveProcessorCount=2'
+    args '--verify-play-packs', providers.gradleProperty('serverPacks').getOrElse('')
+    if (providers.gradleProperty('clientPacks').isPresent()) args providers.gradleProperty('clientPacks').get()
+}
+
+tasks.register('exportPlayPacks', JavaExec) {
+    description = 'Export units, clips, models and resources together into a new pack collection'
+    dependsOn classes
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = application.mainClass
+    maxHeapSize = '3g'
+    jvmArgs '-Djava.awt.headless=true', '-XX:ActiveProcessorCount=2'
+    def inputRoot = providers.gradleProperty('unitPackContentRoot').getOrElse('')
+    if (inputRoot) systemProperty 'capsulearena.content.identity', new File(file(inputRoot), 'content-identity.json').absolutePath
+    args '--play-packs', inputRoot, providers.gradleProperty('unitPackOutput').getOrElse(''),
+            providers.gradleProperty('unitPackLicense').getOrElse('')
+}
+
+tasks.register('importAudioPack', JavaExec) {
+    dependsOn classes
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = application.mainClass
+    maxHeapSize = '512m'
+    jvmArgs '-Djava.awt.headless=true', '-XX:ActiveProcessorCount=2'
+    args '--audio-pack', providers.gradleProperty('audioImportRecipe').getOrElse(''), providers.gradleProperty('audioImportOutput').getOrElse('')
+}
+
+tasks.register('importScriptAiPack', JavaExec) {
+    description = 'Validate and package one externally prepared script AI document without executing it'
+    dependsOn classes
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = application.mainClass
+    maxHeapSize = '512m'
+    jvmArgs '-Djava.awt.headless=true', '-XX:ActiveProcessorCount=2'
+    args '--script-ai-pack', providers.gradleProperty('aiProgram').getOrElse(''),
+            providers.gradleProperty('aiPackOutput').getOrElse(''),
+            providers.gradleProperty('aiPackId').getOrElse(''),
+            providers.gradleProperty('aiPackLicense').getOrElse('')
+    def mesh = providers.gradleProperty('aiNavigationMesh')
+    if (mesh.isPresent()) args mesh.get()
+}
+tasks.register('importMapStartPack', JavaExec) {
+    description = 'Validate and package prepared map start pose and placement documents'
+    dependsOn classes
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = application.mainClass
+    maxHeapSize = '512m'
+    jvmArgs '-Djava.awt.headless=true', '-XX:ActiveProcessorCount=2'
+    args '--map-start-pack', providers.gradleProperty('mapStartDocuments').getOrElse(''),
+            providers.gradleProperty('mapStartOutput').getOrElse(''),
+            providers.gradleProperty('mapStartPackId').getOrElse(''),
+            providers.gradleProperty('mapStartLicense').getOrElse('')
+}
+tasks.register('importAnimationCurves', JavaExec) {
+    dependsOn classes
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = application.mainClass
+    maxHeapSize = '512m'
+    jvmArgs '-Djava.awt.headless=true', '-XX:ActiveProcessorCount=2'
+    args '--animation-curves', providers.gradleProperty('animationImportRecipe').getOrElse(''), providers.gradleProperty('animationImportOutput').getOrElse('')
+}
+tasks.register('importAnimationRigs', JavaExec) {
+    dependsOn classes
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = application.mainClass
+    maxHeapSize = '512m'
+    jvmArgs '-Djava.awt.headless=true', '-XX:ActiveProcessorCount=2'
+    args '--animation-rigs', providers.gradleProperty('animationImportRecipe').getOrElse(''), providers.gradleProperty('animationImportOutput').getOrElse('')
+}
+
+tasks.register('importModelRigs', JavaExec) {
+    dependsOn classes
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = application.mainClass
+    maxHeapSize = '512m'
+    jvmArgs '-Djava.awt.headless=true', '-XX:ActiveProcessorCount=2'
+    args '--model-rigs', providers.gradleProperty('modelRigImportRecipe').getOrElse(''), providers.gradleProperty('modelRigImportOutput').getOrElse('')
+}
+
+tasks.register('importModelInputs', JavaExec) {
+    dependsOn classes
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = application.mainClass
+    maxHeapSize = '512m'
+    jvmArgs '-Djava.awt.headless=true', '-XX:ActiveProcessorCount=2'
+    args '--model-inputs', providers.gradleProperty('modelRigImportRecipe').getOrElse(''), providers.gradleProperty('modelRigImportOutput').getOrElse('')
+}
+
+tasks.register('importModelPrograms', JavaExec) {
+    dependsOn classes
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = application.mainClass
+    maxHeapSize = '512m'
+    jvmArgs '-Djava.awt.headless=true', '-XX:ActiveProcessorCount=2'
+    args '--model-programs', providers.gradleProperty('modelRigImportRecipe').getOrElse(''), providers.gradleProperty('modelRigImportOutput').getOrElse('')
+}
+
+// Original units and engine tables -> protocol packs (unit documents, table fragments).
+tasks.register('exportUnitPacks', JavaExec) {
+    dependsOn classes
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = application.mainClass
+    maxHeapSize = '3g'
+    jvmArgs '-Djava.awt.headless=true', '-XX:ActiveProcessorCount=2'
+    args '--unit-packs', providers.gradleProperty('unitPackContentRoot').getOrElse(''),
+            providers.gradleProperty('unitPackOutput').getOrElse(''), providers.gradleProperty('unitPackLicense').getOrElse('')
+}
+// Original clips -> shared clip packs (curves, rig metadata, layout proof, media index).
+// Builds a new unit's engine pack from its generic pack and unit spec (-PunitSpec, -PunitPackOutput).
+tasks.register('buildUnitPack', JavaExec) {
+    dependsOn classes
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = application.mainClass
+    maxHeapSize = '2g'
+    jvmArgs '-Djava.awt.headless=true', '-XX:ActiveProcessorCount=2'
+    args '--build-unit', providers.gradleProperty('unitSpec').getOrElse(''), providers.gradleProperty('unitPackOutput').getOrElse('')
+}
+tasks.register('exportClipPacks', JavaExec) {
+    dependsOn classes
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = application.mainClass
+    maxHeapSize = '2g'
+    jvmArgs '-Djava.awt.headless=true', '-XX:ActiveProcessorCount=2'
+    args '--clip-packs', providers.gradleProperty('unitPackContentRoot').getOrElse(''),
+            providers.gradleProperty('unitPackOutput').getOrElse(''), providers.gradleProperty('unitPackLicense').getOrElse('')
+}
+// Original models and OBS carriers -> shared model packs (geometry and presentation documents).
+tasks.register('exportModelPacks', JavaExec) {
+    dependsOn classes
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = application.mainClass
+    maxHeapSize = '3g'
+    jvmArgs '-Djava.awt.headless=true', '-XX:ActiveProcessorCount=2'
+    args '--model-packs', providers.gradleProperty('unitPackContentRoot').getOrElse(''),
+            providers.gradleProperty('unitPackOutput').getOrElse(''), providers.gradleProperty('unitPackLicense').getOrElse('')
+}
+// The rest of the original content (standard media and effect files) -> a resource pack in the packs root.
+tasks.register('exportResourcePacks', JavaExec) {
+    dependsOn classes
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = application.mainClass
+    maxHeapSize = '1g'
+    jvmArgs '-Djava.awt.headless=true', '-XX:ActiveProcessorCount=2'
+    args '--resource-packs', providers.gradleProperty('unitPackContentRoot').getOrElse(''),
+            providers.gradleProperty('unitPackOutput').getOrElse(''), providers.gradleProperty('unitPackLicense').getOrElse('')
+}

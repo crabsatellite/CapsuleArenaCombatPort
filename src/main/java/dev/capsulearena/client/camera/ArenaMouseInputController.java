@@ -1,0 +1,184 @@
+package dev.capsulearena.client.camera;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import dev.capsulearena.client.ClientSetup;
+import dev.capsulearena.combat.AttackState;
+import dev.capsulearena.entity.UnitEntity;
+
+/** Native ordinary mouse consumer with explicit Minecraft clock/focus/state adapters. */
+public final class ArenaMouseInputController {
+    private static SourceMouseProfile profile=SourceMouseProfile.load();
+    private static UnitEntity owner;
+    private static LocalPlayer ownerPlayer;
+    private static SourceInputClock.State clock=SourceInputClock.State.initial();
+    private static SourceCameraInputKernel.State rates=SourceCameraInputKernel.State.ZERO;
+    private static float yaw,pitch,lastPlayerYaw,lastPlayerPitch;
+    private static double pendingX,pendingY;
+    private static boolean previousAutoLock,capturedMotion;
+    private static int observedDisableSequence;
+    private static long nativeUpdates,consumerCalls;
+    private static boolean deterministicTest,injectedTestCall;
+    private ArenaMouseInputController() {}
+
+    /** Called before vanilla sensitivity, cinematic smoothing, or Player.turn. */
+    public static boolean consume(double dx,double dy,double elapsedSeconds) {
+        Minecraft mc=Minecraft.getInstance();
+        if(mc.player==null || !(mc.player.getVehicle() instanceof UnitEntity g)) {
+            reset();return false;
+        }
+        if(deterministicTest && !injectedTestCall)return true;
+        if(!Double.isFinite(dx)||!Double.isFinite(dy)||!Double.isFinite(elapsedSeconds)||elapsedSeconds<0)
+            throw new IllegalArgumentException("nonfinite mouse input/time");
+        consumerCalls++;
+        if(owner!=g || ownerPlayer!=mc.player || Float.floatToIntBits(lastPlayerYaw)!=Float.floatToIntBits(mc.player.getYRot())
+                || Float.floatToIntBits(lastPlayerPitch)!=Float.floatToIntBits(mc.player.getXRot())) {
+            // Teleports, server corrections and explicit pose fixtures are separate
+            // Minecraft orientation producers. Do not drag stale mouse inertia across them.
+            owner=g;ownerPlayer=mc.player;clock=SourceInputClock.State.initial();rates=SourceCameraInputKernel.State.ZERO;
+            yaw=(float)Math.toRadians(mc.player.getYRot());
+            pitch=(float)Math.toRadians(mc.player.getXRot())+SourceOrbitCamera.DEFAULT_PITCH;
+            pendingX=0;pendingY=0;capturedMotion=false;
+            previousAutoLock=autoLockHeld(mc, g);
+            observedDisableSequence=g.getSourceCameraDisableSequence();
+        }
+        int cameraActions=ClientSetup.cameraActionMask();
+        capturedMotion|=dx!=0 || dy!=0 || cameraActions!=0;
+        if(observedDisableSequence!=g.getSourceCameraDisableSequence()) {
+            // Preserve a native disable/enable pair even when both occurred
+            // inside one server tick and only the final enabled flag is visible.
+            rates=SourceCameraInputKernel.State.ZERO;
+            observedDisableSequence=g.getSourceCameraDisableSequence();
+        }
+        pendingX+=dx;pendingY+=dy;
+        var result=SourceInputClock.advance(clock,(float)elapsedSeconds);
+        clock=result.state();
+        int debtSteps=0;
+        while(result.accepted()) {
+            int x=integerPart(pendingX),y=integerPart(pendingY);
+            // Native device reads return integer counts. Preserve fractional GLFW
+            // motion as residual; never repeat or arbitrarily split one delta.
+            pendingX-=x;pendingY-=y;
+            AttackState action=g.getSyncedAttackFsmState();
+            boolean enabled=g.isSourceCameraInputEnabled();
+            // 6703A0/6703B0 distinguish unit+9C8 movement from unit+9CC attack.
+            // 68D00D..68D01F maps attack+70 to raw state 5 (Sniping).
+            boolean exempt=action==AttackState.SNIPING;
+            // Explicitly bound MC keys feed the four signed native actions.
+            // Only source-backed Feature2 supplies E90 bit1. Other baseline
+            // flags, device axes and auxiliary yaw remain separate producers.
+            var input=new SourceCameraInputKernel.Input(x,y,profile.mouseSettingRaw208(),profile.keyboardSettingRaw20C(),
+                    cameraActions,0,0,0,0,0,0,g.getSourceCameraInputScale(),g.getSourceCameraFeatureFlags(),profile.invertMouseY(),profile.invertKeyboardY(),
+                    enabled,mc.isPaused(),previousAutoLock?1:0,exempt,0);
+            var updated=SourceCameraInputKernel.update(rates,input);rates=updated.state();
+            if(updated.advancesController()) {
+                yaw=SourceCameraInputKernel.applyYaw(yaw,rates.yawRate(),true);
+                pitch=SourceCameraInputKernel.applyPitch(pitch,rates.pitchRate(),true);
+            }
+            previousAutoLock=autoLockHeld(mc, g);
+            if (previousAutoLock && enabled && !exempt && !mc.isPaused() && !g.sourceMeleeOwnsFacing())
+                aimAtLockedTarget(mc, g);
+            nativeUpdates++;
+            if(clock.deadline()<=0)break;
+            // C4D1F0 does not render while update debt is positive. Replay those
+            // immediate pump iterations with an empty new mouse poll, not duplicated counts.
+            if(++debtSteps>120)throw new IllegalStateException("source input deadline exceeded its two-second reset bound");
+            result=SourceInputClock.advance(clock,0);clock=result.state();
+        }
+        if(capturedMotion) {
+            mc.player.setYRot((float)Math.toDegrees(yaw));
+            mc.player.setXRot((float)Math.toDegrees(pitch-SourceOrbitCamera.DEFAULT_PITCH));
+        }
+        lastPlayerYaw=mc.player.getYRot();lastPlayerPitch=mc.player.getXRot();
+        return true;
+    }
+    static boolean autoLockHeld(Minecraft mc, UnitEntity g) {
+        return mc.screen == null && mc.options.keyUse.isDown()
+                && !g.isSourceKnockdownAttackBlocked() && !g.isSourceCombatItemSelected();
+    }
+
+    /** Normal lock turns directly in the forward half. Sniping (0x6B8810) and
+     * SniperAttack (0x6B3880) select mode 1 in 0x68F570 before applying the same turn cap. */
+    private static void aimAtLockedTarget(Minecraft mc, UnitEntity actor) {
+        var target = actor.level().getEntity(actor.getLockedTargetId());
+        if (!(target instanceof net.minecraft.world.entity.LivingEntity living) || !living.isAlive()) return;
+        // Native 68F5B8/68F8CA aim from the visible scene transforms. Match
+        // the host render positions of both units while they move.
+        float partialTick = mc.getTimer().getGameTimeDeltaPartialTick(false);
+        var targetPosition = target.getPosition(partialTick);
+        var horizontal = targetPosition.subtract(actor.getPosition(partialTick));
+        if (horizontal.horizontalDistanceSqr() < 1.0e-12) return;
+        float aimYaw = (float)Math.atan2(-horizontal.x, horizontal.z);
+        float error = (float)Math.IEEEremainder(aimYaw - yaw, Math.PI * 2);
+        float limit = (float)(Math.abs(error) > Math.PI / 2 ? Math.PI / 32 : Math.PI);
+        AttackState action = actor.getSyncedAttackFsmState();
+        boolean scoped = action == AttackState.SNIPING || action == AttackState.SNIPER_ATTACK;
+        float yawCorrection = scoped ? error / 30.0f : error;
+        yaw += net.minecraft.util.Mth.clamp(yawCorrection, -limit, limit);
+        var camera = mc.gameRenderer.getMainCamera();
+        float renderedPitch = ArenaCameraController.renderedOrbitPitch(actor);
+        if (Float.isFinite(renderedPitch) && camera.isInitialized() && camera.getEntity() == mc.player) {
+            double targetCenterOffset = living.getBoundingBox().getCenter().y - living.getY();
+            if (living instanceof UnitEntity targetUnit) {
+                float scale = targetUnit.getSourceModelBaseScaleRaw();
+                if (Float.isFinite(scale) && scale > 0)
+                    targetCenterOffset = dev.capsulearena.hud.ArenaTargetReticlePlan.sourceUnitPivotOffsetBlocks(scale);
+            }
+            // 68FD61 uses the current camera and scene-scale-scaled target point.
+            // 68FF6D/68FFA0 apply the signed view error to the camera's orbit
+            // pitch, so changing the orbit distance cannot change the baseline.
+            var ray = targetPosition.add(0, targetCenterOffset, 0).subtract(camera.getPosition());
+            var direction = camera.getLookVector();
+            double viewElevation = Math.atan2(direction.y(), Math.hypot(direction.x(), direction.z()));
+            double targetElevation = Math.atan2(ray.y, ray.horizontalDistance());
+            double pitchCorrection = viewElevation - targetElevation;
+            pitch = (float)(renderedPitch + (scoped ? pitchCorrection / 6.0 : pitchCorrection));
+        }
+        capturedMotion = true;
+    }
+
+    private static int integerPart(double value) {
+        if(value<Integer.MIN_VALUE || value>Integer.MAX_VALUE)throw new IllegalArgumentException("mouse count outside native int32");
+        return (int)value;
+    }
+    public static boolean ownsOrientation(UnitEntity g) {
+        var player=Minecraft.getInstance().player;
+        // Render consumers may run after a mount change and before MouseHandler
+        // has pumped again. Angles alone cannot establish current rider identity.
+        return g!=null && owner==g && capturedMotion && player!=null
+                && ownerPlayer==player && player.getVehicle()==g && !g.isRemoved()
+                && Float.floatToIntBits(lastPlayerYaw)==Float.floatToIntBits(player.getYRot())
+                && Float.floatToIntBits(lastPlayerPitch)==Float.floatToIntBits(player.getXRot());
+    }
+    public static float yaw() {return yaw;}
+    /** Baseline 673630 -> BF50C0 updates scene yaw before rendering, not at MC's
+     * interpolated vehicle endpoint. Preserve the existing autonomous-facing
+     * owners; alternate native camera/input-mode routing is still separate. */
+    public static boolean ownsBodyHeading(UnitEntity g) {
+        return ownsOrientation(g) && g.isSourceCameraInputEnabled()
+                && !g.sourceMeleeOwnsFacing()
+                && g.getActiveSpecialAttackFamily()==dev.capsulearena.combat.SpecialAttackFamily.NONE
+                && g.getRushPhase()==dev.capsulearena.combat.RushRuntime.Phase.IDLE;
+    }
+    public static float pitch() {return pitch;}
+    public static SourceCameraInputKernel.State rates() {return rates;}
+    public static long nativeUpdates() {return nativeUpdates;}
+    public static long consumerCalls() {return consumerCalls;}
+    public static void reset() {
+        owner=null;ownerPlayer=null;clock=SourceInputClock.State.initial();rates=SourceCameraInputKernel.State.ZERO;
+        pendingX=0;pendingY=0;capturedMotion=false;previousAutoLock=false;
+    }
+    public static void resetForUncapturedMouse() {
+        if(!deterministicTest)reset();
+    }
+    public static void beginDeterministicTest(SourceMouseProfile selected) {
+        requireTest();profile=selected;reset();deterministicTest=true;
+    }
+    public static void endDeterministicTest() {
+        requireTest();deterministicTest=false;injectedTestCall=false;profile=SourceMouseProfile.load();reset();
+    }
+    public static void setInjectedTestCall(boolean active) {requireTest();injectedTestCall=active;}
+    private static void requireTest() {
+        if(!Boolean.getBoolean("capsulearena.tests.enabled"))throw new IllegalStateException("mouse test entry disabled");
+    }
+}

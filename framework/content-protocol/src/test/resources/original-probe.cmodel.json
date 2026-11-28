@@ -1,0 +1,25 @@
+{
+  "format": "combat-model",
+  "version": 1,
+  "id": "example:probe",
+  "requiredFeatures": ["rigid_mesh"],
+  "nodes": [
+    {"id":"root","parent":null,"localMatrix":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"id":"hull","parent":"root","localMatrix":[1,0,0,0,0,1,0,0,0,0,1,0,0,1,0,1]},
+    {"id":"emitter","parent":"hull","localMatrix":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0.5,1]}
+  ],
+  "materials": [
+    {"id":"shell","texture":null,"color":[0.1,0.6,0.8,1],"emissive":[0,0,0],"alphaMode":"opaque","alphaCutoff":0.5,"doubleSided":false}
+  ],
+  "meshes": [
+    {
+      "id":"panel","node":"hull","material":"shell",
+      "vertices":[[-0.5,0,0,0,0,1,0,0],[0.5,0,0,0,0,1,1,0],[0,1,0,0,0,1,0.5,1]],
+      "indices":[0,1,2]
+    }
+  ],
+  "sockets": [
+    {"id":"muzzle.primary","node":"emitter","localMatrix":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"id":"thruster.rear","node":"root","localMatrix":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,-0.5,1]}
+  ]
+}

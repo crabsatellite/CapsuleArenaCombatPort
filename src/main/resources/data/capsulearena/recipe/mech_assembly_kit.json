@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": ["IRI", "RDR", "IRI"],
+  "key": {
+    "I": {"item": "minecraft:iron_block"},
+    "R": {"item": "minecraft:redstone"},
+    "D": {"item": "minecraft:diamond"}
+  },
+  "result": {"id": "capsulearena:mech_assembly_kit", "count": 1}
+}

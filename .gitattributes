@@ -1,0 +1,24 @@
+# Disable autocrlf on generated files, they always generate with LF
+# Add any extra files or paths here to make git stop saying they
+# are changed when only line endings change.
+src/generated/**/.cache/cache text eol=lf
+src/generated/**/*.json text eol=lf
+src/engineContractTest/resources/*/ranged-init-selection.csv text eol=lf
+
+# Preserve the hash-pinned managed-file bytes (the installer verifies SHA-256).
+.agents/skills/minecraft-mod-testing/** -text
+.minecraft-mod-testing/** -text
+mod-build.ps1 -text
+mod-build.cmd -text
+
+# Ordinary Git gzip archives, not LFS. Raw research indexes are materialized locally.
+source-assets/indexes/*.gz -text -diff
+content/original/assets/*/*/runtime/rush_assignments.json text eol=lf
+# Hash-declared authored protocol examples must survive Windows checkouts intact.
+framework/content-protocol/examples/**/*.json text eol=lf
+# Data artifact metadata must not force multi-gigabyte repacks on Windows checkout.
+src/privateContent/resources/META-INF/neoforge.mods.toml text eol=lf
+scripts/verify_private_content.py text eol=lf
+
+# Tracked framework component map; keep the exact bytes it was imported with.
+framework/system-map.json text eol=lf

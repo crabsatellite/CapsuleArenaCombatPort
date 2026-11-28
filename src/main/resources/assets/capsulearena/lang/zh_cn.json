@@ -1,0 +1,11 @@
+{
+  "itemGroup.capsulearena.arena": "胶囊竞技场",
+  "capsulearena.figure.instructions": "右键旋转，潜行时右键收回。",
+  "capsulearena.figure.pose_fallback": "使用待机动作的最后一帧展示。",
+  "item.capsulearena.mech_assembly_kit": "机体组装件（手持后按 G）",
+  "key.capsulearena.hangar": "打开机库（组装件出击／创造试驾）",
+  "key.capsulearena.dismount": "离开机体（右 Shift）",
+  "disconnect.capsulearena.content_pack_mismatch": "你的 CapsuleArena 内容包与服务器不同。请安装服务器使用的内容包，然后重启 Minecraft。",
+  "disconnect.capsulearena.content_check_update": "请更新 CapsuleArena 后重新连接服务器。",
+  "disconnect.capsulearena.unexpected_content_check": "收到了意外的 CapsuleArena 内容校验响应。"
+}

@@ -1,0 +1,22 @@
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+    }
+}
+
+plugins {
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
+include 'content-protocol'
+project(':content-protocol').projectDir = file('framework/content-protocol')
+include 'combat-kernel'
+project(':combat-kernel').projectDir = file('framework/combat-kernel')
+include 'combat-runtime'
+project(':combat-runtime').projectDir = file('framework/combat-runtime')
+include 'gltf-content-converter'
+project(':gltf-content-converter').projectDir = file('framework/gltf-content-converter')
+
+// Offline optional compatibility tool. The host/protocol never depend on it.
+include 'legacy-model-converter'
+project(':legacy-model-converter').projectDir = file('tools/legacy-model-converter')

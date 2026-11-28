@@ -1,0 +1,9 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_iron": {"trigger": "minecraft:inventory_changed", "conditions": {"items": [{"items": "minecraft:iron_block"}]}},
+    "has_the_recipe": {"trigger": "minecraft:recipe_unlocked", "conditions": {"recipe": "capsulearena:mech_assembly_kit"}}
+  },
+  "requirements": [["has_iron", "has_the_recipe"]],
+  "rewards": {"recipes": ["capsulearena:mech_assembly_kit"]}
+}

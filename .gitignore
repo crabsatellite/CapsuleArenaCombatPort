@@ -1,0 +1,94 @@
+# eclipse
+bin
+*.launch
+.settings
+.metadata
+.classpath
+.project
+
+# idea
+out
+*.ipr
+*.iws
+*.iml
+.idea
+
+# gradle
+build
+.gradle
+
+# other
+eclipse
+run
+runs
+run-data
+__pycache__/
+*.pyc
+
+repo
+
+# Local recordings and derived media stay beside their receipts, not in Git.
+*.jfr
+.pytest_cache/
+/logs/
+/zoa_log/
+/hs_err_pid*.log
+/.minecraft-mod-testing/runtime.lock
+# Local original-client executables are RE inputs, not mod build products.
+/src/main/*-recovered/**/*.exe
+
+# Generated research indexes; restore exact bytes from source-assets/indexes/.
+
+# Original game assets and data derived from them. They are imported locally,
+# exactly as a player would supply their own files, and are never committed.
+# Restore them with scripts/import_local_assets.ps1.
+/content/original/
+# Protocol packs exported locally from the original content (scripts/export_unit_packs.ps1).
+/content/packs/
+# Unit-catalogue publications supplied for import (tools/unit-catalogue), one folder each.
+/content/publications/
+# The distribution's runtime supplement tables, generated locally (scripts/import_local_assets.ps1).
+/content/runtime-supplement/
+# Item models derived from the imported per-unit models at import time.
+/src/main/resources/assets/capsulearena/models/
+/src/main/*-oracles/
+/src/main/*-recovered/
+/src/test/resources/source/
+/src/engineContractTest/resources/
+/source-assets/
+/*-map/
+/*-status/
+/*-benchmark-*/
+
+# Export side (private distribution). Source-specific export tools, the
+# reverse-engineering infra contract and tools that measure original data are
+# maintained in the distribution that carries the original inputs; this
+# repository keeps only the neutral framework, import tools and test harness.
+/scripts/*
+!/scripts/run_gametest_subset.ps1
+!/scripts/gametest_subset_original_inputs.ps1
+!/scripts/run_client_regression.ps1
+!/scripts/run_client_smoke.ps1
+!/scripts/client_smoke_verdict.ps1
+!/scripts/client_fatal_startup.ps1
+!/scripts/materialize_client_batch_receipts.ps1
+!/scripts/test_client_smoke_verdict.py
+!/scripts/generate_arena_gametest_structure.py
+!/scripts/import_local_assets.ps1
+!/scripts/verify_private_content.py
+/framework/system-map.json
+/src/test/java/dev/capsulearena/infra/GeneratedArenaInfraContractTest.java
+/src/test/java/dev/capsulearena/infra/GeneratedArenaBenchmarkContractTest.java
+/src/test/java/dev/capsulearena/client/renderer/SourceLiveModelStateExtractionTest.java
+/src/test/java/dev/capsulearena/combat/SourcePlaintextCinematicOracleTest.java
+/src/test/java/dev/capsulearena/combat/SourceCinematicSceneOracleTest.java
+/src/test/java/dev/capsulearena/format/ModTextureDumpTest.java
+/src/test/java/dev/capsulearena/format/ModCompareTest.java
+/src/test/java/dev/capsulearena/format/BonePositionTest.java
+/src/test/java/dev/capsulearena/client/animation/RestPoseCompareTest.java
+/src/test/java/dev/capsulearena/client/animation/AnimationDiagnosticTest.java
+/tools/motion-style/
+
+# Editor launch settings are local (a distribution may keep its own).
+/.vscode/
+/scripts/gametest_subset_research_inputs.ps1

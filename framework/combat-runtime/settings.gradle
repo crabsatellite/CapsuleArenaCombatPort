@@ -1,0 +1,4 @@
+rootProject.name='combat-runtime'
+include 'content-protocol','combat-kernel'
+project(':content-protocol').projectDir=file('../content-protocol')
+project(':combat-kernel').projectDir=file('../combat-kernel')

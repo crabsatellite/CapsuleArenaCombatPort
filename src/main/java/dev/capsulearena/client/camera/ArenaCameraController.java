@@ -1,0 +1,204 @@
+package dev.capsulearena.client.camera;
+
+import net.minecraft.client.Camera;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.Direction;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import dev.capsulearena.entity.UnitEntity;
+import dev.capsulearena.movement.MovementState;
+import dev.capsulearena.movement.MovementFSM;
+import dev.capsulearena.movement.ArenaMovementSpatialAdapter;
+
+/** Native ordinary camera geometry with explicit Minecraft input/clock/voxel adapters. */
+public final class ArenaCameraController {
+    private static final float UNITS=ArenaMovementSpatialAdapter.SOURCE_WORLD_UNITS_PER_MINECRAFT_BLOCK;
+    private static UnitEntity owner;
+    private static SourceOrbitCamera controller;
+    private static SourceOrbitCamera.Profile profile;
+    private static float scale;
+    private static int scopeSequence;
+    private static final SourceOrbitCamera.Snapshot[] history=new SourceOrbitCamera.Snapshot[4];
+    private static final SourceOrbitCamera.Angles[] angleHistory=new SourceOrbitCamera.Angles[4];
+    private static SourceOrbitCamera.LockFollow lockFollow;
+    private static boolean filteredView;
+    private static long appliedFrames;
+    private static Vec3 lastPosition=Vec3.ZERO, lastDirection=Vec3.ZERO;
+    private static long projectionFrames;
+    private static float lastProjectionM32,lastProjectionM11,lastProjectionFar;
+    private static boolean lastProjectionNative;
+    /** Test-only readback of values already consumed by the actual view path.
+     * No observer value supplies camera state, math, clipping or return values. */
+    public record ViewObservation(String ownerUuid,long worldTick,float partial,Vec3 origin,
+            SourceOrbitCamera.Snapshot orbit,float sourceYaw,float sourcePitch,boolean mouseOwned,
+            int sampledMoveCurrent,int sampledMovePending,int sampledBoostDirection,boolean zoomRequested,
+            Vec3 desiredPosition,Vec3 appliedPosition,Vec3 direction){}
+    private static ViewObservation lastViewObservation;
+    private static UnitEntity renderedOrbitOwner;
+    private static float observedYaw,observedPitch;
+    private static boolean observedMouseOwned;
+    private static int observedMoveCurrent,observedMovePending,observedBoostDirection;
+    private static boolean observedZoomRequest;
+    public static ViewObservation lastViewObservation(){return lastViewObservation;}
+    private ArenaCameraController() {}
+
+    public static void tick() {
+        ArenaSpecialCameraController.tick();
+        Minecraft mc=Minecraft.getInstance();
+        if (mc.player==null || !(mc.player.getVehicle() instanceof UnitEntity g) || mc.level==null) {
+            owner=null;controller=null;lockFollow=null;filteredView=false;
+            lastViewObservation=null;renderedOrbitOwner=null;return;
+        }
+        var next=SourceCameraProfiles.require(g.getUnitId());
+        float nextScale=g.getSourceSpeedMultiplier();
+        if (owner!=g || controller==null) {
+            lastViewObservation=null;
+            renderedOrbitOwner=null;
+            owner=g;profile=next;scale=nextScale;controller=new SourceOrbitCamera(profile,scale);
+            lockFollow=new SourceOrbitCamera.LockFollow(commandAngles(1));
+            filteredView=false;
+            scopeSequence=-1;
+            for (int i=0;i<4;i++) history[i]=controller.snapshot();
+        } else if (!next.equals(profile) || Float.floatToIntBits(scale)!=Float.floatToIntBits(nextScale)) {
+            profile=next;scale=nextScale;controller.setProfile(profile,scale);
+        }
+        if (mc.isPaused()) return;
+        if(scopeSequence!=g.getSourceCameraScopeSequence()) {
+            scopeSequence=g.getSourceCameraScopeSequence();
+            // Current 0234 corpus has only option 3663077 on skill 30077 with
+            // delta zero; 410FC0 resets D18 to one. Generator pins this fact.
+            if(g.isSourceCameraScoped())controller.enterSniper(1.0f);
+            else controller.leaveSniper();
+        }
+        var fsm=g.getMovementFSM();
+        boolean zoom=forwardBoostRequested(fsm);
+        if(Boolean.getBoolean("capsulearena.tests.enabled")){
+            observedMoveCurrent=fsm==null?0:fsm.getCurrentState().getStateId();
+            observedMovePending=fsm==null||fsm.getPendingSourceState()==null?0:fsm.getPendingSourceState().getStateId();
+            observedBoostDirection=fsm==null?0:fsm.getBoostDirection();observedZoomRequest=zoom;
+        }
+        history[0]=controller.snapshot();
+        var command = commandAngles(1);
+        var previous = renderedOrbitOwner == owner
+                ? new SourceOrbitCamera.Angles(observedYaw, observedPitch) : command;
+        lockFollow.observeFreeView(previous);
+        boolean held = ArenaMouseInputController.autoLockHeld(mc, g);
+        filteredView = lockFollow.filtering() || held;
+        angleHistory[0] = lockFollow.angles();
+        // Existing explicit 60-source-update / 20-TPS adapter; retain all three
+        // substeps for rendering rather than skipping to a linear endpoint.
+        for (int i=1;i<=3;i++) {
+            controller.update(zoom);
+            var s=controller.snapshot();
+            var base=new SourceOrbitCamera.Snapshot(s.height(),s.orbitZ(),s.focus(),s.radius(),0,s.boostPhase());
+            angleHistory[i]=lockFollow.update(command, held);
+            var angles=angleHistory[i];
+            var p=SourceOrbitCamera.pose(base,angles.yaw(),angles.pitch(),new SourceOrbitCamera.Vector(0,0,0));
+            Vec3 origin=g.position();
+            Vec3 desired=origin.add(toMinecraft(p.position())),focus=origin.add(toMinecraft(p.focus()));
+            Vec3 towardFocus=focus.subtract(desired).normalize();
+            var contact=ArenaCameraCollisionAdapter.clip(mc.level,g,focus,desired,towardFocus,UNITS);
+            controller.updateObstruction(contact.pushRaw());
+            history[i]=controller.snapshot();
+        }
+    }
+
+    public record View(Vec3 position, float yaw, float pitch, Vec3 direction) {}
+    /**493F30 ->6703A0/6D6E40 uses BE38F0's pending-first descriptor query. */
+    public static boolean forwardBoostRequested(MovementFSM movement){
+        return movement!=null&&movement.isEffectiveState(MovementState.BOOST_DASH)&&movement.getBoostDirection()==1;
+    }
+
+    public static View view(Camera camera,float partial) {
+        renderedOrbitOwner=null;
+        var special=ArenaSpecialCameraController.view(camera,partial);
+        if(special!=null){
+            lastViewObservation=null;
+            // This counter is also the renderer's monotonic world-frame clock.
+            // A cinematic camera must not freeze CSwordLight/ZFX updates merely
+            // because the ordinary orbit branch returned early.
+            lastPosition=special.position();lastDirection=special.direction();
+            appliedFrames++;return special;
+        }
+        Minecraft mc=Minecraft.getInstance();
+        if (controller==null || owner==null || mc.player==null || mc.player.getVehicle()!=owner
+                || camera.getEntity()!=mc.player || mc.level==null) return null;
+        float sub=Mth.clamp(partial,0,1)*3;
+        int index=Math.min(2,(int)sub);
+        var state=SourceOrbitCamera.interpolate(history[index],history[index+1],sub-index);
+        boolean observe=Boolean.getBoolean("capsulearena.tests.enabled");
+        var angles=filteredView
+                ? angleHistory[index].interpolate(angleHistory[index+1],sub-index)
+                : commandAngles(partial);
+        observedYaw=angles.yaw();
+        observedPitch=angles.pitch();
+        observedMouseOwned=ArenaMouseInputController.ownsOrientation(owner);
+        var p=SourceOrbitCamera.pose(state,angles.yaw(),angles.pitch(),new SourceOrbitCamera.Vector(0,0,0));
+        Vec3 origin=new Vec3(Mth.lerp(partial,owner.xo,owner.getX()),
+                Mth.lerp(partial,owner.yo,owner.getY()),Mth.lerp(partial,owner.zo,owner.getZ()));
+        Vec3 position=origin.add(toMinecraft(p.position()));
+        Vec3 desiredPosition=position;
+        Vec3 direction=new Vec3(-p.direction().x(),p.direction().y(),p.direction().z()).normalize();
+        // Voxel adapter traces focus -> eye, including source floor +10 margin.
+        // This is not a claim of native scene OBB/terrain-triangle parity.
+        Vec3 focus=origin.add(toMinecraft(p.focus()));
+        position=ArenaCameraCollisionAdapter.clip(mc.level,owner,focus,position,direction,UNITS).position();
+        float yaw=(float)Math.toDegrees(Math.atan2(-direction.x,direction.z));
+        float pitch=(float)-Math.toDegrees(Math.atan2(direction.y,Math.hypot(direction.x,direction.z)));
+        lastPosition=position;lastDirection=direction;appliedFrames++;
+        renderedOrbitOwner=owner;
+        if(observe)lastViewObservation=new ViewObservation(owner.getUUID().toString(),mc.level.getGameTime(),partial,
+                origin,state,observedYaw,observedPitch,observedMouseOwned,
+                observedMoveCurrent,observedMovePending,observedBoostDirection,observedZoomRequest,desiredPosition,position,direction);
+        return new View(position,yaw,pitch,direction);
+    }
+
+    /** Pitch command that produced the ordinary camera frame currently in use. */
+    static float renderedOrbitPitch(UnitEntity unit) {
+        return renderedOrbitOwner==unit ? observedPitch : Float.NaN;
+    }
+
+    private static SourceOrbitCamera.Angles commandAngles(float partial) {
+        Minecraft mc=Minecraft.getInstance();
+        float yaw=(float)Math.toRadians(Mth.rotLerp(partial,owner.yRotO,owner.getYRot()));
+        float pitch;boolean mouseOwned=ArenaMouseInputController.ownsOrientation(owner);
+        if(mouseOwned) {
+            yaw=ArenaMouseInputController.yaw();pitch=ArenaMouseInputController.pitch();
+        }else{
+            // Explicit external-view bridge; baseline native mouse input uses
+            // its own latched orientation above, not a second sensitivity curve.
+            pitch=(float)Math.toRadians(mc.player.getViewXRot(partial))+SourceOrbitCamera.DEFAULT_PITCH;
+            pitch=Mth.clamp(pitch,SourceCameraInputKernel.PITCH_MIN,SourceCameraInputKernel.PITCH_MAX);
+        }
+        return new SourceOrbitCamera.Angles(yaw,pitch);
+    }
+    private static Vec3 toMinecraft(SourceOrbitCamera.Vector v) { return new Vec3(-v.x()/UNITS,v.y()/UNITS,v.z()/UNITS); }
+    public static boolean active() {
+        Minecraft mc=Minecraft.getInstance();
+        return ArenaSpecialCameraController.active()
+                || controller!=null && mc.player!=null && mc.player.getVehicle()==owner;
+    }
+    public static float nearPlane(float vanilla) { return active()?SourceOrbitCamera.NEAR_RAW/UNITS:vanilla; }
+    public static float fov(float partial) {
+        if(ArenaSpecialCameraController.active())return ArenaSpecialCameraController.fov(partial);
+        if(!active())return SourceOrbitCamera.DEFAULT_FOV;
+        float sub=Mth.clamp(partial,0,1)*3;
+        int index=Math.min(2,(int)sub);
+        return SourceOrbitCamera.interpolate(history[index],history[index+1],sub-index).fov();
+    }
+    public static long appliedFrames() { return appliedFrames; }
+    public static Vec3 lastPosition() { return lastPosition; }
+    public static Vec3 lastDirection() { return lastDirection; }
+    public static SourceOrbitCamera.Snapshot snapshot() { return controller==null?null:controller.snapshot(); }
+    public static void observeProjection(org.joml.Matrix4f projection,float far) {
+        lastProjectionNative=active();lastProjectionM32=projection.m32();lastProjectionM11=projection.m11();
+        lastProjectionFar=far;projectionFrames++;
+    }
+    public static long projectionFrames() { return projectionFrames; }
+    public static float lastProjectionM32() { return lastProjectionM32; }
+    public static float lastProjectionFar() { return lastProjectionFar; }
+    public static float lastProjectionM11() { return lastProjectionM11; }
+    public static boolean lastProjectionNative() { return lastProjectionNative; }
+}

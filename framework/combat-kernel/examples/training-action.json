@@ -1,0 +1,12 @@
+{
+  "example": "original-training-action",
+  "terminalFrame": 8,
+  "timing": {"secondsPerStep": 0.020833334, "framesPerSecond": 24, "counterPeriod": 256},
+  "initialRate": 1,
+  "instructions": [
+    {"frame": 0, "ordinal": 0, "operation": "rate", "value": 2, "payload": "drill:accelerate"},
+    {"frame": 1, "ordinal": 0, "operation": "mark", "payload": "drill:contact"},
+    {"frame": 2, "ordinal": 0, "operation": "gate", "steps": 3, "suspend": true, "payload": "drill:hold"},
+    {"frame": 3, "ordinal": 0, "operation": "mark", "payload": "drill:recover"}
+  ]
+}

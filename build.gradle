@@ -1,0 +1,466 @@
+plugins {
+    id 'java-library'
+    id 'maven-publish'
+    id 'net.neoforged.moddev' version '2.0.140'
+    id 'idea'
+}
+
+tasks.named('wrapper', Wrapper).configure {
+    // Define wrapper values here so as to not have to always do so when updating gradlew.properties.
+    // Switching this to Wrapper.DistributionType.ALL will download the full gradle sources that comes with
+    // documentation attached on cursor hover of gradle classes and methods. However, this comes with increased
+    // file size for Gradle. If you do switch this to ALL, run the Gradle wrapper task twice afterwards.
+    // (Verify by checking gradle/wrapper/gradle-wrapper.properties to see if distributionUrl now points to `-all`)
+    distributionType = Wrapper.DistributionType.BIN
+}
+
+version = mod_version
+group = mod_group_id
+
+repositories {
+    // Add here additional repositories if required by some of the dependencies below.
+}
+
+base {
+    archivesName = mod_id
+}
+
+// Mojang ships Java 21 to end users in 1.21.1, so mods should target Java 21.
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+// The original content input declares its identity (resource namespace, media sub-root, private
+// content mod id) in content-identity.json; the build holds none of these names.
+def contentIdentityFile = file('content/original/content-identity.json')
+def contentIdentity = contentIdentityFile.isFile() ? new groovy.json.JsonSlurper().parse(contentIdentityFile) : null
+def contentNamespace = contentIdentity?.namespace ?: ''
+def contentModId = contentIdentity?.contentMod ?: ''
+
+// Private source-format input, physically separate from the code artifact.
+// Sources stay in place and retain their exact resource namespaces/bytes.
+sourceSets {
+    privateContent {
+        resources {
+            setSrcDirs(['src/main/resources', 'src/generated/resources', 'src/privateContent/resources', 'content/original'])
+            if (contentIdentity) include "assets/${contentNamespace}/**", "data/${contentNamespace}/**", 'META-INF/neoforge.mods.toml', 'content-identity.json'
+            else exclude '**'
+        }
+    }
+    contentBoundaryRun
+}
+if (contentIdentity) sourceSets.main.resources.exclude "assets/${contentNamespace}/**", "data/${contentNamespace}/**"
+tasks.named('processPrivateContentResources').configure {
+    inputs.property 'contentModId', contentModId
+    filesMatching('META-INF/neoforge.mods.toml') { expand(content_mod_id: contentModId) }
+}
+def privateContentJar = tasks.register('privateContentJar', Jar) {
+    from sourceSets.privateContent.output
+    archiveBaseName = 'private-content'
+    // Complete private catalogues can exceed the ZIP32 entry limit.
+    zip64 = true
+    archiveVersion = '1.0.0-SNAPSHOT'
+    manifest { attributes 'Automatic-Module-Name': 'dev.capsulearena.content' }
+}
+if (contentIdentity) tasks.named('assemble').configure { dependsOn privateContentJar }
+
+neoForge {
+    // Specify the version of NeoForge to use.
+    version = project.neo_version
+
+    parchment {
+        mappingsVersion = project.parchment_mappings_version
+        minecraftVersion = project.parchment_minecraft_version
+    }
+
+    // This line is optional. Access Transformers are automatically detected
+    // accessTransformers = project.files('src/main/resources/META-INF/accesstransformer.cfg')
+
+    // Default run configurations.
+    // These can be tweaked, removed, or duplicated as needed.
+    runs {
+        client {
+            client()
+
+            // Comma-separated list of namespaces to load gametests from. Empty = all namespaces.
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+            systemProperty 'capsulearena.tests.projectRoot', project.projectDir.absolutePath
+            if (contentIdentity) systemProperty 'capsulearena.content.identity', contentIdentityFile.absolutePath
+            if (project.hasProperty('arenaTests')) {
+                systemProperty 'capsulearena.tests.enabled', project.arenaTests
+                systemProperty 'capsulearena.tests.unattended', project.arenaTests
+                if (project.arenaTests == 'true') {
+                    // Bound this test JVM, not another game's process.
+                    jvmArguments.addAll '-Xms256m', '-Xmx4G', '-XX:ActiveProcessorCount=2'
+                    if (project.findProperty('arenaCaptureLowLatency') == 'true') {
+                        // Capture-only JVM policy: keep the same heap/CPU/FPS
+                        // envelope, avoid G1 remark pauses in the recorded render
+                        // window. Ordinary clients and regression default stay unchanged.
+                        jvmArguments.addAll '-XX:+UseZGC', '-XX:+ZGenerational'
+                    }
+                }
+            }
+            if (project.hasProperty('arenaScenarios')) {
+                systemProperty 'capsulearena.tests.scenarios', project.arenaScenarios
+            }
+            if (project.hasProperty('arenaAutoLoad')) {
+                systemProperty 'capsulearena.tests.autoLoadFlat', project.arenaAutoLoad
+            }
+            if (project.hasProperty('arenaAutoExit')) {
+                systemProperty 'capsulearena.tests.autoExit', project.arenaAutoExit
+            }
+            if (project.hasProperty('arenaOriginalRoot')) {
+                // Original content from a folder instead of the private content mod (step 3b).
+                systemProperty 'capsulearena.content.originalRoot', project.file(project.arenaOriginalRoot).absolutePath
+                loadedMods.set(project.provider { [neoForge.mods.getByName(project.mod_id)] })
+            }
+            if (project.hasProperty('arenaContentPacks')) {
+                // All original content from protocol packs (folders of pack folders); only the code mod loads.
+                systemProperty 'capsulearena.content.packs', project.arenaContentPacks.split(File.pathSeparator).collect { project.file(it).absolutePath }.join(File.pathSeparator)
+                loadedMods.set(project.provider { [neoForge.mods.getByName(project.mod_id)] })
+            }
+        }
+
+        server {
+            server()
+            programArgument '--nogui'
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+        }
+
+        // This run config launches GameTestServer and runs all registered gametests, then exits.
+        // By default, the server will crash when no gametests are provided.
+        // The gametest system is also enabled by default for other run configs under the /test command.
+        gameTestServer {
+            // Bound the headless test JVM too; these flags do not affect a
+            // production server or the user's foreground applications.
+            jvmArguments.addAll '-Xms256m', '-Xmx4G', '-XX:ActiveProcessorCount=2'
+            systemProperty 'capsulearena.tests.isolatedWorld', 'true'
+            type = "gameTestServer"
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+            systemProperty 'capsulearena.tests.projectRoot', project.projectDir.absolutePath
+            if (contentIdentity) systemProperty 'capsulearena.content.identity', contentIdentityFile.absolutePath
+            if (project.hasProperty('arenaGameTests')) {
+                systemProperty 'capsulearena.tests.include', project.arenaGameTests
+            }
+            if (project.hasProperty('arenaOriginalRoot')) {
+                // Original content from a folder instead of the private content mod (step 3b).
+                systemProperty 'capsulearena.content.originalRoot', project.file(project.arenaOriginalRoot).absolutePath
+                loadedMods.set(project.provider { [neoForge.mods.getByName(project.mod_id)] })
+            }
+            if (project.hasProperty('arenaContentPacks')) {
+                // All original content from protocol packs (folders of pack folders); only the code mod loads.
+                systemProperty 'capsulearena.content.packs', project.arenaContentPacks.split(File.pathSeparator).collect { project.file(it).absolutePath }.join(File.pathSeparator)
+                loadedMods.set(project.provider { [neoForge.mods.getByName(project.mod_id)] })
+            }
+        }
+
+        data {
+            data()
+
+            // example of overriding the workingDirectory set in configureEach above, uncomment if you want to use it
+            // gameDirectory = project.file('run-data')
+
+            // Specify the modid for data generation, where to output the resulting resource, and where to look for existing resources.
+            programArguments.addAll '--mod', project.mod_id, '--all', '--output', file('src/generated/resources/').getAbsolutePath(), '--existing', file('src/main/resources/').getAbsolutePath()
+        }
+
+        // applies to all the run configs above
+        configureEach {
+            gameDirectory = project.file('run')
+            // Recommended logging data for a userdev environment
+            // The markers can be added/remove as needed separated by commas.
+            // "SCAN": For mods scan.
+            // "REGISTRIES": For firing of registry events.
+            // "REGISTRYDUMP": For getting the contents of all registries.
+            systemProperty 'forge.logging.markers', 'REGISTRIES'
+
+            // Recommended logging level for the console
+            // You can set various levels here.
+            // Please read: https://stackoverflow.com/questions/2031163/when-to-use-the-different-log-levels
+            logLevel = org.slf4j.event.Level.DEBUG
+        }
+    }
+
+    mods {
+        // define mod <-> source bindings
+        // these are used to tell the game which sources are for which mod
+        // multi mod projects should define one per mod
+        "${mod_id}" {
+            sourceSet(sourceSets.main)
+        }
+        if (contentIdentity) create(contentModId) { sourceSet(sourceSets.privateContent) }
+    }
+}
+
+neoForge.addModdingDependenciesTo(sourceSets.contentBoundaryRun)
+dependencies {
+    contentBoundaryRunRuntimeOnly files(tasks.named('jar'))
+    if (providers.gradleProperty('arenaOmitContent').getOrElse('false') != 'true') contentBoundaryRunRuntimeOnly files(privateContentJar)
+}
+neoForge.runs {
+    clientContentBoundary {
+        client()
+        sourceSet = sourceSets.contentBoundaryRun
+        loadedMods = []
+        gameDirectory = project.file('run')
+        jvmArguments.addAll '-Xms256m', '-Xmx4G', '-XX:ActiveProcessorCount=2'
+        systemProperty 'capsulearena.tests.enabled', 'true'
+        systemProperty 'capsulearena.tests.unattended', 'true'
+        systemProperty 'capsulearena.tests.requireExternalContent', 'true'
+        systemProperty 'capsulearena.tests.contentJar', privateContentJar.get().archiveFile.get().asFile.absolutePath
+        systemProperty 'capsulearena.tests.projectRoot', project.projectDir.absolutePath
+        systemProperty 'capsulearena.tests.scenarios', providers.gradleProperty('arenaScenarios').getOrElse('')
+        systemProperty 'capsulearena.tests.autoLoadFlat', providers.gradleProperty('arenaAutoLoad').getOrElse('true')
+        systemProperty 'capsulearena.tests.autoExit', providers.gradleProperty('arenaAutoExit').getOrElse('true')
+    }
+    gameTestServerContentBoundary {
+        type = 'gameTestServer'
+        sourceSet = sourceSets.contentBoundaryRun
+        loadedMods = []
+        gameDirectory = project.file('run')
+        jvmArguments.addAll '-Xms256m', '-Xmx4G', '-XX:ActiveProcessorCount=2'
+        systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+        systemProperty 'capsulearena.tests.isolatedWorld', 'true'
+        systemProperty 'capsulearena.tests.requireExternalContent', 'true'
+        systemProperty 'capsulearena.tests.contentJar', privateContentJar.get().archiveFile.get().asFile.absolutePath
+        systemProperty 'capsulearena.tests.projectRoot', project.projectDir.absolutePath
+        if (project.hasProperty('arenaGameTests')) {
+            systemProperty 'capsulearena.tests.include', project.arenaGameTests
+        }
+    }
+}
+tasks.named('runClientContentBoundary').configure {
+    def earlyConfig = layout.projectDirectory.file('run/config/fml.toml').asFile
+    def packaged = providers.gradleProperty('arenaPackagedContent').getOrElse('false')
+    doFirst {
+        if (packaged != 'true' || !earlyConfig.isFile() || !(earlyConfig.text =~ /(?m)^earlyWindowControl\s*=\s*false\s*$/).find()) {
+            throw new GradleException('Packaged private-content validation requires its raw-JAR profile and disabled early window')
+        }
+    }
+}
+tasks.named('runGameTestServerContentBoundary').configure {
+    def packaged = providers.gradleProperty('arenaPackagedContent').getOrElse('false')
+    doFirst { if (packaged != 'true') throw new GradleException('Packaged content validation profile required') }
+}
+
+// A splash appears before mod mixins load. Fail before Java launches if it
+// could steal desktop focus; never silently fall back to interactive testing.
+tasks.named('runClient').configure {
+    def unattendedRun = project.findProperty('arenaTests') == 'true'
+    def automationRequested = ['arenaScenarios', 'arenaAutoLoad', 'arenaAutoExit'].any { project.hasProperty(it) }
+    def fmlConfig = project.layout.projectDirectory.file('run/config/fml.toml').asFile
+    doFirst {
+        if (automationRequested && !unattendedRun) {
+            throw new GradleException('Unattended tests require -ParenaTests=true; interactive test fallback is forbidden')
+        }
+        if (unattendedRun) {
+            if (!fmlConfig.isFile() || !(fmlConfig.text =~ /(?m)^earlyWindowControl\s*=\s*false\s*$/).find()) {
+                throw new GradleException('Unattended tests require run/config/fml.toml: earlyWindowControl = false')
+            }
+        }
+    }
+}
+
+// Include resources generated by data generators.
+sourceSets.main.resources { srcDir 'src/generated/resources' }
+
+// Sets up a dependency configuration called 'localRuntime'.
+// This configuration should be used instead of 'runtimeOnly' to declare
+// a dependency that will be present for runtime testing but that is
+// "optional", meaning it will not be pulled by dependents of this mod.
+configurations {
+    runtimeClasspath.extendsFrom localRuntime
+}
+
+dependencies {
+    // One independent protocol implementation, available in development and
+    // embedded through the loader's library mechanism in packaged builds.
+    implementation project(':content-protocol')
+    jarJar(project(':content-protocol')) { transitive = false }
+    if (providers.gradleProperty('arenaPackagedContent').getOrElse('false') != 'true') additionalRuntimeClasspath(project(':content-protocol')) { transitive = false }
+    implementation project(':combat-kernel')
+    jarJar(project(':combat-kernel')) { transitive = false }
+    if (providers.gradleProperty('arenaPackagedContent').getOrElse('false') != 'true') additionalRuntimeClasspath(project(':combat-kernel')) { transitive = false }
+    implementation project(':combat-runtime')
+    jarJar(project(':combat-runtime')) { transitive = false }
+    if (providers.gradleProperty('arenaPackagedContent').getOrElse('false') != 'true') additionalRuntimeClasspath(project(':combat-runtime')) { transitive = false }
+    // Unit testing
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testImplementation 'com.google.code.gson:gson:2.11.0'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testImplementation 'org.slf4j:slf4j-api:2.0.12'
+    testRuntimeOnly 'org.slf4j:slf4j-simple:2.0.12'
+
+    // Example optional mod dependency with JEI
+    // The JEI API is declared for compile time use, while the full JEI artifact is used at runtime
+    // compileOnly "mezz.jei:jei-${mc_version}-common-api:${jei_version}"
+    // compileOnly "mezz.jei:jei-${mc_version}-neoforge-api:${jei_version}"
+    // We add the full version to localRuntime, not runtimeOnly, so that we do not publish a dependency on it
+    // localRuntime "mezz.jei:jei-${mc_version}-neoforge:${jei_version}"
+
+    // Example mod dependency using a mod jar from ./libs with a flat dir repository
+    // This maps to ./libs/coolmod-${mc_version}-${coolmod_version}.jar
+    // The group id is ignored when searching -- in this case, it is "blank"
+    // implementation "blank:coolmod-${mc_version}:${coolmod_version}"
+
+    // Example mod dependency using a file as dependency
+    // implementation files("libs/coolmod-${mc_version}-${coolmod_version}.jar")
+
+    // Example project dependency using a sister or child project:
+    // implementation project(":myproject")
+
+    // For more info:
+    // http://www.gradle.org/docs/current/userguide/artifact_dependencies_tutorial.html
+    // http://www.gradle.org/docs/current/userguide/dependency_management.html
+}
+
+// This block of code expands all declared replace properties in the specified resource targets.
+// A missing property will result in an error. Properties are expanded using ${} Groovy notation.
+var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
+    var replaceProperties = [
+            minecraft_version      : minecraft_version,
+            minecraft_version_range: minecraft_version_range,
+            neo_version            : neo_version,
+            loader_version_range   : loader_version_range,
+            mod_id                 : mod_id,
+            mod_name               : mod_name,
+            mod_license            : mod_license,
+            mod_version            : mod_version,
+            content_mod_id         : contentModId,
+    ]
+    inputs.properties replaceProperties
+    expand replaceProperties
+    from "src/main/templates"
+    into "build/generated/sources/modMetadata"
+}
+// Include the output of "generateModMetadata" as an input directory for the build
+// this works with both building through Gradle and the IDE.
+sourceSets.main.resources.srcDir generateModMetadata
+// To avoid having to run "generateModMetadata" manually, make it run on every project reload
+neoForge.ideSyncTask generateModMetadata
+
+// Example configuration to allow publishing using the maven-publish plugin
+publishing {
+    publications {
+        register('mavenJava', MavenPublication) {
+            from components.java
+        }
+    }
+    repositories {
+        maven {
+            url "file://${project.projectDir}/repo"
+        }
+    }
+}
+
+// Tests read the content's identity from its descriptor (the content is not on their class path).
+tasks.withType(Test).configureEach {
+    if (contentIdentity) systemProperty 'capsulearena.content.identity', contentIdentityFile.absolutePath
+}
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8' // Use the UTF-8 charset for Java compilation
+}
+
+test {
+    classpath += sourceSets.privateContent.output
+    useJUnitPlatform { excludeTags 'content-packs' }
+    testLogging {
+        showStandardStreams = true
+    }
+}
+// Exported content packs against the original content; needs the merged tables in memory.
+def contentPackTestTask = tasks.register('testContentPacks', Test) {
+    description = 'Exported unit/table packs reproduce every original unit and engine table exactly'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath + sourceSets.privateContent.output
+    useJUnitPlatform { includeTags 'content-packs' }
+    maxHeapSize = '3g'
+    jvmArgs '-XX:ActiveProcessorCount=2'
+}
+if (contentIdentity) tasks.named('check').configure { dependsOn contentPackTestTask }
+
+// Export-side checks run only where the private distribution supplies its
+// export tools (this repository does not track them; see .gitignore).
+def exportSideTools = file('scripts/source_indexes.py').exists()
+// Research indexes are not gameplay resources. Keep compact ordinary-Git
+// archives and restore their authenticated bytes only for source checks.
+def prepareSourceIndexes = tasks.register('prepareSourceIndexes', Exec) {
+    inputs.files(fileTree('source-assets/indexes'))
+    // The distribution's research folders and files carry its declared research prefix.
+    def research = contentIdentity?.researchPrefix ?: ''
+    outputs.files(['script-source-map', 'combat-source-map', 'active-main-runtime']
+            .collect { file("${research}map/${research}${it}.json") })
+    commandLine 'python', '-X', 'utf8', 'scripts/source_indexes.py', 'restore'
+    onlyIf { exportSideTools }
+}
+tasks.named('test').configure { dependsOn prepareSourceIndexes }
+
+// Actual Minecraft decoder,without booting Minecraft or allocating OpenAL.
+// Keep these dependencies out of the ordinary fast,engine-independent JVM lane.
+sourceSets {
+    engineContractTest {
+        java.srcDir 'src/engineContractTest/java'
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath + sourceSets.test.compileClasspath
+        runtimeClasspath += output + compileClasspath + sourceSets.main.runtimeClasspath + sourceSets.test.runtimeClasspath + sourceSets.privateContent.output
+    }
+    soundTimelineTest {
+        java.srcDir 'src/soundTimelineTest/java'
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath + sourceSets.test.compileClasspath
+        runtimeClasspath += output + compileClasspath + sourceSets.main.runtimeClasspath + sourceSets.test.runtimeClasspath + sourceSets.privateContent.output
+    }
+}
+def soundTimelineTestTask = tasks.register('testNativeSoundTimeline', Test) {
+    description = 'Decode preserved before/repaired native-timeline assets through Minecraft SoundBufferLibrary/JOrbis; no game or audio device'
+    testClassesDirs = sourceSets.soundTimelineTest.output.classesDirs
+    classpath = sourceSets.soundTimelineTest.runtimeClasspath
+    useJUnitPlatform()
+    maxHeapSize = '512m'
+    jvmArgs '-XX:ActiveProcessorCount=2'
+    testLogging { showStandardStreams = true }
+}
+tasks.named('check').configure { dependsOn soundTimelineTestTask }
+def engineContractTestTask = tasks.register('testEngineContracts', Test) {
+    description = 'Exercise real Minecraft-typed FSM/selection contracts without booting a game or audio device'
+    testClassesDirs = sourceSets.engineContractTest.output.classesDirs
+    classpath = sourceSets.engineContractTest.runtimeClasspath
+    useJUnitPlatform()
+    maxHeapSize = '512m'
+    jvmArgs '-XX:ActiveProcessorCount=2', '-Djava.awt.headless=true'
+}
+tasks.named('check').configure { dependsOn engineContractTestTask }
+
+// Narrow source carrier freshness/partition check; no game or original target
+// execution. Do not rebuild the unrelated large combat maps to check this data.
+// The export-side generator is the one the content's custom gauge table records.
+def customGaugeTable = contentIdentity ? file("content/original/assets/${contentNamespace}/${contentIdentity.root}/runtime/custom_gauge_options.json") : null
+def customGaugeGenerator = customGaugeTable?.isFile() ? new groovy.json.JsonSlurper().parse(customGaugeTable).generatedBy : null
+def customGaugeCarrierCheck = tasks.register('checkSourceCustomGauge', Exec) {
+    commandLine 'python', '-X', 'utf8', customGaugeGenerator ?: 'custom-gauge-generator-not-declared', '--check'
+    onlyIf { exportSideTools && customGaugeGenerator }
+}
+def customGaugeGeneratorTest = tasks.register('testSourceCustomGaugeGenerator', Exec) {
+    dependsOn customGaugeCarrierCheck
+    commandLine 'python', '-X', 'utf8', '-m', 'unittest', 'scripts.test_generate_arena_custom_gauge'
+    onlyIf { exportSideTools }
+}
+tasks.named('check').configure { dependsOn customGaugeGeneratorTest }
+
+def rushAssignmentCheck = tasks.register('checkSourceRushAssignments', Exec) {
+    commandLine 'python', '-B', '-m', 'scripts.generate_arena_rush_assignments', '--check'
+    onlyIf { exportSideTools }
+}
+tasks.named('check').configure { dependsOn rushAssignmentCheck }
+// The protocol remains independent; P02 explicitly embeds only its library,
+// not its examples, test harness or any source-format resources.
+tasks.named('check').configure { dependsOn ':content-protocol:check' }
+tasks.named('check').configure { dependsOn ':combat-kernel:check' }
+tasks.named('check').configure { dependsOn ':combat-runtime:check' }
+
+// Verify the optional OFFLINE converter; never add it to host dependencies.
+tasks.named('check').configure { dependsOn ':legacy-model-converter:check' }
+
+// IDEA no longer automatically downloads sources/javadoc jars for dependencies, so we need to explicitly enable the behavior.
+idea {
+    module {
+        downloadSources = true
+        downloadJavadoc = true
+    }
+}

@@ -1,0 +1,123 @@
+{
+  "format": "combat-gltf-import-plan",
+  "version": 1,
+  "pack": "example:converted_fixture",
+  "license": "LicenseRef-Original-Workshop",
+  "model": "example:converted_robot",
+  "presentation": "example:converted_presentation",
+  "scene": 0,
+  "sourceToTarget": [
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1
+  ],
+  "defaultFilter": "nearest",
+  "nodes": {
+    "0": "root",
+    "1": "joint"
+  },
+  "meshes": {
+    "0/0": "body"
+  },
+  "sockets": [
+    {
+      "id": "primary_muzzle",
+      "node": 0,
+      "localMatrix": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0.8,
+        0.2,
+        -0.2,
+        1
+      ]
+    },
+    {
+      "id": "secondary_muzzle",
+      "node": 0,
+      "localMatrix": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0.1,
+        -0.8,
+        1
+      ]
+    }
+  ],
+  "roles": {
+    "primary.muzzle": "primary_muzzle",
+    "secondary.muzzle": "secondary_muzzle"
+  },
+  "animations": [
+    {
+      "source": 0,
+      "id": "example:converted_motion"
+    }
+  ],
+  "actions": [
+    {
+      "id": "idle",
+      "animation": 0,
+      "loop": true,
+      "hiddenMeshes": []
+    },
+    {
+      "id": "moving",
+      "animation": 0,
+      "loop": true,
+      "hiddenMeshes": []
+    },
+    {
+      "id": "boost",
+      "animation": 0,
+      "loop": true,
+      "hiddenMeshes": []
+    },
+    {
+      "id": "shoot",
+      "animation": 0,
+      "loop": false,
+      "hiddenMeshes": []
+    },
+    {
+      "id": "cut",
+      "animation": 0,
+      "loop": false,
+      "hiddenMeshes": []
+    }
+  ]
+}
