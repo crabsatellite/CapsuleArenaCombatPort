@@ -824,7 +824,8 @@ public class AttackFSM {
             boolean attackPress = pendingAttackSlot >= 0 && pendingAttackCommandSlot == pendingAttackSlot
                     && attackMatchesSelection(pendingAttackSlot);
             WeaponSlot slot = weaponSlots[activeSlot];
-            meleeTargetId = runtimeBridge.resolveMeleeTrackingTarget(owner, slot, meleeTargetId);
+            // The native refresh gate reads a joystick action. Keyboard and mouse keep
+            // the target admitted at entry, even if the entity disappears during the lunge.
             boolean startPhase = currentState == AttackState.LOCK_ON;
             var trackingInput=runtimeBridge.trackingInput(owner,slot,meleeTrackingEntryId,meleeTargetId,
                     pendingWeaponSelection>=0 && pendingWeaponSelection!=activeSlot);
@@ -919,7 +920,6 @@ public class AttackFSM {
                 && sourceStepSerial == meleeTrackingEntrySerial) {
             meleeTrackingEntryBodyPending = false;
             WeaponSlot slot = weaponSlots[activeSlot];
-            meleeTargetId = runtimeBridge.resolveMeleeTrackingTarget(owner, slot, meleeTargetId);
             var trackingInput=runtimeBridge.trackingInput(owner,slot,meleeTrackingEntryId,meleeTargetId,
                     pendingWeaponSelection>=0 && pendingWeaponSelection!=activeSlot);
             if (trackingInput == TrackingInput.RELEASE || trackingInput == TrackingInput.SWING) {

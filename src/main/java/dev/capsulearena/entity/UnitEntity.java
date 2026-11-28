@@ -1127,12 +1127,14 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     private SourceMeleeTrackingRuntime.Horizontal sourceMeleeTrackingVelocity =
             SourceMeleeTrackingRuntime.Horizontal.ZERO;
     private double sourceMeleeTrackingTravelled;
+    private double sourceMeleeTrackingHeightDifference;
     /** Move's tracking input (+0x1F0) the loop body wrote for Move's next update. */
     private double sourceMeleeTrackingPendingInput;
     private AttackState clientSourceMeleeTrackingRuntimeState = AttackState.IDLE;
     private SourceMeleeTrackingRuntime.Horizontal clientSourceMeleeTrackingVelocity =
             SourceMeleeTrackingRuntime.Horizontal.ZERO;
     private double clientSourceMeleeTrackingPendingInput;
+    private double clientSourceMeleeTrackingHeightDifference;
     private int lastTrackingPilotId = -1;
     private int lastTrackingPilotTick = -1;
     private float lastTrackingPilotYaw;
@@ -6452,10 +6454,11 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             clientSourceMeleeTrackingRuntimeState = AttackState.IDLE;
             clientSourceMeleeTrackingVelocity = SourceMeleeTrackingRuntime.Horizontal.ZERO;
             clientSourceMeleeTrackingPendingInput = 0.0;
+            clientSourceMeleeTrackingHeightDifference = 0.0;
             return;
         }
         Entity targetEntity = level().getEntity(getMeleeTargetId());
-        if (!(targetEntity instanceof LivingEntity target) || !target.isAlive()) return;
+        LivingEntity target = targetEntity instanceof LivingEntity living && living.isAlive() ? living : null;
         UnitDefinition definition = getUnitDefinition();
         UnitDefinition.CombatWeapon weapon = definition != null
                 ? definition.getCombatWeapon(getCombatActiveSlot()) : null;
@@ -6472,6 +6475,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                                 getDeltaMovement().x, getDeltaMovement().z);
                 // A direct loop entry writes the input in its entry update; a start phase writes none.
                 clientSourceMeleeTrackingPendingInput = state == AttackState.MELEE_TRACKING ? input : 0.0;
+                clientSourceMeleeTrackingHeightDifference = 0.0;
             }
         }
         // The client sees the state once per tick and predicts its three source updates.
@@ -6486,19 +6490,21 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             SourceMeleeTrackingRuntime.Horizontal step =
                     SourceMeleeTrackingRuntime.displacementBlocks(clientSourceMeleeTrackingVelocity);
             displacement = displacement.add(step.x(), 0.0, step.z());
-            if (state == AttackState.LOCK_ON) {
+            if (state == AttackState.LOCK_ON && target != null) {
                 Vec3 offset = target.position().subtract(position().add(displacement));
                 setYRot(SourceMeleeTrackingRuntime.turnToward(getYRot(),
                         SourceMeleeTrackingRuntime.yawToward(
                                 new SourceMeleeTrackingRuntime.Horizontal(offset.x, offset.z)), 1));
-            } else {
+            } else if (state == AttackState.MELEE_TRACKING) {
                 clientSourceMeleeTrackingPendingInput = input;
-                displacement = displacement.add(0.0, SourceMeleeTrackingRuntime.verticalStepBlocks(
-                        getY() + displacement.y, target.getY()), 0.0);
+                if (target != null)
+                    clientSourceMeleeTrackingHeightDifference = target.getY() - (getY() + displacement.y);
+                displacement = displacement.add(0.0, SourceMeleeTrackingRuntime.verticalStepBlocksForDifference(
+                        clientSourceMeleeTrackingHeightDifference), 0.0);
             }
         }
         boolean targetContact = false;
-        if (state == AttackState.MELEE_TRACKING) {
+        if (state == AttackState.MELEE_TRACKING && target != null) {
             MeleeTrackingSweep sweep = sweepMeleeTrackingContact(target, displacement);
             displacement = sweep.displacement();
             targetContact = sweep.targetContact();
@@ -6506,7 +6512,8 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         queueClientCombatTravel(displacement);
         if (Boolean.getBoolean("capsulearena.tests.enabled")) {
             CapsuleArena.LOGGER.info("[Arena melee motion] client-plan owner={} tick={} state={} before={} planned={} target={} targetPos={} contact={}",
-                    getId(), tickCount, state, position(), displacement, target.getId(), target.position(), targetContact);
+                    getId(), tickCount, state, position(), displacement, getMeleeTargetId(),
+                    target == null ? null : target.position(), targetContact);
         }
     }
 
@@ -9913,10 +9920,8 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             if (level().isClientSide || owner != UnitEntity.this
                     || (state != AttackState.LOCK_ON
                     && state != AttackState.MELEE_TRACKING) || slot == null) return false;
-            LivingEntity target = resolveLivingEntity(targetEntityId);
-            if (!isValidCombatTarget(target)) {
-                return state == AttackState.MELEE_TRACKING;
-            }
+            LivingEntity candidate = resolveLivingEntity(targetEntityId);
+            LivingEntity target = isValidCombatTarget(candidate) ? candidate : null;
             if (sourceMeleeTrackingRuntimeState != state) {
                 // Tracking keeps Move's velocity from LOCK_ON's start phase; a direct
                 // loop entry (from a forward BoostDash) takes it from the dash.
@@ -9930,6 +9935,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                                     getDeltaMovement().x, getDeltaMovement().z);
                     sourceMeleeTrackingTravelled = 0.0;
                     sourceMeleeTrackingPendingInput = 0.0;
+                    sourceMeleeTrackingHeightDifference = 0.0;
                 }
             }
             Vec3 planned = Vec3.ZERO;
@@ -9945,7 +9951,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                         SourceMeleeTrackingRuntime.displacementBlocks(sourceMeleeTrackingVelocity);
                 planned = new Vec3(step.x(), 0.0, step.z());
             }
-            if (startPhaseTurn) {
+            if (startPhaseTurn && target != null) {
                 // The start action's receipt turns the unit at most 15 degrees toward the target.
                 Vec3 offset = target.position().subtract(position());
                 setYRot(SourceMeleeTrackingRuntime.turnToward(getYRot(),
@@ -9961,10 +9967,12 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                         ? SourceMeleeTrackingRuntime.sourceInputPerUpdate(
                                 definition.getSourceMovementProfile(), slot.getSourceProfile())
                         : 0.0;
-                planned = planned.add(0.0,
-                        SourceMeleeTrackingRuntime.verticalStepBlocks(getY(), target.getY()), 0.0);
+                // 697A37 updates +0x960 only when the original target resolves.
+                if (target != null) sourceMeleeTrackingHeightDifference = target.getY() - getY();
+                planned = planned.add(0.0, SourceMeleeTrackingRuntime.verticalStepBlocksForDifference(
+                        sourceMeleeTrackingHeightDifference), 0.0);
             }
-            MeleeTrackingSweep targetSweep = state == AttackState.MELEE_TRACKING
+            MeleeTrackingSweep targetSweep = state == AttackState.MELEE_TRACKING && target != null
                     ? sweepMeleeTrackingContact(target, planned)
                     : new MeleeTrackingSweep(planned, false);
             planned = targetSweep.displacement();
@@ -9979,7 +9987,8 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             boolean collided = actual.distanceToSqr(planned) > 1.0E-8;
             if (Boolean.getBoolean("capsulearena.tests.enabled")) {
                 CapsuleArena.LOGGER.info("[Arena melee motion] server-track owner={} tick={} state={} before={} planned={} after={} target={} targetPos={} contact={} collided={}",
-                        getId(), tickCount, state, before, planned, position(), target.getId(), target.position(), targetSweep.targetContact(), collided);
+                        getId(), tickCount, state, before, planned, position(), targetEntityId,
+                        target == null ? null : target.position(), targetSweep.targetContact(), collided);
             }
             return state == AttackState.MELEE_TRACKING
                     && (targetSweep.targetContact() || collided || sourceMeleeTrackingTravelled
@@ -12037,6 +12046,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             sourceMeleeTrackingVelocity = SourceMeleeTrackingRuntime.Horizontal.ZERO;
             sourceMeleeTrackingTravelled = 0.0;
             sourceMeleeTrackingPendingInput = 0.0;
+            sourceMeleeTrackingHeightDifference = 0.0;
         }
         String stateName = attackFSM.getCurrentState().name();
         SourceUnitHurtState sourceStatus = getCurrentSourceUnitStatus();

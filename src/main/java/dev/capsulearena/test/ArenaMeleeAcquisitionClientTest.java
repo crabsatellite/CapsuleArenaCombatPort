@@ -22,6 +22,8 @@ public final class ArenaMeleeAcquisitionClientTest {
     private static int stage, ticks, generation, result;
     private static volatile Fixture fixture;
     private static volatile boolean restored;
+    private static String lossCase;
+    private static Vec3 positionBeforeLoss;
 
     private record Fixture(ServerLevel world, int nearby, int distant, Map<BlockPos, BlockState> wall) {}
     private ArenaMeleeAcquisitionClientTest() {}
@@ -30,6 +32,8 @@ public final class ArenaMeleeAcquisitionClientTest {
         stage = ticks = generation = result = 0;
         fixture = null;
         restored = false;
+        lossCase = System.getProperty("capsulearena.tests.meleeLossCase", "");
+        positionBeforeLoss = null;
     }
 
     public static Integer tick() {
@@ -84,8 +88,8 @@ public final class ArenaMeleeAcquisitionClientTest {
                 double farFeet = score(far, owner.position(), owner.getViewVector(1));
                 CapsuleArena.LOGGER.info("[Arena melee acquisition] near={},far={}, camera={}/{}, feet={}/{}",
                         targets.nearby(), targets.distant(), closeView, farView, closeFeet, farFeet);
-                if (!(closeView > farView && farFeet > closeFeet))
-                    return fail("fixture did not produce opposite rankings");
+                if (!(closeView > farView && (farFeet > closeFeet || !lossCase.isEmpty())))
+                    return fail("fixture unexpectedly favors the distant target in the camera");
                 ArenaRuntimeTests.pressPrimaryAttack(2);
                 advance(4);
             }
@@ -104,10 +108,40 @@ public final class ArenaMeleeAcquisitionClientTest {
                 CapsuleArena.LOGGER.info("[Arena melee acquisition] selected={} expectedNear={} first attack phase={}",
                         selected, fixture.nearby(), owner.getSyncedAttackFsmState());
                 if (!near) return fail("initial melee acquisition selected the distant candidate");
-                restore();
+                if (lossCase.isEmpty()) {
+                    restore();
+                    advance(6);
+                    return null;
+                }
+                positionBeforeLoss = owner.position();
+                Fixture targets = fixture;
+                server.execute(() -> {
+                    var close = targets.world().getEntity(targets.nearby());
+                    if (close != null) close.discard();
+                    if (lossCase.equals("empty")) {
+                        var far = targets.world().getEntity(targets.distant());
+                        if (far != null) far.discard();
+                    }
+                });
                 advance(5);
             }
             case 5 -> {
+                if (owner == null || mc.level.getEntity(fixture.nearby()) != null) return null;
+                int target = owner.getMeleeTargetId();
+                double travel = owner.position().subtract(positionBeforeLoss).horizontalDistance();
+                var state = owner.getSyncedAttackFsmState();
+                if (target == fixture.distant()) return fail("the lunge switched to the distant target after loss");
+                if (state == AttackState.MELEE_ATTACK && travel < .1)
+                    return fail("the lunge ended without forward movement after target loss");
+                if (state != AttackState.MELEE_TRACKING || target != fixture.nearby() || travel < .1)
+                    return null;
+                CapsuleArena.LOGGER.info("[Arena melee acquisition] lost={} retained={} state={} travel={} case={}",
+                        fixture.nearby(), target, state, travel, lossCase);
+                ArenaEvidenceCapture.still("melee-continued-after-loss");
+                restore();
+                advance(6);
+            }
+            case 6 -> {
                 if (!restored) return null;
                 return result;
             }
@@ -124,10 +158,11 @@ public final class ArenaMeleeAcquisitionClientTest {
         var world = server.overworld();
         if (!(world.getEntity(ownerId) instanceof UnitEntity owner)) return;
         Vec3 origin = owner.position();
-        var near = spawn(world, new Vec3(origin.x + 2, cameraHeight, origin.z + 6));
+        var near = spawn(world, lossCase.isEmpty() ? new Vec3(origin.x + 2, cameraHeight, origin.z + 6)
+                : new Vec3(origin.x, cameraHeight, origin.z + 14));
         var far = spawn(world, origin.add(4.5, 0, 22));
         Map<BlockPos, BlockState> wall = new LinkedHashMap<>();
-        for (int y = 0; y < 7; y++) {
+        for (int y = 0; lossCase.isEmpty() && y < 7; y++) {
             BlockPos pos = BlockPos.containing(origin.x + 1, origin.y + y, origin.z + 3);
             wall.put(pos, world.getBlockState(pos));
             world.setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
@@ -164,7 +199,7 @@ public final class ArenaMeleeAcquisitionClientTest {
         CapsuleArena.LOGGER.error("[Arena melee acquisition] {}", message);
         result = 1;
         restore();
-        advance(5);
+        advance(6);
         return null;
     }
 

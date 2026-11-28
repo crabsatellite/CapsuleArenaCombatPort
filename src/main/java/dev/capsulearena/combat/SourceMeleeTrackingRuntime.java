@@ -151,7 +151,11 @@ public final class SourceMeleeTrackingRuntime {
     /** MeleeTrackingUpdate's loop height step for one source update: the height
      * difference (+0x960) divided by 20, clamped to 10 source units, in blocks. */
     public static double verticalStepBlocks(double currentY, double targetY) {
-        double sourceDifference = (targetY - currentY) * SOURCE_WORLD_UNITS_PER_MINECRAFT_BLOCK;
+        return verticalStepBlocksForDifference(targetY - currentY);
+    }
+
+    public static double verticalStepBlocksForDifference(double heightDifference) {
+        double sourceDifference = heightDifference * SOURCE_WORLD_UNITS_PER_MINECRAFT_BLOCK;
         return Math.clamp(sourceDifference / 20.0, -10.0, 10.0)
                 / SOURCE_WORLD_UNITS_PER_MINECRAFT_BLOCK;
     }
