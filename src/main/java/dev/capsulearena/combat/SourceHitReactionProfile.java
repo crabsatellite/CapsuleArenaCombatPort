@@ -93,6 +93,19 @@ public record SourceHitReactionProfile(
     public static SourceHitReactionProfile fromRangedSlot(WeaponSlot slot,
                                                            boolean sourceEndingFlag) {
         if (slot == null) return UNRESOLVED;
+        CommandSource commandSource = slot.getSourceProfile().speedRateRaw() == 0
+                ? CommandSource.TARGET_AWARE_RAY : CommandSource.MOVING_PROJECTILE;
+        return fromRangedContact(slot, sourceEndingFlag, commandSource);
+    }
+
+    /** The resolved per-barrel ray owns the command, including scoped physical shots. */
+    public static SourceHitReactionProfile fromRangedRay(WeaponSlot slot) {
+        if (slot == null) return UNRESOLVED;
+        return fromRangedContact(slot, false, CommandSource.TARGET_AWARE_RAY);
+    }
+
+    private static SourceHitReactionProfile fromRangedContact(WeaponSlot slot,
+            boolean sourceEndingFlag, CommandSource commandSource) {
         WeaponSourceProfile source = slot.getSourceProfile();
         SourceUnitHurtState state = sourceEndingFlag && source.hurtTypeRaw() == 2
                 ? SourceUnitHurtState.KNOCKDOWN : SourceUnitHurtState.NORMAL;
@@ -101,8 +114,7 @@ public record SourceHitReactionProfile(
                 source.stunBaseRaw(), source.stunFinalRaw(), source.stunBaseRaw(), state,
                 0, false, source.knockbackRaw(), source.impactEffectPath(),
                 "client-moving-projectile-state-1-raw2-ending-promotion-source-backed",
-                source.hurtTypeRaw(), source.speedRateRaw()==0
-                        ? CommandSource.TARGET_AWARE_RAY : CommandSource.MOVING_PROJECTILE);
+                source.hurtTypeRaw(), commandSource);
     }
 
     /**

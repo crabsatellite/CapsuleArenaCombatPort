@@ -10029,8 +10029,9 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 if(sourceScriptFactoryCount-sourceScriptSkippedMissileCount>before)recordAiPrimaryDispatch(state,message);
                 return;
             }
+            boolean scopedShot = state == AttackState.SNIPER_ATTACK;
             if (slot.getDeliveryKind() == WeaponDeliveryKind.REMOTE_MELEE
-                    || !slot.getSourceProfile().rangedScriptFunction().isBlank()) {
+                    || (!scopedShot && !slot.getSourceProfile().rangedScriptFunction().isBlank())) {
                 // 6B1270's +621 script branch invokes 692F60/692EF0 rather
                 // than splitting +902 into literal barrels. Keep its existing
                 // explicit compatibility producer until that script factory
@@ -10105,7 +10106,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                     sourceMemberDispatchOrigin = sourceMemberDispatchPose == null ? combatOrigin()
                             : position().add(sourceMemberDispatchPose.x(),sourceMemberDispatchPose.y(),sourceMemberDispatchPose.z());
                     sourceMemberDispatchVisualOnly = dev.capsulearena.combat.SourceAttackMemberPolicy.secondary(
-                            message.value(),member,slot.getSourceProfile().speedRateRaw() > 0);
+                            message.value(), member, usesMovingRangedDelivery(slot, scopedShot));
                     sourceMemberDispatchIndex = member;
                     if (clientCombatTestsEnabled()) {
                         dev.capsulearena.test.ArenaActionTimingClientTest.observeOrdinaryReleaseSelection(
@@ -12527,11 +12528,21 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 slot.getSourceProfile().pierceRate(),beamPierce);
     }
 
+    private boolean usesMovingRangedDelivery(WeaponSlot slot, boolean scopedShot) {
+        // 006B155F sends scoped attacks to the per-barrel ray path even when the weapon
+        // definition supplies a positive speed for ordinary shots.
+        if (scopedShot) return false;
+        return sourceScriptDispatchRequest != null
+                ? sourceScriptDispatchRequest.api().equals("MissileAttackProc")
+                : slot.getSourceProfile().speedRateRaw() > 0;
+    }
+
     private void runRangedHitScan(WeaponSlot slot) {
         long aimTimingStart = clientCombatTestsEnabled() ? System.nanoTime() : 0;
         float sourceRange = getSourceEffectiveWeaponRange(slot);
-        boolean movingDelivery = sourceScriptDispatchRequest!=null
-                ? sourceScriptDispatchRequest.api().equals("MissileAttackProc") : slot.getSourceProfile().speedRateRaw() > 0;
+        boolean scopedManualShot = attackFSM != null
+                && attackFSM.getCurrentState() == AttackState.SNIPER_ATTACK;
+        boolean movingDelivery = usesMovingRangedDelivery(slot, scopedManualShot);
         // 006A7B30 computes camera point-minus-muzzle as the birth direction,
         // then passes the independent +200 target handle to SpawnProjectile.
         // A lock must not rotate that direction toward the actor's center.
@@ -12575,8 +12586,6 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             CombatRay aimed = traceRangedTarget(slot, sourceRange);
             if (aimed != null && aimed.target() != null) ray = new CombatRay(aimed.target(), ray.endpoint());
         }
-        boolean scopedManualShot = attackFSM != null
-                && attackFSM.getCurrentState() == AttackState.SNIPER_ATTACK;
         long birthTimingStart = clientCombatTestsEnabled() ? System.nanoTime() : 0;
         var delivery=spawnDeliveryEnvelope(slot, ray, movingDelivery, scopedManualShot);
         if (birthTimingStart != 0)
@@ -12591,13 +12600,10 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             }
             look = look.normalize();
             float finalDamage = calculateCombatDamage(slot, bestTarget, 0, scopedManualShot);
-            // Ordinary hitscan/ranged contact is the moving-projectile
-            // state-1 producer. fromComboContact is reserved for true melee
-            // contact; using it here promotes every comboMax=1 beam to a
-            // final-combo knockdown.
+            // The target-aware ray owns this command even if the weapon also has a moving mode.
             applyCombatHit(bestTarget, finalDamage, look,
                     sourceHitPushVelocity(bestTarget, slot.getSourceProfile().knockbackRaw(), slot.getHitType()),
-                    SourceHitReactionProfile.fromRangedSlot(slot, false), false,null,
+                    SourceHitReactionProfile.fromRangedRay(slot), false,null,
                     delivery==null?null:delivery.getOrdinaryContactKey());
         }
     }

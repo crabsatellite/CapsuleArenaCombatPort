@@ -168,11 +168,28 @@ class SourceHitReactionProfileTest {
                     "an unresolved native object0 lookup cannot borrow the collision victim flag");
     }
 
+    @Test
+    void effectiveRayUsesTargetAwareCommandWithThePhysicalWeaponReaction() {
+        WeaponSlot slot = reactionSlot(WeaponType.RANGE, WeaponDeliveryKind.SNIPER_PHYSICAL, 1, 2, 59008, 100);
+        var moving = SourceHitReactionProfile.fromRangedSlot(slot, false);
+        var scoped = SourceHitReactionProfile.fromRangedRay(slot);
+        assertEquals(SourceHitReactionProfile.CommandSource.MOVING_PROJECTILE, moving.commandSource());
+        assertEquals(SourceHitReactionProfile.CommandSource.TARGET_AWARE_RAY, scoped.commandSource());
+        assertEquals(moving.hurtTypeRaw(), scoped.hurtTypeRaw());
+        assertEquals(moving.stunAppliedRaw(), scoped.stunAppliedRaw());
+        assertEquals(moving.impactEffectPath(), scoped.impactEffectPath());
+    }
+
     private static WeaponSlot reactionSlot(WeaponType type, WeaponDeliveryKind delivery,
                                            int comboMax, int hurtTypeRaw, int specialFeature) {
+        return reactionSlot(type, delivery, comboMax, hurtTypeRaw, specialFeature, 0);
+    }
+
+    private static WeaponSlot reactionSlot(WeaponType type, WeaponDeliveryKind delivery,
+            int comboMax, int hurtTypeRaw, int specialFeature, int speedRateRaw) {
         WeaponSourceProfile source = new WeaponSourceProfile(
                 1, type == WeaponType.MELEE ? 1 : 2,
-                0, 2800, 0, specialFeature, "", "", 0.0f,
+                speedRateRaw, 2800, 0, specialFeature, "", "", 0.0f,
                 1.0f, 0, 2, 10, hurtTypeRaw, 200, 1000,
                 0, 0, 1, 40.0f, 50.0f, 0.0f, "",
                 "Fxrs\\0044.zfx", "Fxrs\\0033.zfx", "sdrs\\0020.zsd", "",

@@ -230,6 +230,7 @@ public final class ArenaBareMetalBatchSession {
         ArenaActorPacketClientTrace.cleanup();
         ArenaFloorAnchorClientTest.cleanup();
         ArenaDownedAttackClientTest.cleanup();
+        ArenaScopedDeliveryClientTest.cleanup();
         ArenaChainPullClientTest.cleanup();
         ArenaRangedInitClientTest.cleanup();
         ArenaSwordLightVisibilityClientTest.cleanup();
@@ -671,6 +672,7 @@ public final class ArenaBareMetalBatchSession {
         if (scenario.equals(ArenaSourceUiClientTest.SCENARIO)) ArenaSourceUiClientTest.resetForBatch();
         if (scenario.equals(ArenaBareMetalPilotInputTest.SCENARIO)) ArenaBareMetalPilotInputTest.resetForBatch();
         if (scenario.equals(ArenaDownedAttackClientTest.SCENARIO)) ArenaDownedAttackClientTest.resetForBatch();
+        if (scenario.equals(ArenaScopedDeliveryClientTest.SCENARIO)) ArenaScopedDeliveryClientTest.resetForBatch();
         if (scenario.equals(ArenaMapWeaponOriginClientTest.SCENARIO)) ArenaMapWeaponOriginClientTest.resetForBatch();
         if (scenario.equals(ArenaUnitStanceClientTest.SCENARIO)) ArenaUnitStanceClientTest.resetForBatch();
         if (scenario.equals(ArenaChainPullClientTest.SCENARIO) || scenario.equals(ArenaChainPullClientTest.RIDER_SCENARIO))
@@ -802,6 +804,7 @@ public final class ArenaBareMetalBatchSession {
             case "runtime_input_mouse", ArenaBareMetalMouseTest.KEYBOARD_SCENARIO -> ArenaBareMetalMouseTest.tick();
             case "runtime_input_camera" -> ArenaBareMetalCameraTest.tick();
             case ArenaBareMetalSniperMatrixTest.SCENARIO -> ArenaBareMetalSniperMatrixTest.tick();
+            case ArenaScopedDeliveryClientTest.SCENARIO -> ArenaScopedDeliveryClientTest.tick();
             case "runtime_input_combat_controls" -> ArenaBareMetalCombatControlTest.tick();
             case ArenaBareMetalPilotInputTest.SCENARIO -> ArenaBareMetalPilotInputTest.tick();
             case ArenaDownedAttackClientTest.SCENARIO -> ArenaDownedAttackClientTest.tick();
