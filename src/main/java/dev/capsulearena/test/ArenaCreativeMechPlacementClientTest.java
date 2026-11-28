@@ -124,6 +124,28 @@ public final class ArenaCreativeMechPlacementClientTest {
             }
             if(stage==2||stage==3){
                 if(!(mc.screen instanceof CreativeModeInventoryScreen current))return null;
+                if (screen == null && stage == 2 && Boolean.getBoolean("capsulearena.tests.arenaTabFirstPageRequired")) {
+                    if (ticks < 20) return null;
+                    var visible = current.getCurrentPage().getVisibleTabs();
+                    var arenaTab = ModCreativeTabs.ARENA.get();
+                    CapsuleArena.LOGGER.info("[Arena creative initial page] registered={} displayItems={} visibleTabs={}",
+                            BuiltInRegistries.CREATIVE_MODE_TAB.getKey(arenaTab), arenaTab.getDisplayItems().size(),
+                            visible.stream().map(BuiltInRegistries.CREATIVE_MODE_TAB::getKey).toList());
+                    ArenaEvidenceCapture.still("initial-creative-tabs");
+                    require(visible.contains(arenaTab), "arena tab has content but is missing from the initial creative page");
+                    var iconModel = mc.getItemRenderer().getModel(arenaTab.getIconItem(), mc.level, mc.player, 0);
+                    var kitModel = mc.getItemRenderer().getModel(ModItems.MECH_ASSEMBLY_KIT.get().getDefaultInstance(),
+                            mc.level, mc.player, 0);
+                    require(iconModel != mc.getModelManager().getMissingModel() && iconModel != kitModel,
+                            "arena tab icon must render its own capsule model");
+                    var tabs = (CreativeInventoryTestAccessor) (Object) current;
+                    double x = current.getGuiLeft() + tabs.capsulearena$getTabX(arenaTab) + 12;
+                    double y = current.getGuiTop() + tabs.capsulearena$getTabY(arenaTab) + 14;
+                    require(current.mouseClicked(x, y, 0) && current.mouseReleased(x, y, 0)
+                                    && CreativeInventoryTestAccessor.capsulearena$selectedTab() == arenaTab,
+                            "clicking the initial-page capsule icon must open the arena category");
+                    CapsuleArena.LOGGER.info("[Arena creative initial page] capsule icon clicked into {}", arenaTab.getDisplayName().getString());
+                }
                 if(screen==null){screen=current;
                     ((CreativeInventoryTestAccessor)(Object)screen).capsulearena$selectTab(ModCreativeTabs.ARENA.get());
                     search(stage==2?"":ModItems.PACKAGED_MECH_ITEMS.get(CASES.get(index)).get()

@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "capsulearena:item/arena_tab_capsule"
+  }
+}

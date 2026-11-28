@@ -13,6 +13,8 @@ import org.spongepowered.asm.mixin.gen.Invoker;
 @Mixin(CreativeModeInventoryScreen.class)
 public interface CreativeInventoryTestAccessor {
     @Invoker("selectTab") void capsulearena$selectTab(CreativeModeTab tab);
+    @Invoker("getTabX") int capsulearena$getTabX(CreativeModeTab tab);
+    @Invoker("getTabY") int capsulearena$getTabY(CreativeModeTab tab);
     @Invoker("slotClicked") void capsulearena$slotClicked(Slot slot,int index,int button,ClickType type);
     @Accessor("searchBox") EditBox capsulearena$searchBox();
     @Accessor("selectedTab") static CreativeModeTab capsulearena$selectedTab(){throw new AssertionError();}

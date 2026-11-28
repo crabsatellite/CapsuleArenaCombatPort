@@ -3,6 +3,7 @@ package dev.capsulearena;
 import dev.capsulearena.combat.SourceFormDeployment;
 import dev.capsulearena.content.CollectiblePacks;
 import dev.capsulearena.item.MechSpawnItem;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -12,6 +13,7 @@ import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.CreativeModeTab.TabVisibility;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomModelData;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -26,10 +28,12 @@ public final class ModCreativeTabs {
     public static final TagKey<Item> HIDDEN_ITEMS = TagKey.create(Registries.ITEM,
             ResourceLocation.fromNamespaceAndPath(CapsuleArena.MODID, "hidden_creative_items"));
 
+    private static final int TAB_ICON_MODEL_DATA = 190001;
+
     public static final DeferredHolder<CreativeModeTab, CreativeModeTab> ARENA = TABS.register("arena",
             () -> CreativeModeTab.builder()
                     .title(Component.translatable("itemGroup.capsulearena.arena"))
-                    .icon(() -> new ItemStack(ModItems.MECH_ASSEMBLY_KIT.get()))
+                    .icon(ModCreativeTabs::arenaIcon)
                     .withSearchBar()
                     .displayItems((parameters, output) -> {
                         output.accept(ModItems.MECH_ASSEMBLY_KIT.get());
@@ -40,6 +44,12 @@ public final class ModCreativeTabs {
                         CollectiblePacks.forEachCreativeItem(output::accept);
                     })
                     .build());
+
+    private static ItemStack arenaIcon() {
+        var icon = new ItemStack(ModItems.MECH_ASSEMBLY_KIT.get());
+        icon.set(DataComponents.CUSTOM_MODEL_DATA, new CustomModelData(TAB_ICON_MODEL_DATA));
+        return icon;
+    }
 
     static void collectTaggedItems(BuildCreativeModeTabContentsEvent event) {
         if (event.getTabKey().equals(ARENA.getKey())) {
