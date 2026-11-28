@@ -24,19 +24,26 @@ public final class ArenaMiniMapTerrainPlan {
     public static BlockSample blockSample(
             int centerBlockX, int centerBlockZ, float pilotYawDegrees,
             int sampleX, int sampleY) {
-        if (sampleX < 0 || sampleX >= SAMPLE_DIAMETER_BLOCKS
-                || sampleY < 0 || sampleY >= SAMPLE_DIAMETER_BLOCKS) {
-            throw new IllegalArgumentException(
-                    "sample outside CMiniMap grid: " + sampleX + "," + sampleY);
-        }
+        return projection(centerBlockX, centerBlockZ, pilotYawDegrees).sample(sampleX, sampleY);
+    }
+
+    public static Projection projection(int centerBlockX, int centerBlockZ, float pilotYawDegrees) {
         double yaw = Math.toRadians(bucketYaw(pilotYawDegrees));
-        double right = sampleX - SAMPLE_DIAMETER_BLOCKS / 2.0 + 0.5;
-        double forward = SAMPLE_DIAMETER_BLOCKS / 2.0 - sampleY - 0.5;
-        double worldX = centerBlockX
-                + right * Math.cos(yaw) - forward * Math.sin(yaw);
-        double worldZ = centerBlockZ
-                + right * Math.sin(yaw) + forward * Math.cos(yaw);
-        return new BlockSample((int) Math.floor(worldX), (int) Math.floor(worldZ));
+        return new Projection(centerBlockX, centerBlockZ, Math.sin(yaw), Math.cos(yaw));
+    }
+
+    public record Projection(int centerBlockX, int centerBlockZ, double sin, double cos) {
+        public BlockSample sample(int sampleX, int sampleY) {
+            if (sampleX < 0 || sampleX >= SAMPLE_DIAMETER_BLOCKS
+                    || sampleY < 0 || sampleY >= SAMPLE_DIAMETER_BLOCKS) {
+                throw new IllegalArgumentException("sample outside CMiniMap grid: " + sampleX + "," + sampleY);
+            }
+            double right = sampleX - SAMPLE_DIAMETER_BLOCKS / 2.0 + 0.5;
+            double forward = SAMPLE_DIAMETER_BLOCKS / 2.0 - sampleY - 0.5;
+            double worldX = centerBlockX + right * cos - forward * sin;
+            double worldZ = centerBlockZ + right * sin + forward * cos;
+            return new BlockSample((int) Math.floor(worldX), (int) Math.floor(worldZ));
+        }
     }
 
     public record BlockSample(int blockX, int blockZ) {}
