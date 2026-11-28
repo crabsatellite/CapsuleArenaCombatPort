@@ -8211,6 +8211,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     private void tickSourceControllers(InputState first,InputState held,boolean applyVelocity,Runnable afterSourceStep){
         if(!prepareMovementFsmContext()||attackFSM==null)throw new IllegalStateException("missing unit controller");
         boolean[] reactionTravel={false};
+        boolean projectileTargetSampled = false;
         sourceWorldMovementTick=true;
         Throwable sourceFailure=null;
         try{
@@ -8226,6 +8227,11 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                     movementFSM.setFacingDirection(movementFacingFromYaw());
                 }
                 var stepInput=scriptInput!=null?scriptInput:step==0?first:held;
+                if (!projectileTargetSampled && (attackFSM.getCurrentState() == AttackState.IDLE
+                        || attackFSM.getCurrentState() == AttackState.SNIPING)) {
+                    samplePilotProjectileTarget();
+                    projectileTargetSampled = true;
+                }
                 sampleSourceChargeShot();
                 if(originalPrimaryAttackInputHeld&&originalPrimaryAttackSlot!=SourceCombatItemRegistry.ITEM_ACTION_SLOT
                         &&(getRiderPlayer()!=null||practiceBotController!=null))queueOriginalPrimaryAttackInput();
@@ -11828,9 +11834,14 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     @Nullable
     private LivingEntity acquireSourceAttackTarget(double range, Vec3 origin, Vec3 view) {
         if (!(range > 0.0)) return null;
+        return bestCameraTarget(sourceLockCandidates(range), origin, view);
+    }
+
+    @Nullable
+    private static LivingEntity bestCameraTarget(List<LivingEntity> candidates, Vec3 origin, Vec3 view) {
         LivingEntity best = null;
         double bestDot = -Double.MAX_VALUE;
-        for (LivingEntity target : sourceLockCandidates(range)) {
+        for (LivingEntity target : candidates) {
             Vec3 offset = target.position().subtract(origin);
             if (offset.lengthSqr() < 1.0E-12) continue;
             double dot = offset.normalize().dot(view);
@@ -11854,6 +11865,46 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
 
     private boolean pilotAutoLockHeld;
     private Direction pendingAutoLockDirection = Direction.NONE;
+    @Nullable private LivingEntity pilotProjectileTarget;
+
+    /** Idle and Sniping choose the source target before attack admission. A moving shot
+     * inherits that target separately from its camera-to-muzzle flight direction. */
+    private void samplePilotProjectileTarget() {
+        Player rider = getRiderPlayer();
+        UnitDefinition definition = getUnitDefinition();
+        if (rider == null || definition == null || !isAlive() || isSourceRespawning()
+                || !isSourceMatchCombatActive() || isSourceKnockdownAttackBlocked()
+                || isSourceCombatItemSelected()) {
+            pilotProjectileTarget = null;
+            return;
+        }
+        double range = SourceMeleeTrackingRuntime.acquisitionRangeBlocks(
+                definition.getSourceSightRaw(), getSourceSightRangeAdditionRaw());
+        if (!(range > 0)) {
+            pilotProjectileTarget = null;
+            return;
+        }
+        Vec3 forward = movementFacingFromYaw();
+        Vec3 unitOrigin = position();
+        List<LivingEntity> candidates = level().getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(range),
+                target -> isSourceAcquisitionTarget(target)
+                        && target.position().subtract(unitOrigin).dot(forward) >= 0
+                        && distanceToSqr(target) <= range * range);
+        candidates.sort(Comparator.comparingInt(Entity::getId));
+        boolean freshCamera = cameraAimPosition != null && cameraAimPassengerId == rider.getId()
+                && tickCount - cameraAimTick <= dev.capsulearena.combat.SourceRangedAimRuntime.SNAPSHOT_MAX_AGE_TICKS;
+        pilotProjectileTarget = bestCameraTarget(candidates, freshCamera ? cameraAimPosition : unitOrigin,
+                freshCamera ? cameraAimDirection : getViewVector(1.0f));
+    }
+
+    private boolean isSourceAcquisitionTarget(LivingEntity target) {
+        if (!isSourceAutoLockTarget(target)) return false;
+        if (!(target instanceof UnitEntity unit)) return true;
+        if (Boolean.TRUE.equals(unit.getSourceGaugeFeature(SourceStealthRuntime.FEATURE_ORDINARY_LOCKOUT))) return false;
+        SourceUnitHurtState status = unit.getCurrentSourceUnitStatus();
+        return status == SourceUnitHurtState.NORMAL
+                || status == SourceUnitHurtState.SPECIAL_HURT && unit.getSourceSpecialHurtOwnerId() == getId();
+    }
 
     public void setPilotAutoLockInput(boolean held, Direction direction) {
         refreshOriginalCombatInputOwner();
@@ -12491,6 +12542,11 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 ? SourceMeleeTrackingRuntime.acquisitionRangeBlocks(definition.getSourceSightRaw(),
                         getSourceSightRangeAdditionRaw()) : sourceRange;
         LivingEntity lockedTarget = movingDelivery ? resolveLockedTarget(aimRange) : null;
+        if (movingDelivery && lockedTarget == null && slot.getDeliveryKind().seeksTarget()
+                && pilotProjectileTarget != null && pilotProjectileTarget.level() == level()
+                && !pilotProjectileTarget.isRemoved() && isValidCombatTarget(pilotProjectileTarget)) {
+            lockedTarget = pilotProjectileTarget;
+        }
         CombatRay ray;
         if (movingDelivery) {
             Vec3 start = sourceMuzzleOrigin(slot);
@@ -14125,6 +14181,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         Player rider = getRiderPlayer();
         if (rider == originalCombatInputRider) return;
         originalCombatInputRider = rider;
+        pilotProjectileTarget = null;
         if (pilotAutoLockHeld) entityData.set(LOCKED_TARGET_ID, -1);
         pilotAutoLockHeld = false;
         pendingAutoLockDirection = Direction.NONE;

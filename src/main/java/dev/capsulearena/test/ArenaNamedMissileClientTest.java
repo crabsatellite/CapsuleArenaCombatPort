@@ -69,6 +69,7 @@ public final class ArenaNamedMissileClientTest {
     private static JsonArray rows;
     private static Path output;
     private static CompletableFuture<Sample> pending;
+    private static CompletableFuture<Void> offAxisArrangement;
     private static volatile ArenaProjectileEntity serverActor;
     private static final java.util.Queue<net.minecraft.client.resources.sounds.SoundInstance> SOUNDS=new java.util.concurrent.ConcurrentLinkedQueue<>();
     private static final java.util.function.Consumer<net.neoforged.neoforge.client.event.sound.PlaySoundSourceEvent> AUDIO=event->{
@@ -123,6 +124,9 @@ public final class ArenaNamedMissileClientTest {
         }
     };
     private ArenaNamedMissileClientTest() {}
+    private static boolean unlockedOffAxis() {
+        return BOOM.equals(scenario) && Boolean.getBoolean("capsulearena.tests.unlockedHoming");
+    }
     public static boolean handles(String s){return List.of(BOOM,CHAIN,LINEAR,MISS).contains(s);}
     public static List<JsonObject> artifacts(String s){return ARTIFACTS.getOrDefault(s,List.of());}
     public static void resetForScenario(String s){
@@ -133,6 +137,7 @@ public final class ArenaNamedMissileClientTest {
         primarySoundNanos.clear();primarySoundGameTicks.clear();
         primarySoundAudio.clear();expectedPrimarySoundFrames=List.of();ownerId=-1;
         done=impactSeen=clientDamageSeen=contactCaptured=false;pending=null;serverActor=null;rows=new JsonArray();SOUNDS.clear();ARTIFACTS.remove(s);
+        offAxisArrangement = null;
         explosionSoundTick=impactObservationTick=-1L;
         victimHurtSounds=0;initialVictimReactionSequence=-1;audioRows=new JsonArray();
         explosionSoundPosition=impactObservationPosition=Vec3.ZERO;
@@ -151,6 +156,13 @@ public final class ArenaNamedMissileClientTest {
                 var targets=mc.level.getEntitiesOfClass(UnitEntity.class,owner.getBoundingBox().inflate(60),g->g!=owner&&g.isAlive()&&g.hasAppliedUnitDefinition());
                 if(!MISS.equals(scenario)) {if(targets.size()!=1||targets.getFirst().getHealth()!=480)return null;targetId=targets.getFirst().getId();}
                 else if(!targets.isEmpty())throw new IllegalStateException("miss scene contains a target");
+                if (unlockedOffAxis()) {
+                    if (offAxisArrangement == null)
+                        offAxisArrangement = ArenaBareMetalHomingMissileTest.placeOffAxisTarget(mc, owner.getId(), targetId, 32);
+                    if (!offAxisArrangement.isDone()) return null;
+                    offAxisArrangement.join();
+                    if (Math.abs(targets.getFirst().getX() - owner.getX()) <= 8) return null;
+                }
                 ArenaKeyboardFixture.tapSlot(slot);next(2);return null;
             }
             if(stage==2){
@@ -177,7 +189,7 @@ public final class ArenaNamedMissileClientTest {
                 }
                 var camera=mc.gameRenderer.getMainCamera();
                 var target=targetId<0?null:(UnitEntity)mc.level.getEntity(targetId);
-                Vec3 aim=target==null?owner.getSourceCombatOrigin().add(0,0,50):target.getSourceCombatOrigin();
+                Vec3 aim=target==null||unlockedOffAxis()?owner.getSourceCombatOrigin().add(0,0,50):target.getSourceCombatOrigin();
                 Vec3 delta=aim.subtract(camera.getPosition());
                 float yaw=(float)Math.toDegrees(Math.atan2(-delta.x,delta.z)),pitch=(float)-Math.toDegrees(Math.atan2(delta.y,delta.horizontalDistance()));
                 float ye=Mth.wrapDegrees(yaw-camera.getYRot()),pe=pitch-camera.getXRot();
@@ -186,6 +198,8 @@ public final class ArenaNamedMissileClientTest {
                 ((SourceMouseTestAccess)(Object)mc.mouseHandler).capsulearena$injectMouseMotion(dx,mouse.invertMouseY()?-dy:dy,1.0/60);
                 aimTicks=Math.abs(ye)<.5 &&Math.abs(pe)<.5?aimTicks+1:0;if(aimTicks<3)return null;
                 if (target != null) initialVictimReactionSequence = target.getSourceReactionSequence();
+                if (unlockedOffAxis() && mc.options.keyUse.isDown())
+                    throw new IllegalStateException("off-axis boomerang probe must leave right-click released");
                 ammoBefore=minimumAmmo=owner.getSyncedWeaponHudAmmoCurrent(slot);soundBefore=owner.getWeaponSoundSequence();
                 ArenaRuntimeTests.pressPrimaryAttack(2);next(3);return null;
             }
@@ -206,6 +220,8 @@ public final class ArenaNamedMissileClientTest {
                 var target=targetId<0?null:mc.level.getEntity(targetId) instanceof UnitEntity g?g:null;
                 clientDamageSeen|=target!=null&&target.getHealth()<480;
                 var sample=poll();if(sample==null)return null;
+                if (unlockedOffAxis() && sample.moving() && sample.target()!=targetId)
+                    throw new IllegalStateException("off-axis boomerang did not bind the acquired target: " + sample);
                 var row=new JsonObject();row.addProperty("tick",sample.tick());row.addProperty("actorTick",sample.actorTick());
                 row.addProperty("moving",sample.moving());row.addProperty("returning",sample.returning());row.addProperty("removed",sample.removed());
                 row.addProperty("impactTarget",sample.impactTarget());row.addProperty("hp",sample.hp());row.addProperty("hitWeapon",sample.hitWeapon());

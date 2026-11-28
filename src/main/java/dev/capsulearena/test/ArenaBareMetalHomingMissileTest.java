@@ -99,30 +99,32 @@ public final class ArenaBareMetalHomingMissileTest {
             var targets = owner.level().getEntitiesOfClass(UnitEntity.class, owner.getBoundingBox().inflate(100),
                     target -> target != owner && target.isAlive());
             if (targets.size() != 1) return false;
-            int victimId = targets.getFirst().getId();
-            int ownerId = owner.getId();
-            var server = minecraft.getSingleplayerServer();
-            var playerId = minecraft.player.getUUID();
-            targetArrangement = new CompletableFuture<>();
-            var completed = targetArrangement;
-            server.execute(() -> {
-                try {
-                    var level = server.getPlayerList().getPlayer(playerId).serverLevel();
-                    if (!(level.getEntity(victimId) instanceof UnitEntity victim)
-                            || !(level.getEntity(ownerId) instanceof UnitEntity source))
-                        throw new IllegalStateException("off-axis fixture entities missing");
-                    victim.setPos(source.getX() + 9, victim.getY(), source.getZ() + 45);
-                    completed.complete(null);
-                } catch (RuntimeException error) {
-                    completed.completeExceptionally(error);
-                }
-            });
-            targetId = victimId;
+            targetId = targets.getFirst().getId();
+            targetArrangement = placeOffAxisTarget(minecraft, owner.getId(), targetId, 45);
         }
         if (!targetArrangement.isDone()) return false;
         targetArrangement.join();
         return owner.level().getEntity(targetId) instanceof UnitEntity placed
                 && Math.abs(placed.getX() - owner.getX()) > 8;
+    }
+
+    static CompletableFuture<Void> placeOffAxisTarget(Minecraft minecraft, int ownerId, int victimId, double forward) {
+        var server = minecraft.getSingleplayerServer();
+        var playerId = minecraft.player.getUUID();
+        var completed = new CompletableFuture<Void>();
+        server.execute(() -> {
+            try {
+                var level = server.getPlayerList().getPlayer(playerId).serverLevel();
+                if (!(level.getEntity(victimId) instanceof UnitEntity victim)
+                        || !(level.getEntity(ownerId) instanceof UnitEntity source))
+                    throw new IllegalStateException("off-axis fixture entities missing");
+                victim.setPos(source.getX() + 9, victim.getY(), source.getZ() + forward);
+                completed.complete(null);
+            } catch (RuntimeException error) {
+                completed.completeExceptionally(error);
+            }
+        });
+        return completed;
     }
 
     private static Integer waitForProjectile() {
@@ -140,11 +142,6 @@ public final class ArenaBareMetalHomingMissileTest {
                                     && entity != owner && entity.isAlive())
                     .stream().findFirst().orElse(null);
             if (target == null) return null;
-            if (unlockedOffAxis() && projectile.getSourceFunnelTargetId() != targetId) {
-                fail("off-axis projectile target=" + projectile.getSourceFunnelTargetId()
-                        + " expected=" + targetId + " right-click=" + Minecraft.getInstance().options.keyUse.isDown());
-                return finish();
-            }
             targetId = target.getId();
             targetHealthBefore = target.getHealth();
             if (projectile.getSourceWeaponId() != 41151
@@ -160,6 +157,11 @@ public final class ArenaBareMetalHomingMissileTest {
             }
             if (projectile.getClientRenderedFrames() < 1
                     || ArenaProjectileRenderer.renderedSourceModelDrawCount() < 1) return null;
+            if (unlockedOffAxis() && projectile.getSourceFunnelTargetId() != targetId) {
+                fail("off-axis projectile target=" + projectile.getSourceFunnelTargetId()
+                        + " expected=" + targetId + " right-click=" + Minecraft.getInstance().options.keyUse.isDown());
+                return finish();
+            }
             if (!"mdrs\\1310.mod".equals(projectile.getProjectileModelPath())) {
                 fail("homing projectile lost or did not draw source MOD 1310");
                 return finish();
