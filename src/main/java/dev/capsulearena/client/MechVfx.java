@@ -373,6 +373,77 @@ public final class MechVfx {
                 e!=null&&e.isBoneAttached(),e==null?0:e.getElapsedTime(),e==null?0:e.getSourceLogicalLifetimeSeconds(),i.nativeDeadline(),e==null?Vec3.ZERO:e.getSourceAttachmentPosition(),e==null?Vec3.ZERO:e.getSourceAttachmentScale());}).toList();
     }
 
+    private static final int CONTACT_STATUS_RENDER_GRACE_TICKS = 20;
+    private static final Map<Integer, List<dev.capsulearena.network.ContactStatusEffectPayload>> pendingContactStatusEffects = new HashMap<>();
+    private record ContactStatusEffect(int id, String form) {}
+    private static final Map<Integer, List<ContactStatusEffect>> contactStatusEffects = new HashMap<>();
+
+    public static void receiveContactStatusEffect(dev.capsulearena.network.ContactStatusEffectPayload payload) {
+        var level = net.minecraft.client.Minecraft.getInstance().level;
+        if (level == null || !(level.getEntity(payload.victimId()) instanceof UnitEntity victim)
+                || !victim.getUUID().equals(payload.victimUuid())) return;
+        var pending = pendingContactStatusEffects.computeIfAbsent(victim.getId(), ignored -> new ArrayList<>());
+        pending.removeIf(event -> payload.gameTick() - event.gameTick() > CONTACT_STATUS_RENDER_GRACE_TICKS);
+        pending.add(payload);
+    }
+
+    public static void synchronizeContactStatusEffects(UnitEntity victim, Vec3 position, float yaw) {
+        int entityId = victim.getId();
+        if (!pendingContactStatusEffects.containsKey(entityId) && !contactStatusEffects.containsKey(entityId)) return;
+        var binding = bindingCache.get(entityId);
+        if (binding == null) return;
+        var manager = ArenaEffectManager.getInstance();
+        var pending = pendingContactStatusEffects.remove(entityId);
+        boolean rootPresent = binding.model().hasSourceNodeExact("NULL");
+        if (pending != null && rootPresent) {
+            for (var event : pending) {
+                if (!event.form().equals(victim.getUnitId()) || !event.victimUuid().equals(victim.getUUID())
+                        || victim.level().getGameTime() - event.gameTick() > CONTACT_STATUS_RENDER_GRACE_TICKS) continue;
+                var profile = dev.capsulearena.combat.SourceCombatItemRegistry.getStatusProfile(event.statusId());
+                var scales = dev.capsulearena.combat.SourceContactStatusEffects.find(event.statusId());
+                if (profile == null || scales == null) continue;
+                var bounds = binding.model().getSourceCommonBounds();
+                double effectY = Math.abs(bounds.maxY() - bounds.minY()) * victim.getSourceModelBaseScaleRaw() / 6.0;
+                createContactStatusEffect(victim, profile.appliedEffectPath(), scales.applied(), 10.0, position);
+                createContactStatusEffect(victim, profile.impactEffectPath(), scales.impact(), effectY, position);
+            }
+        }
+        var active = contactStatusEffects.get(entityId);
+        if (active == null) return;
+        var iterator = active.iterator();
+        while (iterator.hasNext()) {
+            var entry = iterator.next();
+            var effect = manager.getEffect(entry.id());
+            if (effect == null) {
+                iterator.remove();
+            } else if (!entry.form().equals(victim.getUnitId()) || !rootPresent) {
+                manager.destroyEffect(entry.id());
+                iterator.remove();
+            } else {
+                bindModelOpacity(effect, entityId);
+                boolean visible = binding.model().isEffectAttachmentVisible("NULL", binding.visibility().snapshot());
+                effect.setRenderEnabled(visible);
+                effect.setSourceChildRenderAdmission(visible);
+                manager.attachEffect(entry.id(), binding.binding(), "NULL", binding.scale(), binding.floorMinY(), position, yaw);
+                manager.updateBoneTransform(entry.id(), position, yaw);
+            }
+        }
+        if (active.isEmpty()) contactStatusEffects.remove(entityId);
+    }
+
+    private static void createContactStatusEffect(UnitEntity victim, String path, float scale, double y, Vec3 position) {
+        if (scale <= 0 || path.isBlank()) return;
+        var manager = ArenaEffectManager.getInstance();
+        var definition = manager.getOrLoadEffectDef(path);
+        if (definition == null) return;
+        int id = manager.createEffect(definition, victim.getId(), position);
+        var effect = manager.getEffect(id);
+        effect.setSourceModelChildOwnsExpiry(true);
+        effect.setSourceAttachmentTransform(new Vec3(0, y, 0), Vec3.ZERO, new Vec3(scale, scale, scale));
+        contactStatusEffects.computeIfAbsent(victim.getId(), ignored -> new ArrayList<>())
+                .add(new ContactStatusEffect(id, victim.getUnitId()));
+    }
+
     /** CSkill shared/independent allocations and literal child memberships.
      * Current20 imported forms have at most ONE exact skill node per shared
      * pair. Multiple live parents need the parked world-matrix adapter, not
@@ -1275,6 +1346,8 @@ public final class MechVfx {
         preparedLogicalSnapshots.remove(entityId);
         var flashed=skillFlashes.remove(entityId);if(flashed!=null){for(var e:flashed){skillFlashSequences.remove(e.event().actorUuid());ArenaEffectManager.getInstance().destroyEffect(e.id());}}
         pendingSkillFlashes.remove(entityId);
+        pendingContactStatusEffects.remove(entityId);
+        contactStatusEffects.remove(entityId); // The effect manager retires the entity's handles.
         skillAttachments.remove(entityId); // Entity-removal manager cleanup owns all skill objects, including detached ones.
         var charge = chargeAttachments.remove(entityId);
         if (charge != null) charge.effects().forEach(ArenaEffectManager.getInstance()::destroyEffect);
@@ -1352,6 +1425,8 @@ public final class MechVfx {
         loadedEffectTables.clear();
         skillAttachments.clear();
         skillFlashSequences.clear();pendingSkillFlashes.clear();skillFlashes.clear();
+        pendingContactStatusEffects.clear();
+        contactStatusEffects.clear();
         chargeAttachments.clear();chargeReachedEffects.clear();pendingChargeReached.clear();chargeCueSequences.clear();
         animationScopeStopCount = 0;
         exactNodeAttachSuccessCount = 0;

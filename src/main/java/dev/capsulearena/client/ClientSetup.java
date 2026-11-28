@@ -256,6 +256,7 @@ public final class ClientSetup {
         dev.capsulearena.network.UnitDestructionClientBridge.install(SourceUnitDestructionVfx::receive);
         dev.capsulearena.network.CustomCriticalEffectClientBridge.install(SourceCustomCriticalVfx::receive);
         dev.capsulearena.network.SkillFlashClientBridge.install(MechVfx::receiveSkillActivationFlash);
+        dev.capsulearena.network.ContactStatusEffectClientBridge.install(MechVfx::receiveContactStatusEffect);
         dev.capsulearena.network.ChargeCueClientBridge.install(MechVfx::receiveChargeCue);
         dev.capsulearena.network.HitConfirmationSoundClientBridge.install(
                 dev.capsulearena.client.audio.SourceHitConfirmationSoundInstance::receive);

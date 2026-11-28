@@ -231,6 +231,7 @@ public final class ArenaBareMetalBatchSession {
         ArenaFloorAnchorClientTest.cleanup();
         ArenaDownedAttackClientTest.cleanup();
         ArenaScopedDeliveryClientTest.cleanup();
+        ArenaContactStatusPresentationClientTest.cleanup();
         ArenaChainPullClientTest.cleanup();
         ArenaRangedInitClientTest.cleanup();
         ArenaSwordLightVisibilityClientTest.cleanup();
@@ -673,6 +674,7 @@ public final class ArenaBareMetalBatchSession {
         if (scenario.equals(ArenaBareMetalPilotInputTest.SCENARIO)) ArenaBareMetalPilotInputTest.resetForBatch();
         if (scenario.equals(ArenaDownedAttackClientTest.SCENARIO)) ArenaDownedAttackClientTest.resetForBatch();
         if (scenario.equals(ArenaScopedDeliveryClientTest.SCENARIO)) ArenaScopedDeliveryClientTest.resetForBatch();
+        if (scenario.equals(ArenaContactStatusPresentationClientTest.SCENARIO)) ArenaContactStatusPresentationClientTest.resetForBatch();
         if (scenario.equals(ArenaMapWeaponOriginClientTest.SCENARIO)) ArenaMapWeaponOriginClientTest.resetForBatch();
         if (scenario.equals(ArenaUnitStanceClientTest.SCENARIO)) ArenaUnitStanceClientTest.resetForBatch();
         if (scenario.equals(ArenaChainPullClientTest.SCENARIO) || scenario.equals(ArenaChainPullClientTest.RIDER_SCENARIO))
@@ -805,6 +807,7 @@ public final class ArenaBareMetalBatchSession {
             case "runtime_input_camera" -> ArenaBareMetalCameraTest.tick();
             case ArenaBareMetalSniperMatrixTest.SCENARIO -> ArenaBareMetalSniperMatrixTest.tick();
             case ArenaScopedDeliveryClientTest.SCENARIO -> ArenaScopedDeliveryClientTest.tick();
+            case ArenaContactStatusPresentationClientTest.SCENARIO -> ArenaContactStatusPresentationClientTest.tick();
             case "runtime_input_combat_controls" -> ArenaBareMetalCombatControlTest.tick();
             case ArenaBareMetalPilotInputTest.SCENARIO -> ArenaBareMetalPilotInputTest.tick();
             case ArenaDownedAttackClientTest.SCENARIO -> ArenaDownedAttackClientTest.tick();

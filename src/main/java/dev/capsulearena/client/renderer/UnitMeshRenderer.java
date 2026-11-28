@@ -1658,6 +1658,7 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
                 animState.stealthAlpha,stealthSourceUpdate,opacityControl.snapshot().commands());
         MechVfx.synchronizeSkillAttachments(entity,animState.formAppearance,renderPos,entityYaw);
         MechVfx.synchronizeSkillActivationFlashes(entity,animState.formAppearance,renderPos,entityYaw);
+        MechVfx.synchronizeContactStatusEffects(entity, renderPos, entityYaw);
         MechVfx.synchronizeChargeEffects(entity,renderPos,entityYaw);
         }
         animState.materials.synchronizeDraw(submittedDistanceOpacity,animState.hurtOpacity.factor368(),

@@ -52,6 +52,9 @@ public final class ArenaNetwork {
                 (payload,context)->context.enqueueWork(()->ActorContactTraceClientBridge.receive(payload)));
         event.registrar(PROTOCOL_VERSION).playToClient(SkillActivationFlashPayload.TYPE,SkillActivationFlashPayload.STREAM_CODEC,
                 (payload,context)->context.enqueueWork(()->SkillFlashClientBridge.receive(payload)));
+        event.registrar(PROTOCOL_VERSION).playToClient(
+                ContactStatusEffectPayload.TYPE, ContactStatusEffectPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() -> ContactStatusEffectClientBridge.receive(payload)));
         event.registrar(PROTOCOL_VERSION).playToClient(ChargeCuePayload.TYPE, ChargeCuePayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> ChargeCueClientBridge.receive(payload)));
         event.registrar(PROTOCOL_VERSION).playToClient(

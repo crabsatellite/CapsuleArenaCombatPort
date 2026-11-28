@@ -4321,6 +4321,13 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         return true;
     }
 
+    private void sendContactStatusEffects(int status) {
+        if (dev.capsulearena.combat.SourceContactStatusEffects.find(status) == null) return;
+        net.neoforged.neoforge.network.PacketDistributor.sendToPlayersTrackingEntityAndSelf(this,
+                new dev.capsulearena.network.ContactStatusEffectPayload(
+                        getId(), getUUID(), getUnitId(), status, level().getGameTime()));
+    }
+
     boolean applySourceProjectileTerminalOwnerStatus(int weaponId) {
         // Retained owned banks also resolve a missile after the creator's R.
         var slot=findWeaponSlotBySourceId(weaponId);
@@ -13827,6 +13834,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             if (status != 0) {
                 var profile = SourceCombatItemRegistry.getStatusProfile(status);
                 if (victim.addSourceCombatItemStatus(profile, this, sourceSlot.getSourceWeaponId())) {
+                    victim.sendContactStatusEffects(status);
                     victim.applySourceMovementAndBoostStats(victim.getUnitDefinition());
                     if (dev.capsulearena.combat.SourceWeaponContactStatus.boostZero(status)) {
                         victim.boostSystem.setBoostGauge(0);
