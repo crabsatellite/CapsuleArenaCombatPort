@@ -3,7 +3,7 @@
 Capsule Arena is a mecha combat framework for Minecraft Java 1.21.1 and
 NeoForge. It models actors, moves, weapons, and presentation through
 external content packs. The project draws on compatibility research
-with SD Gundam Online. Created by [Alex Chengyu Li](https://crabsatellite.com/) (CrabMods).
+with SD Gundam Online.
 
 ## Gameplay showcase
 
@@ -20,9 +20,16 @@ Use Java 21. Use a C compiler on PATH to build the bundled Lua runtime. Build th
 .\gradlew.bat jar
 ```
 
-Install the same shared protocol packs on the server and client. List
-one content directory per line in `capsulearena/content-roots.txt`, or put
-the packs in `capsulearena/packs`.
+## Install content
+
+Each entry in `capsulearena/content-roots.txt` points to a collection
+directory with its `content-identity.json` and immediate child packs
+containing `pack.json` or `pack.mcmeta`.
+For the default `capsulearena/packs/` installation, copy the **contents**
+of the exporter collection into `packs/` so each pack is directly beneath
+that directory. Add-on collections require their base collection and its shared tables. Install matching protocol packs on the server and client
+for multiplayer. A Minecraft media resource pack can be enabled separately
+from `resourcepacks/`; it supplies textures and sounds.
 
 The content protocol, combat kernel, runtime and glTF converter are in
 `framework/`. See the [framework design](docs/framework/DESIGN_TARGET.md)
@@ -30,7 +37,7 @@ and [AI guide](docs/framework/AI.md). For local SDGO media conversion, see [SDGO
 
 ## Versions
 
-See the [v0.1.0 release guide](docs/releases/v0.1.0.md) for supported
+See the [v0.1.4 release guide](docs/releases/v0.1.4.md) for supported
 platforms, the matching exporter, and installation steps.
 
 ## Pack compatibility

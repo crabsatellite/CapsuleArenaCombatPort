@@ -30,9 +30,13 @@ public final class ContentPacks {
     public static final String CLIP_SOURCE_PROFILE = "capsulearena:ani-source/1";
     public static final String MODEL_LAYOUT_PROFILE = "capsulearena:mod-layout/1";
     public static final String OBS_BINDING_PROFILE = "capsulearena:obs-binding/1";
-    private static final String ENGINE_ROOT = ("assets/"+ContentIdentity.namespace()+"/"+ContentIdentity.root()+"/");
-    private static final String CLIPS = (ContentIdentity.root()+"/animations/");
-    private static final List<String> MODELS = List.of((ContentIdentity.root()+"/models/"), (ContentIdentity.root()+"/obs-carriers/"));
+    // Identity discovery uses this class to locate the pack roots. Delay identity-dependent
+    // paths until a pack member actually needs them.
+    private static final class EnginePaths {
+        private static final String ENGINE_ROOT = "assets/" + ContentIdentity.namespace() + "/" + ContentIdentity.root() + "/";
+        private static final String CLIPS = ContentIdentity.root() + "/animations/";
+        private static final List<String> MODELS = List.of(ContentIdentity.root() + "/models/", ContentIdentity.root() + "/obs-carriers/");
+    }
     private static final Gson COMPACT = new GsonBuilder().serializeNulls().disableHtmlEscaping().create();
 
     /** A pack folder whose validated manifest and input are made when one of its members is first read: from
@@ -355,7 +359,7 @@ public final class ContentPacks {
             for (var item : data.data().entrySet()) {
                 String name = item.getKey();
                 JsonObject row = item.getValue().getAsJsonObject();
-                String folder = MODELS.stream().filter(name::startsWith).findFirst().orElse(null);
+                String folder = EnginePaths.MODELS.stream().filter(name::startsWith).findFirst().orElse(null);
                 if (folder != null && name.endsWith(".mod") && !name.substring(folder.length()).contains("/")) {
                     if (!row.keySet().equals(Set.of("rig", "mesh", "layout", "program", "obs", "sourceSha256"))) throw new IOException("model media row fields: " + name);
                     String digest = row.get("sourceSha256").getAsString();
@@ -364,7 +368,7 @@ public final class ContentPacks {
                             row.get("layout").getAsString(), row.get("program").getAsString(), row.get("obs").getAsString()), digest));
                     continue;
                 }
-                if (!name.startsWith(CLIPS) || !name.endsWith(".ani") || name.substring(CLIPS.length()).contains("/"))
+                if (!name.startsWith(EnginePaths.CLIPS) || !name.endsWith(".ani") || name.substring(EnginePaths.CLIPS.length()).contains("/"))
                     throw new IOException("media name not supported: " + name);
                 if (row.keySet().equals(Set.of("source"))) media.add(new ContentCache.Media(name, pack, ContentCache.SOURCE, List.of(row.get("source").getAsString()), ""));
                 else if (row.keySet().equals(Set.of("clip", "rig", "layout")))
@@ -411,8 +415,8 @@ public final class ContentPacks {
 
     /** Whether {@code path} (a portable private-namespace path) is an input the packs provide. */
     static boolean served(Loaded content, String path) {
-        if (!path.startsWith(ENGINE_ROOT)) return false;
-        String rest = path.substring(ENGINE_ROOT.length());
+        if (!path.startsWith(EnginePaths.ENGINE_ROOT)) return false;
+        String rest = path.substring(EnginePaths.ENGINE_ROOT.length());
         if (rest.startsWith("animations/")) return content.providesClips() && rest.endsWith(".ani") && rest.indexOf('/', "animations/".length()) < 0;
         // Models come from packs as materialised objects (ModelInputs); raw model bytes are not served.
         if (rest.startsWith("models/") || rest.startsWith("obs-carriers/")) return content.providesModels() && rest.endsWith(".mod");
@@ -450,7 +454,7 @@ public final class ContentPacks {
 
     /** Pack bytes for a served path, or {@code null} when the packs do not provide it. */
     static byte[] bytes(Loaded content, String path) throws IOException {
-        String rest = path.substring(ENGINE_ROOT.length());
+        String rest = path.substring(EnginePaths.ENGINE_ROOT.length());
         if (rest.startsWith("animations/")) return clip(content, (ContentIdentity.root()+"/") + rest);
         if (rest.startsWith("models/") || rest.startsWith("obs-carriers/")) return null;
         if (rest.startsWith("units/")) return content.units().get(rest.substring("units/".length(), rest.length() - ".json".length()));
