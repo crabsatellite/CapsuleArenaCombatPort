@@ -1775,6 +1775,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     public void onSyncedDataUpdated(List<SynchedEntityData.DataValue<?>> values) {
         super.onSyncedDataUpdated(values);
         if(level().isClientSide){
+            observeLocalMapCameraClock();
             boolean formCommandChanged=values.stream().anyMatch(value->value.id()==SOURCE_FORM_PRESENTATION_COMMAND.id());
             var command=sourceAutoFormClientBaseline&&!formCommandChanged?null
                     :dev.capsulearena.combat.SourceFormPresentationCommand.decode(entityData.get(SOURCE_FORM_PRESENTATION_COMMAND));
@@ -2185,6 +2186,47 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     }
     public int getTestFixtureGeneration() { return entityData.get(TEST_FIXTURE_GENERATION); }
     public boolean isSourceCameraInputEnabled() {return entityData.get(CAMERA_INPUT_ENABLED);}
+
+    private record LocalMapCameraResume(int rider, String form, int playback, int disableSequence, int resumeTick) {}
+    private LocalMapCameraResume localMapCameraResume;
+
+    /**
+     * Map combo's first authored attack point re-enables input (6C73B0).
+     * Project that local presentation event from the admitted playback.
+     * The server still owns both the effect release and the synchronized flag.
+     */
+    private void observeLocalMapCameraClock() {
+        var pilot = getRiderPlayer();
+        if (!isControlledByLocalInstance() || pilot == null || attackFSM == null
+                || getSyncedAttackFsmState() != AttackState.SPECIAL_MAP_WEAPON_COMBO) {
+            localMapCameraResume = null;
+            return;
+        }
+        int playback = getCombatPlaybackSequence();
+        String form = getUnitId();
+        if (localMapCameraResume != null && localMapCameraResume.playback() == playback
+                && localMapCameraResume.rider() == pilot.getId() && localMapCameraResume.form().equals(form)) return;
+        var weapon = attackFSM.getWeaponSlot(getCombatActiveSlot());
+        var timing = dev.capsulearena.combat.SourceMapWeaponTiming.find(form, weapon.getSourceWeaponId());
+        if (timing == null || !timing.comboAnimation().equals(getCombatAnimationId())) return;
+        localMapCameraResume = new LocalMapCameraResume(pilot.getId(), form, playback, getSourceCameraDisableSequence(),
+                tickCount + timing.firstAttackTick());
+    }
+
+    public boolean isPilotCameraInputEnabled() {
+        if (isSourceCameraInputEnabled()) return true;
+        var resume = localMapCameraResume;
+        var pilot = getRiderPlayer();
+        return level().isClientSide && resume != null && isControlledByLocalInstance()
+                && pilot != null && resume.rider() == pilot.getId() && resume.form().equals(getUnitId())
+                && isAlive() && !isSourceRespawning() && isSourceMatchCombatActive()
+                && !isSourceReactionMovementLocked()
+                && getSyncedAttackFsmState() == AttackState.SPECIAL_MAP_WEAPON_COMBO
+                && resume.playback() == getCombatPlaybackSequence()
+                && resume.disableSequence() == getSourceCameraDisableSequence()
+                && tickCount >= resume.resumeTick();
+    }
+
     public float getSourceCameraInputScale() {return entityData.get(CAMERA_INPUT_SCALE);}
     public int getSourceCameraDisableSequence() {return entityData.get(CAMERA_INPUT_DISABLE_SEQUENCE);}
     public int getSourceCameraScopeSequence() {return entityData.get(CAMERA_SCOPE_SEQUENCE);}

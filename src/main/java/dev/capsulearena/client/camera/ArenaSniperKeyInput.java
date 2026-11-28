@@ -22,7 +22,7 @@ public final class ArenaSniperKeyInput {
         if(action!=GLFW.GLFW_PRESS || down)return;
         down=true;
         if(mc.player==null || mc.screen!=null || !(mc.player.getVehicle() instanceof UnitEntity g)
-                || !g.isSourceCameraInputEnabled())return;
+                || !g.isPilotCameraInputEnabled())return;
         var state=g.getSyncedAttackFsmState();
         if(state==AttackState.SNIPER_ATTACK){ignoredShotEdges++;return;}
         if(state!=AttackState.IDLE && state!=AttackState.SNIPING)return;

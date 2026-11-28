@@ -62,7 +62,7 @@ public final class ArenaMouseInputController {
             // motion as residual; never repeat or arbitrarily split one delta.
             pendingX-=x;pendingY-=y;
             AttackState action=g.getSyncedAttackFsmState();
-            boolean enabled=g.isSourceCameraInputEnabled();
+            boolean enabled=g.isPilotCameraInputEnabled();
             // 6703A0/6703B0 distinguish unit+9C8 movement from unit+9CC attack.
             // 68D00D..68D01F maps attack+70 to raw state 5 (Sniping).
             boolean exempt=action==AttackState.SNIPING;
@@ -187,7 +187,7 @@ public final class ArenaMouseInputController {
 
     /** The scene uses the input update's shared yaw whenever the actor admits view input (673630). */
     public static boolean ownsBodyHeading(UnitEntity g) {
-        return ownsOrientation(g) && g.isSourceCameraInputEnabled();
+        return ownsOrientation(g) && g.isPilotCameraInputEnabled();
     }
     public static float pitch() {return pitch;}
     public static SourceCameraInputKernel.State rates() {return rates;}
