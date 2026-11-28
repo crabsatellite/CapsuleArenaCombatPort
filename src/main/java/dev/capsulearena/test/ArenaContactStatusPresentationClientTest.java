@@ -74,6 +74,13 @@ public final class ArenaContactStatusPresentationClientTest {
         if (++ticks > 150) return fail("timed out in stage " + stage + " sample=" + sample);
         try {
             if (fixtures == null) {
+                String requiredResource = System.getProperty("capsulearena.tests.contactStatusRequiredResource", "");
+                if (!requiredResource.isBlank()) {
+                    var id = net.minecraft.resources.ResourceLocation.parse(requiredResource);
+                    var found = mc.getResourceManager().getResource(id);
+                    if (found.isEmpty()) return fail("missing additional pack resource " + id);
+                    CapsuleArena.LOGGER.info("[Arena contact status resource] {} from {}", id, found.get().sourcePackId());
+                }
                 fixtures = Arrays.stream(System.getProperty("capsulearena.tests.contactStatusFixtures", "").split(","))
                         .map(Fixture::parse).toList();
                 NeoForge.EVENT_BUS.addListener(OBSERVER);
