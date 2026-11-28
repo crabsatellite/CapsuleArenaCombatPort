@@ -142,6 +142,9 @@ public final class ArenaCreativeMechPlacementClientTest {
                                 "alternate form still in global creative search");
                         searchCount=ids.size();
                         require(items.stream().anyMatch(stack -> stack.is(ModItems.MECH_ASSEMBLY_KIT.get())), "arena tab omitted assembly kit");
+                        var kitModel = net.minecraft.client.resources.model.ModelResourceLocation.inventory(ModItems.MECH_ASSEMBLY_KIT.getId());
+                        require(mc.getModelManager().getModel(kitModel) != mc.getModelManager().getMissingModel(),
+                                "arena tab assembly kit uses the missing inventory model");
                         require(items.stream().anyMatch(stack -> stack.is(ModItems.UNIT_SPAWNER.get())), "arena tab omitted unit spawner");
                         for (var key : List.of(CreativeModeTabs.TOOLS_AND_UTILITIES, CreativeModeTabs.SPAWN_EGGS)) {
                             var tab = BuiltInRegistries.CREATIVE_MODE_TAB.getOrThrow(key);
