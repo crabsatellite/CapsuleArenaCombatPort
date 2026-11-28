@@ -21,6 +21,7 @@ public final class ArenaCameraController {
     private static SourceOrbitCamera.Profile profile;
     private static float scale;
     private static int scopeSequence;
+    private static boolean cameraScoped, cameraScopeProjected;
     private static final SourceOrbitCamera.Snapshot[] history=new SourceOrbitCamera.Snapshot[4];
     private static final SourceOrbitCamera.Angles[] angleHistory=new SourceOrbitCamera.Angles[4];
     private static SourceOrbitCamera.LockFollow lockFollow;
@@ -57,13 +58,18 @@ public final class ArenaCameraController {
         }
         prepareOwner(g);
         if (mc.isPaused()) return;
-        if(scopeSequence!=g.getSourceCameraScopeSequence()) {
-            scopeSequence=g.getSourceCameraScopeSequence();
+        var projectedScope = ArenaSniperKeyInput.localScope(g);
+        boolean scoped = projectedScope != null ? projectedScope : g.isSourceCameraScoped();
+        int nextScopeSequence = g.getSourceCameraScopeSequence();
+        if (scoped != cameraScoped || scopeSequence != nextScopeSequence && projectedScope == null && !cameraScopeProjected) {
             // Current 0234 corpus has only option 3663077 on skill 30077 with
             // delta zero; 410FC0 resets D18 to one. Generator pins this fact.
-            if(g.isSourceCameraScoped())controller.enterSniper(1.0f);
+            if(scoped)controller.enterSniper(1.0f);
             else controller.leaveSniper();
         }
+        scopeSequence = nextScopeSequence;
+        cameraScoped = scoped;
+        cameraScopeProjected = projectedScope != null;
         var fsm=g.getMovementFSM();
         boolean zoom=forwardBoostRequested(fsm);
         if(Boolean.getBoolean("capsulearena.tests.enabled")){
@@ -130,6 +136,7 @@ public final class ArenaCameraController {
             lockFollow = new SourceOrbitCamera.LockFollow(angles);
             filteredView = false;
             scopeSequence = -1;
+            cameraScoped = cameraScopeProjected = false;
             var initial = controller.snapshot();
             for (int i = 0; i < history.length; i++) {
                 history[i] = initial;

@@ -4,8 +4,10 @@ import dev.capsulearena.combat.AttackState;
 
 /** Event-latched unit+EAC/EB0 state; a hurt-status enum is not its producer. */
 public final class SourceCameraInputState {
+    public static final float DEFAULT_SCALE = 1.0f;
+    public static final float SNIPER_SCALE = 18.0f;
     private boolean enabled=true;
-    private float scale=1.0f;
+    private float scale=DEFAULT_SCALE;
     private int disableSequence;
     private int scopeSequence;
     private boolean scoped;
@@ -36,11 +38,11 @@ public final class SourceCameraInputState {
         // Player vtable E72824 routes the source release callbacks to these
         // explicit scale resets. No generic IDLE/Guard/Hurt enable is invented.
         if(previous==AttackState.SNIPING || previous==AttackState.SNIPER_ATTACK) {
-            setScale(1);scoped=false;scopeSequence++;
+            setScale(DEFAULT_SCALE);scoped=false;scopeSequence++;
         }
         // 699B20->698B90 and 699BE0->698D40 are both INIT paths.
         if(next==AttackState.SNIPING || next==AttackState.SNIPER_ATTACK) {
-            setScale(18);scoped=true;scopeSequence++;
+            setScale(SNIPER_SCALE);scoped=true;scopeSequence++;
         }
     }
     public void beginMapCombo() {disable();setScale(18);}

@@ -55,6 +55,9 @@ public final class ArenaMouseInputController {
         pendingX+=dx;pendingY+=dy;
         var result=SourceInputClock.advance(clock,(float)elapsedSeconds);
         clock=result.state();
+        Boolean pendingScope = ArenaSniperKeyInput.localScope(g);
+        float inputScale = pendingScope == null ? g.getSourceCameraInputScale()
+                : pendingScope ? SourceCameraInputState.SNIPER_SCALE : SourceCameraInputState.DEFAULT_SCALE;
         int debtSteps=0;
         while(result.accepted()) {
             int x=integerPart(pendingX),y=integerPart(pendingY);
@@ -65,12 +68,12 @@ public final class ArenaMouseInputController {
             boolean enabled=g.isPilotCameraInputEnabled();
             // 6703A0/6703B0 distinguish unit+9C8 movement from unit+9CC attack.
             // 68D00D..68D01F maps attack+70 to raw state 5 (Sniping).
-            boolean exempt=action==AttackState.SNIPING;
+            boolean exempt=pendingScope == null ? action==AttackState.SNIPING : pendingScope;
             // Explicitly bound MC keys feed the four signed native actions.
             // Only source-backed Feature2 supplies E90 bit1. Other baseline
             // flags, device axes and auxiliary yaw remain separate producers.
             var input=new SourceCameraInputKernel.Input(x,y,profile.mouseSettingRaw208(),profile.keyboardSettingRaw20C(),
-                    cameraActions,0,0,0,0,0,0,g.getSourceCameraInputScale(),g.getSourceCameraFeatureFlags(),profile.invertMouseY(),profile.invertKeyboardY(),
+                    cameraActions,0,0,0,0,0,0,inputScale,g.getSourceCameraFeatureFlags(),profile.invertMouseY(),profile.invertKeyboardY(),
                     enabled,mc.isPaused(),previousAutoLock?1:0,exempt,0);
             var updated=SourceCameraInputKernel.update(rates,input);rates=updated.state();
             if(updated.advancesController()) {
@@ -114,8 +117,7 @@ public final class ArenaMouseInputController {
         float aimYaw = (float)Math.atan2(-horizontal.x, horizontal.z);
         float error = (float)Math.IEEEremainder(aimYaw - yaw, Math.PI * 2);
         float limit = (float)(Math.abs(error) > Math.PI / 2 ? Math.PI / 32 : Math.PI);
-        AttackState action = actor.getSyncedAttackFsmState();
-        boolean scoped = action == AttackState.SNIPING || action == AttackState.SNIPER_ATTACK;
+        boolean scoped = ArenaSniperKeyInput.cameraScoped(actor);
         float yawCorrection = scoped ? error / 30.0f : error;
         yaw += net.minecraft.util.Mth.clamp(yawCorrection, -limit, limit);
         var camera = mc.gameRenderer.getMainCamera();

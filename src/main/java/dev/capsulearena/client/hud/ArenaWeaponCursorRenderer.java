@@ -10,6 +10,7 @@ import net.minecraft.world.phys.Vec3;
 import dev.capsulearena.CapsuleArena;
 import dev.capsulearena.client.MechVfx;
 import dev.capsulearena.client.camera.ArenaCameraController;
+import dev.capsulearena.client.camera.ArenaSniperKeyInput;
 import dev.capsulearena.entity.UnitEntity;
 import dev.capsulearena.hud.SourceWeaponCursorController;
 import dev.capsulearena.hud.SourceWeaponCursorRegistry;
@@ -42,7 +43,7 @@ public final class ArenaWeaponCursorRenderer {
         boolean acquired = queryAcquired(entity, camera, sourceMilliseconds);
         dev.capsulearena.test.ArenaBareMetalLockOnTest.observeHudPreview(entity);
         var snapshot = CONTROLLER.advance(entity.getId(), entity.getUnitId(),
-                slot, weapon, profile, sourceMilliseconds, acquired, entity.isSourceCameraScoped(),
+                slot, weapon, profile, sourceMilliseconds, acquired, ArenaSniperKeyInput.cameraScoped(entity),
                 entity.getSourceFunnelRequestSequence(), entity.wasSourceFunnelRequestAccepted());
         lastDraw = snapshot;
         lastWeaponId = weapon;

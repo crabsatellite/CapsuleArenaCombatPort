@@ -2,6 +2,9 @@ package dev.capsulearena.test;
 
 import dev.capsulearena.CapsuleArena;
 import dev.capsulearena.client.camera.ArenaMouseInputController;
+import dev.capsulearena.client.camera.ArenaCameraController;
+import dev.capsulearena.client.camera.ArenaSniperKeyInput;
+import dev.capsulearena.client.camera.SourceOrbitCamera;
 import dev.capsulearena.client.camera.SourceMouseProfile;
 import dev.capsulearena.client.camera.SourceMouseTestAccess;
 import dev.capsulearena.client.renderer.UnitMeshRenderer;
@@ -9,6 +12,7 @@ import dev.capsulearena.combat.AttackState;
 import dev.capsulearena.combat.SourceMapWeaponTiming;
 import dev.capsulearena.entity.UnitEntity;
 import dev.capsulearena.network.BareMetalCombatFixturePayload;
+import dev.capsulearena.network.BareMetalTestControlPayload;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
@@ -30,12 +34,17 @@ public final class ArenaCombatInputTimingClientTest {
     public static final String SCENARIO = "runtime_input_local_combat_timing";
     public static final String TARGET_LOST = "runtime_input_local_combat_target_lost";
     public static final String MAP_CAMERA = "runtime_input_local_combat_map_camera";
+    public static final String SCOPE_CAMERA = "runtime_input_local_scope_camera";
+    public static final String SCOPE_EXIT = "runtime_input_local_scope_exit";
+    public static final String SCOPE_DENIED = "runtime_input_local_scope_denied";
     private static int stage, ticks, generation;
     private static volatile boolean serverWaiting, fenceExpired;
     private static CountDownLatch releaseServer;
     private static boolean predictedAttack, initialCameraInputEnabled;
     private static long pressedAt;
-    private static boolean mapWeapon;
+    private static boolean mapWeapon, scope, scopeExit, scopeDenied, preparedScope;
+    private static int scopeSequenceBefore;
+    private static float initialScopeFov;
     private static int mapAttackFrame;
     private static CameraPacketGate cameraGate;
     private static int cameraHeldTicks;
@@ -50,7 +59,8 @@ public final class ArenaCombatInputTimingClientTest {
     private ArenaCombatInputTimingClientTest() {}
 
     public static boolean handles(String scenario) {
-        return SCENARIO.equals(scenario) || TARGET_LOST.equals(scenario) || MAP_CAMERA.equals(scenario);
+        return SCENARIO.equals(scenario) || TARGET_LOST.equals(scenario) || MAP_CAMERA.equals(scenario)
+                || SCOPE_CAMERA.equals(scenario) || SCOPE_EXIT.equals(scenario) || SCOPE_DENIED.equals(scenario);
     }
 
     public static void resetForBatch(String scenario) {
@@ -62,6 +72,10 @@ public final class ArenaCombatInputTimingClientTest {
         initialCameraInputEnabled = false;
         pressedAt = 0;
         mapWeapon = MAP_CAMERA.equals(scenario) || Boolean.getBoolean("capsulearena.tests.localCombatMapTiming");
+        scopeExit = SCOPE_EXIT.equals(scenario);
+        scopeDenied = SCOPE_DENIED.equals(scenario);
+        scope = SCOPE_CAMERA.equals(scenario) || scopeExit || scopeDenied;
+        preparedScope = false;
         mapAttackFrame = -1;
         cameraHeldTicks = 0;
         previewTarget = -1;
@@ -81,23 +95,42 @@ public final class ArenaCombatInputTimingClientTest {
         switch (stage) {
             case 0 -> {
                 if (ticks < 20) return null;
-                var request = mapWeapon
-                        ? new BareMetalCombatFixturePayload("10005", "special_map_weapon")
-                        : new BareMetalCombatFixturePayload("10001", "normal_melee_side");
-                generation = request.generation();
-                PacketDistributor.sendToServer(request);
+                if (scope) {
+                    var request = new BareMetalTestControlPayload("10005");
+                    generation = request.generation();
+                    PacketDistributor.sendToServer(request);
+                } else {
+                    var request = mapWeapon
+                            ? new BareMetalCombatFixturePayload("10005", "special_map_weapon")
+                            : new BareMetalCombatFixturePayload("10001", "normal_melee_side");
+                    generation = request.generation();
+                    PacketDistributor.sendToServer(request);
+                }
                 advance();
             }
             case 1 -> {
                 if (owner == null || !owner.hasAppliedUnitDefinition() || ticks < 20) return null;
                 mc.player.setYRot(0);
                 owner.setYRot(0);
-                ArenaKeyboardFixture.tapSlot(mapWeapon ? 3 : 0);
+                ArenaKeyboardFixture.tapSlot(inputSlot());
                 advance();
             }
             case 2 -> {
-                if (owner == null || owner.getWeaponSlot() != (mapWeapon ? 3 : 0) || ticks < 14) return null;
-                if (owner.getSyncedAttackFsmState() != AttackState.IDLE) return fail("fixture was not idle");
+                if (owner == null || owner.getWeaponSlot() != inputSlot() || ticks < 14) return null;
+                if (scopeExit) {
+                    if (!preparedScope) {
+                        ArenaKeyboardFixture.tapScope();
+                        preparedScope = true;
+                        return null;
+                    }
+                    if (owner.getSyncedAttackFsmState() != AttackState.SNIPING || !owner.isSourceCameraScoped()
+                            || ArenaSniperKeyInput.localScope(owner) != null) return null;
+                    initialScopeFov = ArenaCameraController.fov(1.0f);
+                    if (initialScopeFov > SourceOrbitCamera.SNIPER_FOV + 0.02f) return null;
+                } else if (owner.getSyncedAttackFsmState() != AttackState.IDLE) {
+                    return fail("fixture was not idle");
+                }
+                scopeSequenceBefore = owner.getSourceCameraScopeSequence();
                 initialCameraInputEnabled = owner.isSourceCameraInputEnabled();
                 if (mapWeapon) {
                     var slot = owner.getAttackFSM().getWeaponSlot(3);
@@ -108,7 +141,7 @@ public final class ArenaCombatInputTimingClientTest {
                     if (cameraGate == null) return fail("could not hook the isolated client's camera packet");
                     ArenaRuntimeTests.pressPrimaryAttack(10);
                 } else {
-                    holdServer(server);
+                    holdServer(server, owner.getId());
                 }
                 advance();
             }
@@ -116,6 +149,12 @@ public final class ArenaCombatInputTimingClientTest {
                 if (mapWeapon) return waitForMapAttackPoint(owner);
                 if (!serverWaiting || owner == null) return null;
                 pressedAt = System.nanoTime();
+                if (scope) {
+                    mc.options.keyUse.setDown(true);
+                    ArenaKeyboardFixture.tapScope();
+                    advance();
+                    return null;
+                }
                 beforeMeleePosition = owner.position();
                 beforeMeleeYaw = owner.getYRot();
                 ArenaRuntimeTests.pressPrimaryAttack(10);
@@ -123,6 +162,7 @@ public final class ArenaCombatInputTimingClientTest {
             }
             case 4 -> {
                 if (mapWeapon) return observeLocalMapPlayback(owner);
+                if (scope) return observeScopeBeforeConfirmation(owner);
                 if (!serverWaiting || owner == null) return fail("server resumed before local observation");
                 AttackState current = owner.getSyncedAttackFsmState();
                 if (ticks < 6) return null;
@@ -156,6 +196,7 @@ public final class ArenaCombatInputTimingClientTest {
             }
             case 5 -> {
                 if (mapWeapon) return observeServerMapCamera(owner);
+                if (scope) return scopeDenied ? observeScopeDenied(owner) : observeScopeAfterConfirmation(owner);
                 if (targetLost) return observeLostTarget(owner);
                 if (owner == null || serverWaiting || owner.getMeleeTargetId() < 0
                         || owner.getSyncedAttackFsmState() == AttackState.IDLE) return null;
@@ -188,12 +229,86 @@ public final class ArenaCombatInputTimingClientTest {
         return null;
     }
 
-    private static void holdServer(MinecraftServer server) {
+    private static int inputSlot() {
+        return scope ? 2 : mapWeapon ? 3 : 0;
+    }
+
+    private static Integer observeScopeBeforeConfirmation(UnitEntity owner) {
+        if (owner == null || !serverWaiting) return fail("server resumed before the scope sample");
+        if (ticks < 6) return null;
+        if (owner.getSyncedAttackFsmState() != (scopeExit ? AttackState.SNIPING : AttackState.IDLE)
+                || owner.isSourceCameraScoped() != scopeExit
+                || owner.getSourceCameraScopeSequence() != scopeSequenceBefore)
+            return fail("scope authority arrived while the server was paused");
+        float rate = sampleMouseYawRate();
+        float fov = ArenaCameraController.fov(1.0f);
+        predictedAttack = scopeExit
+                ? !ArenaSniperKeyInput.cameraScoped(owner) && Math.abs(rate) <= 0.0001f && fov > initialScopeFov
+                : ArenaSniperKeyInput.cameraScoped(owner) && Math.abs(rate) > 0.0001f
+                    && fov < SourceOrbitCamera.DEFAULT_FOV;
+        ArenaEvidenceCapture.still(scopeEvidence() + "-before-confirmation");
+        CapsuleArena.LOGGER.info("[Arena combat input timing] scope before server: clientTicks={} elapsedMs={} state={} cameraScale={} scoped={} localScope={} mouseYawRate={} fov={}",
+                ticks, (System.nanoTime() - pressedAt) / 1_000_000, owner.getSyncedAttackFsmState(),
+                owner.getSourceCameraInputScale(), owner.isSourceCameraScoped(), ArenaSniperKeyInput.cameraScoped(owner), rate, fov);
+        releaseServer.countDown();
+        advance();
+        return null;
+    }
+
+    private static Integer observeScopeAfterConfirmation(UnitEntity owner) {
+        boolean scoped = !scopeExit;
+        if (owner == null || serverWaiting
+                || owner.getSyncedAttackFsmState() != (scoped ? AttackState.SNIPING : AttackState.IDLE)
+                || owner.isSourceCameraScoped() != scoped || owner.getSourceCameraScopeSequence() == scopeSequenceBefore)
+            return null;
+        float rate = sampleMouseYawRate();
+        boolean forecastCleared = ArenaSniperKeyInput.localScope(owner) == null;
+        float scale = owner.getSourceCameraInputScale();
+        ArenaEvidenceCapture.still(scopeEvidence() + "-after-confirmation");
+        CapsuleArena.LOGGER.info("[Arena combat input timing] scope after server: elapsedMs={} state={} cameraScale={} scoped={} mouseYawRate={}",
+                (System.nanoTime() - pressedAt) / 1_000_000, owner.getSyncedAttackFsmState(),
+                owner.getSourceCameraInputScale(), owner.isSourceCameraScoped(), rate);
+        clearInput();
+        if ((Math.abs(rate) > 0.0001f) != scoped || !forecastCleared || scale != (scoped ? 18.0f : 1.0f))
+            return fail("confirmed scope did not take ownership of the held-lock mouse exemption");
+        return predictedAttack ? 0 : fail("local scope mouse input waited for server delivery");
+    }
+
+    private static String scopeEvidence() {
+        return scopeExit ? "scope-exit" : scopeDenied ? "scope-denied" : "scope-camera";
+    }
+
+    private static Integer observeScopeDenied(UnitEntity owner) {
+        if (owner == null || serverWaiting || owner.getWeaponSlot() != 0 || ticks < 6) return null;
+        float rate = sampleMouseYawRate();
+        if (!predictedAttack || owner.isSourceCameraScoped() || ArenaSniperKeyInput.cameraScoped(owner)
+                || ArenaSniperKeyInput.localScope(owner) != null || Math.abs(rate) > 0.0001f
+                || owner.getSyncedAttackFsmState() != AttackState.IDLE
+                || owner.getSourceCameraScopeSequence() != scopeSequenceBefore)
+            return fail("refused scope left a provisional camera state or committed a scope action");
+        ArenaEvidenceCapture.still("scope-denied-after-confirmation");
+        CapsuleArena.LOGGER.info("[Arena combat input timing] scope denied: slot={} state={} scoped={} localScope={} mouseYawRate={}",
+                owner.getWeaponSlot(), owner.getSyncedAttackFsmState(), owner.isSourceCameraScoped(),
+                ArenaSniperKeyInput.cameraScoped(owner), rate);
+        clearInput();
+        return 0;
+    }
+
+    private static void holdServer(MinecraftServer server, int actorId) {
         CountDownLatch gate = releaseServer;
         server.execute(() -> {
             serverWaiting = true;
             try {
                 fenceExpired = !gate.await(1500, TimeUnit.MILLISECONDS);
+                if (!fenceExpired && scopeDenied && server.overworld().getEntity(actorId) instanceof UnitEntity unit
+                        && unit.getTestFixtureGeneration() == generation
+                        && unit.getControllingPassenger() instanceof net.minecraft.server.level.ServerPlayer player) {
+                    // A valid scope press was sent under slot 2. Change the server
+                    // selection before it processes that edge, as a queued swap can.
+                    unit.setWeaponSlot(0);
+                    player.getInventory().selected = 0;
+                    player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket(0));
+                }
                 if (!fenceExpired && targetLost && previewTarget >= 0
                         && server.overworld().getEntity(previewTarget) instanceof net.minecraft.world.entity.animal.Cow cow
                         && cow.getTags().contains("arena_bare_metal_fixture")) {
@@ -241,15 +356,7 @@ public final class ArenaCombatInputTimingClientTest {
                 || draw.frame() < mapAttackFrame) return null;
         if (owner.isSourceCameraInputEnabled()) return fail("the authority reached the client before local map camera observation");
         predictedAttack = owner.isPilotCameraInputEnabled();
-        float mouseRate;
-        ArenaMouseInputController.beginDeterministicTest(SourceMouseProfile.load());
-        try {
-            var input = (SourceMouseTestAccess)(Object)Minecraft.getInstance().mouseHandler;
-            input.capsulearena$injectMouseMotion(60, 0, 1.0 / 60.0);
-            mouseRate = ArenaMouseInputController.rates().yawRate();
-        } finally {
-            ArenaMouseInputController.endDeterministicTest();
-        }
+        float mouseRate = sampleMouseYawRate();
         if (predictedAttack != (Math.abs(mouseRate) > 0.0001f))
             return fail("the actual mouse consumer did not use the local camera gate");
         ArenaEvidenceCapture.still("map-camera-before-enable-packet");
@@ -259,6 +366,17 @@ public final class ArenaCombatInputTimingClientTest {
         cameraGate.replay();
         advance();
         return null;
+    }
+
+    private static float sampleMouseYawRate() {
+        ArenaMouseInputController.beginDeterministicTest(SourceMouseProfile.load());
+        try {
+            var input = (SourceMouseTestAccess)(Object)Minecraft.getInstance().mouseHandler;
+            input.capsulearena$injectMouseMotion(60, 0, 1.0 / 60.0);
+            return ArenaMouseInputController.rates().yawRate();
+        } finally {
+            ArenaMouseInputController.endDeterministicTest();
+        }
     }
 
     private static Integer observeServerMapCamera(UnitEntity owner) {
@@ -284,6 +402,10 @@ public final class ArenaCombatInputTimingClientTest {
 
     private static void clearInput() {
         if (releaseServer != null) releaseServer.countDown();
+        if (scope) {
+            Minecraft.getInstance().options.keyUse.setDown(false);
+            ArenaKeyboardFixture.scope(false);
+        }
         if (cameraGate != null) {
             cameraGate.replay();
             cameraGate = null;

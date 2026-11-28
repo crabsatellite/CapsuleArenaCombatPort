@@ -10673,19 +10673,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         }
 
         @Override public boolean canStartSniping(LivingEntity owner,WeaponSlot slot,int slotIndex) {
-            var definition=getUnitDefinition();
-            if(owner!=UnitEntity.this || definition==null)return false;
-            var weapon=definition.getCombatWeapon(slotIndex);
-            if(weapon==null || !weapon.isSourceSniperScopeDeclared())return false;
-            if(movementFSM!=null) {
-                var move=movementFSM.getCurrentState();
-                if(move==MovementState.HURT || move==MovementState.KNOCKDOWN || move==MovementState.KNOCK_UP)return false;
-            }
-            if(slot.getAnimationId("snipe_loop")==null || slot.getAnimationId("snipe_fire")==null) {
-                CapsuleArena.LOGGER.warn("[Arena unresolved sniper binding] unit={} slot={} weapon={} source=0012.actions4/5; missing model action is not a no-scope feature",getUnitId(),slotIndex,slot.getSourceWeaponId());
-                return false;
-            }
-            return definition.getType()==dev.capsulearena.data.UnitType.PAPER && slot.getSourceProfile().rangeTypeRaw()!=1;
+            return owner == UnitEntity.this && canStartSourceSniping(slot, slotIndex);
         }
 
         @Override
@@ -15284,6 +15272,31 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     public void queueOriginalSniperScopePress() {
         refreshOriginalCombatInputOwner();
         if (attackFSM != null) attackFSM.tryToggleSniping(getWeaponSlot());
+    }
+
+    public boolean canPreviewSourceSniperEntry() {
+        int index = getWeaponSlot();
+        return isControlledByLocalInstance() && hasAppliedUnitDefinition() && attackFSM != null
+                && isSyncedWeaponHudSlotEnabled(index) && canStartSourceSniping(attackFSM.getWeaponSlot(index), index);
+    }
+
+    private boolean canStartSourceSniping(WeaponSlot slot, int slotIndex) {
+        var definition = getUnitDefinition();
+        if (definition == null || slot == null) return false;
+        var weapon = definition.getCombatWeapon(slotIndex);
+        if (weapon == null || !weapon.isSourceSniperScopeDeclared()) return false;
+        if (movementFSM != null) {
+            var move = movementFSM.getCurrentState();
+            if (move == MovementState.HURT || move == MovementState.KNOCKDOWN || move == MovementState.KNOCK_UP)
+                return false;
+        }
+        if (slot.getAnimationId("snipe_loop") == null || slot.getAnimationId("snipe_fire") == null) {
+            if (!level().isClientSide) CapsuleArena.LOGGER.warn(
+                    "[Arena unresolved sniper binding] unit={} slot={} weapon={} source=0012.actions4/5; missing model action is not a no-scope feature",
+                    getUnitId(), slotIndex, slot.getSourceWeaponId());
+            return false;
+        }
+        return definition.getType() == dev.capsulearena.data.UnitType.PAPER && slot.getSourceProfile().rangeTypeRaw() != 1;
     }
 
     /** GameTest probe: the action snapshot tracking clients hold (synchronized data, not this server's FSM):
