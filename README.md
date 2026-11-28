@@ -3,7 +3,7 @@
 Capsule Arena is a mecha combat framework for Minecraft Java 1.21.1 and
 NeoForge. It models actors, moves, weapons, and presentation through
 external content packs. The project draws on compatibility research
-with SD Gundam Online.
+with SD Gundam Online. Created by [Alex Chengyu Li](https://crabsatellite.com/) (CrabMods).
 
 ## Development
 
@@ -21,6 +21,11 @@ The content protocol, combat kernel, runtime and glTF converter are in
 `framework/`. See the [framework design](docs/framework/DESIGN_TARGET.md)
 and [AI guide](docs/framework/AI.md). For local SDGO media conversion, see [SDGO to Capsule Arena Exporter](https://github.com/crabsatellite/SDGO-to-CapsuleArena-Exporter).
 
+## Versions
+
+See the [v0.1.0 release guide](docs/releases/v0.1.0.md) for supported
+platforms, the matching exporter, and installation steps.
+
 ## Pack compatibility
 
 Use the [content protocol specification](framework/content-protocol/SPEC.md)
@@ -33,6 +38,7 @@ framework.
 
 ## License
 
-Project code is available under the [MIT License](LICENSE). NeoForge template
+Project code is available under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for
+project attribution. NeoForge template
 files retain their [original notice](TEMPLATE_LICENSE.txt). The bundled Lua
 source and generated native library retain the Lua copyright notice.

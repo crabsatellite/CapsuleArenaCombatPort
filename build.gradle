@@ -464,3 +464,7 @@ idea {
         downloadJavadoc = true
     }
 }
+
+tasks.named('jar', Jar).configure {
+    from(files('LICENSE', 'NOTICE', 'TEMPLATE_LICENSE.txt')) { into 'META-INF' }
+}
