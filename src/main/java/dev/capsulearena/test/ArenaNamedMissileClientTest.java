@@ -13,6 +13,7 @@ import dev.capsulearena.CapsuleArena;
 import dev.capsulearena.entity.UnitEntity;
 import dev.capsulearena.entity.ArenaProjectileEntity;
 import dev.capsulearena.combat.AttackState;
+import dev.capsulearena.combat.SourceWeaponContactStatus;
 import dev.capsulearena.client.renderer.UnitMeshRenderer;
 import dev.capsulearena.client.camera.ArenaMouseInputController;
 import dev.capsulearena.client.camera.SourceMouseProfile;
@@ -45,7 +46,7 @@ public final class ArenaNamedMissileClientTest {
     private static int ownerId = -1;
     private static long explosionSoundTick=-1L, impactObservationTick=-1L;
     private static Vec3 explosionSoundPosition=Vec3.ZERO, impactObservationPosition=Vec3.ZERO;
-    private static int victimHurtSounds;
+    private static int victimHurtSounds, initialVictimReactionSequence;
     private static JsonArray audioRows;
     private static String expectedPrimarySoundPath() {
         // The named missile's actual producer is the carrier ANI/OBS SOUND
@@ -63,7 +64,7 @@ public final class ArenaNamedMissileClientTest {
     private static int expectedPrimarySoundEvents() {
         return expectedPrimarySoundFrames.size();
     }
-    private static boolean done,impactSeen,clientDamageSeen;
+    private static boolean done,impactSeen,clientDamageSeen,contactCaptured;
     private static SourceMouseProfile mouse;
     private static JsonArray rows;
     private static Path output;
@@ -78,7 +79,7 @@ public final class ArenaNamedMissileClientTest {
             var provenance = event.getSound() instanceof dev.capsulearena.client.audio.SourceObsSoundInstance obs
                     ? obs.sourceEvent() : null;
             boolean victimObs=false;
-            if(targetId>=0 && mc.level!=null && path.equals((ContentIdentity.root()+".sfx.0020"))
+            if(targetId>=0 && mc.level!=null
                     && provenance != null && provenance.entityId() == targetId
                     && provenance.producer().equals("victim-hurt-obs")
                     && mc.level.getEntity(targetId) instanceof UnitEntity victim) {
@@ -131,9 +132,9 @@ public final class ArenaNamedMissileClientTest {
         stage=ticks=failures=modelDraws=actionDraws=activeSounds=aimTicks=primarySounds=explosionSounds=0;targetId=actorId=-1;
         primarySoundNanos.clear();primarySoundGameTicks.clear();
         primarySoundAudio.clear();expectedPrimarySoundFrames=List.of();ownerId=-1;
-        done=impactSeen=clientDamageSeen=false;pending=null;serverActor=null;rows=new JsonArray();SOUNDS.clear();ARTIFACTS.remove(s);
+        done=impactSeen=clientDamageSeen=contactCaptured=false;pending=null;serverActor=null;rows=new JsonArray();SOUNDS.clear();ARTIFACTS.remove(s);
         explosionSoundTick=impactObservationTick=-1L;
-        victimHurtSounds=0;audioRows=new JsonArray();
+        victimHurtSounds=0;initialVictimReactionSequence=-1;audioRows=new JsonArray();
         explosionSoundPosition=impactObservationPosition=Vec3.ZERO;
         output=root().resolve(("run/"+ContentIdentity.researchPrefix()+"tests/named-missile-")+UUID.randomUUID());mouse=SourceMouseProfile.load();
         ArenaMouseInputController.beginDeterministicTest(mouse);net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(AUDIO);
@@ -154,7 +155,12 @@ public final class ArenaNamedMissileClientTest {
             }
             if(stage==2){
                 if(owner.getWeaponSlot()!=slot||owner.getSyncedAttackFsmState()!=AttackState.IDLE||ticks<15)return null;
-                if(owner.getAttackFSM().getWeaponSlot(slot).getSourceWeaponId()!=weapon)throw new IllegalStateException("named weapon mismatch");
+                var weaponSlot = owner.getAttackFSM().getWeaponSlot(slot);
+                if(weaponSlot.getSourceWeaponId()!=weapon)throw new IllegalStateException("named weapon mismatch");
+                var profile = weaponSlot.getSourceProfile();
+                if (profile.hurtTypeRaw() != 0 || profile.stunBaseRaw() != 0 || profile.stunFinalRaw() != 0
+                        || SourceWeaponContactStatus.hurtOverride(profile.specialFeatureId()))
+                    throw new IllegalStateException("named missile fixture requires a zero-hurt contact");
                 ownerId=owner.getId();
                 if(expectedPrimarySoundFrames.isEmpty()) {
                     var definition=owner.getUnitDefinition();
@@ -179,6 +185,7 @@ public final class ArenaNamedMissileClientTest {
                 int dx=(int)Math.round(Math.toRadians(ye)*denominator*.75),dy=(int)Math.round(Math.toRadians(pe)*denominator*.75);
                 ((SourceMouseTestAccess)(Object)mc.mouseHandler).capsulearena$injectMouseMotion(dx,mouse.invertMouseY()?-dy:dy,1.0/60);
                 aimTicks=Math.abs(ye)<.5 &&Math.abs(pe)<.5?aimTicks+1:0;if(aimTicks<3)return null;
+                if (target != null) initialVictimReactionSequence = target.getSourceReactionSequence();
                 ammoBefore=minimumAmmo=owner.getSyncedWeaponHudAmmoCurrent(slot);soundBefore=owner.getWeaponSoundSequence();
                 ArenaRuntimeTests.pressPrimaryAttack(2);next(3);return null;
             }
@@ -203,6 +210,8 @@ public final class ArenaNamedMissileClientTest {
                 row.addProperty("moving",sample.moving());row.addProperty("returning",sample.returning());row.addProperty("removed",sample.removed());
                 row.addProperty("impactTarget",sample.impactTarget());row.addProperty("hp",sample.hp());row.addProperty("hitWeapon",sample.hitWeapon());
                 row.addProperty("target",sample.target());row.addProperty("remainingLife",sample.life());row.addProperty("distance",sample.distance());
+                row.addProperty("victimHurtCommandRaw", sample.hurtCommandRaw());
+                row.addProperty("victimReactionSequence", sample.victimReactionSequence());
                 row.add("position",new GsonBuilder().create().toJsonTree(sample.position()));row.add("velocity",new GsonBuilder().create().toJsonTree(sample.velocity()));rows.add(row);
                 if(sample.returning()||sample.target()==owner.getId())throw new IllegalStateException("server retargeted owner");
                 if(sample.impactTarget()==targetId &&targetId>=0) {
@@ -212,6 +221,10 @@ public final class ArenaNamedMissileClientTest {
                     }
                     impactSeen=true;if(sample.moving()||sample.velocity().lengthSqr()!=0)throw new IllegalStateException("contact didn't stop flight");
                 }
+                if (impactSeen && clientDamageSeen && !contactCaptured) {
+                    ArenaEvidenceCapture.still(scenario + "-contact");
+                    contactCaptured = true;
+                }
                 if(sample.removed()&&actor==null) {
                     boolean miss=MISS.equals(scenario);
                     // Binary vtable E6C678+1C binds 64C660 to CItem(type20).
@@ -219,9 +232,6 @@ public final class ArenaNamedMissileClientTest {
                     // that unrelated item's hardcoded 0196 destruction sound.
                     if(explosionSounds!=0)
                         throw new IllegalStateException("named missile inherited CItem 0196 audio count="+explosionSounds);
-                    if(!miss && victimHurtSounds!=1)
-                        throw new IllegalStateException("one target contact must emit one victim hurt OBS, actual="
-                                +victimHurtSounds+" events="+audioRows);
                     if(modelDraws<1||actionDraws<1||primarySounds!=expectedPrimarySoundEvents()
                             || minimumAmmo!=ammoBefore-1||owner.getWeaponSoundSequence()<=soundBefore)
                         throw new IllegalStateException("named missile input/model/action/ammo/source-sound evidence absent; expected="
@@ -230,8 +240,12 @@ public final class ArenaNamedMissileClientTest {
                         float range=owner.getAttackFSM().getWeaponSlot(slot).range;
                         if(sample.hp()!=0||sample.impactTarget()!=-1||sample.distance()<range-2||sample.target()!=-1)
                             throw new IllegalStateException("empty-scene missile did not naturally exhaust range: "+sample);
-                    }else if(!impactSeen||!clientDamageSeen||!(sample.hp()>0&&sample.hp()<480)||sample.hitWeapon()!=weapon)
-                        throw new IllegalStateException("normal HP target terminal not observed");
+                    } else {
+                        if (!impactSeen || !clientDamageSeen || !(sample.hp()>0 && sample.hp()<480) || sample.hitWeapon()!=weapon)
+                            throw new IllegalStateException("normal HP target terminal not observed");
+                        if (sample.hurtCommandRaw()!=0 || sample.victimReactionSequence()!=initialVictimReactionSequence)
+                            throw new IllegalStateException("zero-hurt contact started a server reaction: " + sample);
+                    }
                     next(5);
                 }
                 return null;
@@ -240,8 +254,8 @@ public final class ArenaNamedMissileClientTest {
                 if(!MISS.equals(scenario)) {
                     if(!(mc.level.getEntity(targetId) instanceof UnitEntity victim))
                         throw new IllegalStateException("normal source HP victim vanished before reaction recovery");
-                    if(victimHurtSounds!=1)
-                        throw new IllegalStateException("victim hurt OBS replayed during recovery: "+audioRows);
+                    if (victimHurtSounds != 0 || victim.getSourceReactionSequence() != initialVictimReactionSequence)
+                        throw new IllegalStateException("zero-hurt contact started a client reaction: " + audioRows);
                     var draw=UnitMeshRenderer.lastActionDraw(victim);
                     if(victim.getSyncedAttackFsmState()!=AttackState.IDLE
                             ||victim.getMovementState()==UnitEntity.STATE_HURT
@@ -277,7 +291,9 @@ public final class ArenaNamedMissileClientTest {
                 var a=serverActor;var target=targetId<0?null:(UnitEntity)p.serverLevel().getEntity(targetId);
                 var saved=new net.minecraft.nbt.CompoundTag();a.saveWithoutId(saved);
                 future.complete(new Sample(p.serverLevel().getGameTime(),a.tickCount,a.isMovingDelivery(),a.isReturning(),a.isRemoved(),a.getImpactTargetId(),
-                    a.getSourceFunnelTargetId(),a.getLifeTicks(),saved.getFloat("DistanceTravelled"),a.position(),a.getDeltaMovement(),target==null?0:target.getHealth(),target==null?-1:target.getLastHitWeaponId()));
+                    a.getSourceFunnelTargetId(),a.getLifeTicks(),saved.getFloat("DistanceTravelled"),a.position(),a.getDeltaMovement(),target==null?0:target.getHealth(),target==null?-1:target.getLastHitWeaponId(),
+                    target==null?-1:target.getMovementFSM().getReactionCommandTypeRaw(),
+                    target==null?-1:target.getSourceReactionSequence()));
             }catch(Throwable e){future.completeExceptionally(e);}});return null;}
         if(!pending.isDone())return null;var result=pending.join();pending=null;return result;
     }
@@ -327,5 +343,6 @@ public final class ArenaNamedMissileClientTest {
     private static Path root(){return Path.of(System.getProperty(ArenaScenarioTests.PROJECT_ROOT_PROP,".")).toAbsolutePath().normalize();}
     private static UnitEntity current(){return Minecraft.getInstance().player.getVehicle() instanceof UnitEntity g?g:null;}
     private static void next(int n){stage=n;ticks=0;}
-    private record Sample(long tick,int actorTick,boolean moving,boolean returning,boolean removed,int impactTarget,int target,int life,float distance,Vec3 position,Vec3 velocity,float hp,int hitWeapon){}
+    private record Sample(long tick,int actorTick,boolean moving,boolean returning,boolean removed,int impactTarget,int target,int life,float distance,Vec3 position,Vec3 velocity,float hp,int hitWeapon,
+                          int hurtCommandRaw,int victimReactionSequence){}
 }
