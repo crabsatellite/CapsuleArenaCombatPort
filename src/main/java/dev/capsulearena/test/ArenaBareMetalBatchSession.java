@@ -656,6 +656,7 @@ public final class ArenaBareMetalBatchSession {
         if (scenario.equals(ArenaMinimapClientTest.SCENARIO)) ArenaMinimapClientTest.resetForBatch();
         if (scenario.equals(ArenaMeleeAcquisitionClientTest.SCENARIO)) ArenaMeleeAcquisitionClientTest.resetForBatch();
         if (scenario.equals(ArenaLockLifetimeClientTest.SCENARIO)) ArenaLockLifetimeClientTest.resetForBatch();
+        if (scenario.equals(ArenaMeleeCameraFacingClientTest.SCENARIO)) ArenaMeleeCameraFacingClientTest.resetForBatch();
         if(scenario.equals("runtime_input_transform"))ArenaBareMetalTransformTest.resetForBatch();
         if(scenario.equals(ArenaBareMetalTransformCorpusTest.SCENARIO))ArenaBareMetalTransformCorpusTest.resetForBatch();
         if(scenario.equals(ArenaTransformWindowCorpusTest.SCENARIO))ArenaTransformWindowCorpusTest.resetForBatch();
@@ -915,6 +916,7 @@ public final class ArenaBareMetalBatchSession {
             case ArenaMinimapClientTest.SCENARIO -> ArenaMinimapClientTest.tick();
             case ArenaMeleeAcquisitionClientTest.SCENARIO -> ArenaMeleeAcquisitionClientTest.tick();
             case ArenaLockLifetimeClientTest.SCENARIO -> ArenaLockLifetimeClientTest.tick();
+            case ArenaMeleeCameraFacingClientTest.SCENARIO -> ArenaMeleeCameraFacingClientTest.tick();
             case ArenaBareMetalHudRenderTest.SKILL_PROGRESS_SCENARIO -> ArenaBareMetalHudRenderTest.tick();
             case ArenaUnitSkillClientTest.SCENARIO -> ArenaUnitSkillClientTest.tick();
             case ArenaUnitSkillMovementClientTest.SCENARIO -> ArenaUnitSkillMovementClientTest.tick();

@@ -151,6 +151,27 @@ public final class ArenaMouseInputController {
                 && Float.floatToIntBits(lastPlayerPitch)==Float.floatToIntBits(player.getXRot());
     }
     public static float yaw() {return yaw;}
+
+    /**
+     * Combat can write the same heading that ordinary mouse input owns.
+     * A melee start adds its body turn (697842). A special strike/hurt
+     * realigns to the body and zeros source pitch (671C10).
+     */
+    public static void adoptCombatHeading(UnitEntity unit, boolean resetPitch) {
+        var player = Minecraft.getInstance().player;
+        if (player == null || player.getVehicle() != unit) return;
+        boolean tracksOrientation = ownsOrientation(unit);
+        float heading = (float)Math.toRadians(net.minecraft.util.Mth.wrapDegrees(unit.getYRot()));
+        if (heading < 0) heading += SourceOrbitCamera.TAU;
+        player.setYRot((float)Math.toDegrees(heading));
+        if (resetPitch) player.setXRot((float)Math.toDegrees(-SourceOrbitCamera.DEFAULT_PITCH));
+        if (!tracksOrientation) return;
+        yaw = heading;
+        if (resetPitch) pitch = 0;
+        lastPlayerYaw = player.getYRot();
+        lastPlayerPitch = player.getXRot();
+    }
+
     /** Baseline 673630 -> BF50C0 updates scene yaw before rendering, not at MC's
      * interpolated vehicle endpoint. Preserve the existing autonomous-facing
      * owners; alternate native camera/input-mode routing is still separate. */

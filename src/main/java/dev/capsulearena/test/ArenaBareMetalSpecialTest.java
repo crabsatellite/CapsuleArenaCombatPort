@@ -180,6 +180,7 @@ public final class ArenaBareMetalSpecialTest {
                     1, 1, () -> {
                         verifyPrimaryTargetDamaged();
                         verifyAttackerSpecialStatus();
+                        verifyStrikeHeading();
                         advance(Stage.WAIT_MELEE_POSITION);
                     });
             case WAIT_MELEE_POSITION -> {
@@ -398,6 +399,23 @@ public final class ArenaBareMetalSpecialTest {
             ready.run();
         }
         return null;
+    }
+
+    private static void verifyStrikeHeading() {
+        UnitEntity unit = currentMachine();
+        var player = Minecraft.getInstance().player;
+        if (unit == null || player == null) {
+            fail("missing local pilot when the melee special landed");
+            return;
+        }
+        float yawGap = net.minecraft.util.Mth.wrapDegrees(player.getYRot() - unit.getYRot());
+        float sourcePitch = (float) Math.toRadians(player.getXRot())
+                + dev.capsulearena.client.camera.SourceOrbitCamera.DEFAULT_PITCH;
+        ArenaEvidenceCapture.still("melee-special-strike-camera");
+        CapsuleArena.LOGGER.info("[Arena melee camera facing] strike body={} pilot={} sourcePitch={}",
+                unit.getYRot(), player.getYRot(), sourcePitch);
+        if (Math.abs(yawGap) > 0.01f || Math.abs(sourcePitch) > 0.0002f)
+            fail("the melee special strike did not realign the pilot's heading and pitch");
     }
 
     private static Integer afterTicks(int ticks, Runnable action) {

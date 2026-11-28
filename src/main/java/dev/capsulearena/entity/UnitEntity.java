@@ -6398,6 +6398,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     @Override
     protected void tickRidden(Player player, Vec3 travelVector) {
         super.tickRidden(player, travelVector);
+        if (level().isClientSide && isControlledByLocalInstance()) realignClientCombatHeading();
         float pilotYaw = player.getYRot();
         if (!sourceMeleeOwnsFacing()) {
             this.setYRot(pilotYaw);
@@ -6422,10 +6423,26 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             clientCombatTravelOrigin = position();
             clientTickMovement(player);
             clientTickMeleeTracking();
+            lastTrackingPilotYaw = player.getYRot();
             clientTickOrdinaryOwnerMotion();
             clientTickSpecialApproach();
             clientTickRushApproach();
         }
+    }
+
+    private SpecialAttackPhase clientObservedSpecialPhase = SpecialAttackPhase.IDLE;
+    private SourceUnitHurtState clientObservedSpecialHurt = SourceUnitHurtState.NORMAL;
+
+    private void realignClientCombatHeading() {
+        SpecialAttackPhase phase = getSpecialAttackPhase();
+        SourceUnitHurtState hurt = getCurrentSourceUnitStatus();
+        boolean struck = getActiveSpecialAttackFamily() == SpecialAttackFamily.SPECIAL_MELEE
+                && phase == SpecialAttackPhase.CINEMATIC && phase != clientObservedSpecialPhase;
+        boolean captured = hurt == SourceUnitHurtState.SPECIAL_HURT && hurt != clientObservedSpecialHurt;
+        clientObservedSpecialPhase = phase;
+        clientObservedSpecialHurt = hurt;
+        if (struck || captured)
+            dev.capsulearena.client.camera.ArenaMouseInputController.adoptCombatHeading(this, true);
     }
 
     /** Shared facing ownership for physics and the local render-time mouse bridge. */
@@ -6495,6 +6512,8 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 setYRot(SourceMeleeTrackingRuntime.turnToward(getYRot(),
                         SourceMeleeTrackingRuntime.yawToward(
                                 new SourceMeleeTrackingRuntime.Horizontal(offset.x, offset.z)), 1));
+                dev.capsulearena.client.camera.ArenaMouseInputController.adoptCombatHeading(this, false);
+                dev.capsulearena.client.camera.ArenaCameraController.enterMeleeLockMode(this);
             } else if (state == AttackState.MELEE_TRACKING) {
                 clientSourceMeleeTrackingPendingInput = input;
                 if (target != null)

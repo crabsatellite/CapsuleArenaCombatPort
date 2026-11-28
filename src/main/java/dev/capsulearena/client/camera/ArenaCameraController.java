@@ -7,6 +7,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import dev.capsulearena.combat.AttackState;
 import dev.capsulearena.entity.UnitEntity;
 import dev.capsulearena.movement.MovementState;
 import dev.capsulearena.movement.MovementFSM;
@@ -24,6 +25,7 @@ public final class ArenaCameraController {
     private static final SourceOrbitCamera.Angles[] angleHistory=new SourceOrbitCamera.Angles[4];
     private static SourceOrbitCamera.LockFollow lockFollow;
     private static boolean filteredView;
+    private static UnitEntity meleeLockOwner;
     private static long appliedFrames;
     private static Vec3 lastPosition=Vec3.ZERO, lastDirection=Vec3.ZERO;
     private static long projectionFrames;
@@ -50,6 +52,7 @@ public final class ArenaCameraController {
         UnitEntity g = mountedUnit(mc);
         if (g == null) {
             owner=null;controller=null;lockFollow=null;filteredView=false;
+            meleeLockOwner = null;
             lastViewObservation=null;renderedOrbitOwner=null;return;
         }
         prepareOwner(g);
@@ -73,7 +76,12 @@ public final class ArenaCameraController {
         var previous = renderedOrbitOwner == owner
                 ? new SourceOrbitCamera.Angles(observedYaw, observedPitch) : command;
         lockFollow.observeFreeView(previous);
-        boolean held = ArenaMouseInputController.autoLockHeld(mc, g);
+        // A melee start enters the source camera lock (697600). Idle and
+        // Sniping return it to acquisition, which resumes its normal view.
+        AttackState attack = g.getSyncedAttackFsmState();
+        if (meleeLockOwner != g || attack == AttackState.IDLE || attack == AttackState.SNIPING)
+            meleeLockOwner = null;
+        boolean held = ArenaMouseInputController.autoLockHeld(mc, g) || meleeLockOwner == g;
         filteredView = lockFollow.filtering() || held;
         angleHistory[0] = lockFollow.angles();
         // Existing explicit 60-source-update / 20-TPS adapter; retain all three
@@ -92,6 +100,11 @@ public final class ArenaCameraController {
             controller.updateObstruction(contact.pushRaw());
             history[i]=controller.snapshot();
         }
+    }
+
+    public static void enterMeleeLockMode(UnitEntity unit) {
+        var player = Minecraft.getInstance().player;
+        if (player != null && player.getVehicle() == unit) meleeLockOwner = unit;
     }
 
     private static UnitEntity mountedUnit(Minecraft mc) {
