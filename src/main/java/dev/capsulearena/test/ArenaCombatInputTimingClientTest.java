@@ -21,11 +21,15 @@ import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /** Compares visible local attack admission with delivery of the server update. */
 public final class ArenaCombatInputTimingClientTest {
     public static final String SCENARIO = "runtime_input_local_combat_timing";
+    public static final String TARGET_LOST = "runtime_input_local_combat_target_lost";
+    public static final String MAP_CAMERA = "runtime_input_local_combat_map_camera";
     private static int stage, ticks, generation;
     private static volatile boolean serverWaiting, fenceExpired;
     private static CountDownLatch releaseServer;
@@ -35,10 +39,21 @@ public final class ArenaCombatInputTimingClientTest {
     private static int mapAttackFrame;
     private static CameraPacketGate cameraGate;
     private static int cameraHeldTicks;
+    private static Vec3 beforeMeleePosition;
+    private static float beforeMeleeYaw, previewYaw;
+    private static volatile int previewTarget;
+    private static boolean targetLost;
+    private static volatile boolean removedFixtureTarget;
+    private static long previewEpoch;
+    private static float previewFrame;
 
     private ArenaCombatInputTimingClientTest() {}
 
-    public static void resetForBatch() {
+    public static boolean handles(String scenario) {
+        return SCENARIO.equals(scenario) || TARGET_LOST.equals(scenario) || MAP_CAMERA.equals(scenario);
+    }
+
+    public static void resetForBatch(String scenario) {
         clearInput();
         stage = ticks = generation = 0;
         serverWaiting = fenceExpired = false;
@@ -46,9 +61,13 @@ public final class ArenaCombatInputTimingClientTest {
         predictedAttack = false;
         initialCameraInputEnabled = false;
         pressedAt = 0;
-        mapWeapon = Boolean.getBoolean("capsulearena.tests.localCombatMapTiming");
+        mapWeapon = MAP_CAMERA.equals(scenario) || Boolean.getBoolean("capsulearena.tests.localCombatMapTiming");
         mapAttackFrame = -1;
         cameraHeldTicks = 0;
+        previewTarget = -1;
+        targetLost = TARGET_LOST.equals(scenario);
+        removedFixtureTarget = false;
+        previewEpoch = -1;
     }
 
     public static Integer tick() {
@@ -97,6 +116,8 @@ public final class ArenaCombatInputTimingClientTest {
                 if (mapWeapon) return waitForMapAttackPoint(owner);
                 if (!serverWaiting || owner == null) return null;
                 pressedAt = System.nanoTime();
+                beforeMeleePosition = owner.position();
+                beforeMeleeYaw = owner.getYRot();
                 ArenaRuntimeTests.pressPrimaryAttack(10);
                 advance();
             }
@@ -104,25 +125,63 @@ public final class ArenaCombatInputTimingClientTest {
                 if (mapWeapon) return observeLocalMapPlayback(owner);
                 if (!serverWaiting || owner == null) return fail("server resumed before local observation");
                 AttackState current = owner.getSyncedAttackFsmState();
-                if (current != AttackState.IDLE && owner.getMeleeTargetId() >= 0) predictedAttack = true;
                 if (ticks < 6) return null;
+                if (current != AttackState.IDLE || owner.getMeleeTargetId() >= 0
+                        || beforeMeleePosition.distanceTo(owner.position()) > 0.1
+                        || Math.abs(Mth.wrapDegrees(owner.getYRot() - beforeMeleeYaw)) > 1)
+                    return fail("presentation changed authoritative state or vehicle motion before acknowledgement");
+                var preview = owner.getLocalMeleeStart();
+                var heading = UnitMeshRenderer.lastRenderedHeading(owner);
+                var animation = UnitMeshRenderer.lastRenderedAnimation(owner.getId());
+                var camera = mc.gameRenderer.getMainCamera();
+                predictedAttack = preview != null && heading != null && animation != null
+                        && animation.getPath().endsWith("/" + preview.animation() + ".ani")
+                        && Math.abs(Mth.wrapDegrees(heading.drawn() - beforeMeleeYaw)) > 15
+                        && Math.abs(Mth.wrapDegrees(camera.getYRot() - beforeMeleeYaw)) > 10;
+                if (predictedAttack) {
+                    previewTarget = preview.target().getId();
+                    previewYaw = heading.drawn();
+                    var playback = UnitMeshRenderer.lastPlaybackAdvance(owner);
+                    if (playback == null) return fail("missing live start animation clock");
+                    previewEpoch = playback.epoch();
+                    previewFrame = playback.currentFrame();
+                }
                 ArenaEvidenceCapture.still("local-combat-before-server");
-                CapsuleArena.LOGGER.info("[Arena combat input timing] before server: clientTicks={} elapsedMs={} state={} target={} cameraInputInitial={} cameraInput={}",
+                CapsuleArena.LOGGER.info("[Arena combat input timing] before server: clientTicks={} elapsedMs={} state={} target={} previewTarget={} drawnYaw={} cameraYaw={} animation={} cameraInputInitial={} cameraInput={}",
                         ticks, (System.nanoTime() - pressedAt) / 1_000_000, current, owner.getMeleeTargetId(),
+                        previewTarget, heading == null ? null : heading.drawn(), camera.getYRot(), animation,
                         initialCameraInputEnabled, owner.isSourceCameraInputEnabled());
                 releaseServer.countDown();
                 advance();
             }
             case 5 -> {
                 if (mapWeapon) return observeServerMapCamera(owner);
+                if (targetLost) return observeLostTarget(owner);
                 if (owner == null || serverWaiting || owner.getMeleeTargetId() < 0
                         || owner.getSyncedAttackFsmState() == AttackState.IDLE) return null;
+                var draw = UnitMeshRenderer.lastActionDraw(owner);
+                if (draw == null || draw.state() != AttackState.LOCK_ON && draw.state() != AttackState.MELEE_TRACKING)
+                    return null;
+                var playback = UnitMeshRenderer.lastPlaybackAdvance(owner);
+                float correction = Math.abs(Mth.wrapDegrees(owner.getYRot() - previewYaw));
                 ArenaEvidenceCapture.still("local-combat-after-server");
-                CapsuleArena.LOGGER.info("[Arena combat input timing] after server: elapsedMs={} state={} target={} cameraInput={}",
+                CapsuleArena.LOGGER.info("[Arena combat input timing] after server: elapsedMs={} state={} target={} cameraInput={} yawCorrection={} drawPhase={} previewEpoch={} authoritativeDrawEpoch={} previewFrame={} authoritativeDrawFrame={}",
                         (System.nanoTime() - pressedAt) / 1_000_000, owner.getSyncedAttackFsmState(),
-                        owner.getMeleeTargetId(), owner.isSourceCameraInputEnabled());
+                        owner.getMeleeTargetId(), owner.isSourceCameraInputEnabled(), correction,
+                        draw.state(), previewEpoch, playback == null ? null : playback.epoch(), previewFrame,
+                        playback == null ? null : playback.currentFrame());
                 clearInput();
-                return predictedAttack ? 0 : fail("local attack state and target waited for server delivery");
+                if (!predictedAttack) return fail("local melee animation or turn waited for server delivery");
+                if (owner.getMeleeTargetId() != previewTarget || correction > 15)
+                    return fail("the accepted melee target or heading did not preserve its preview");
+                if (draw.state() == AttackState.LOCK_ON && (playback == null
+                        || playback.epoch() != previewEpoch || playback.currentFrame() < previewFrame))
+                    return fail("the matching melee acknowledgement restarted or rewound its animation");
+                var target = mc.level.getEntity(previewTarget);
+                if (target == null || owner.position().subtract(beforeMeleePosition)
+                        .dot(target.position().subtract(beforeMeleePosition)) < -0.01)
+                    return fail("the first confirmed tracking step travelled away from the target");
+                return 0;
             }
             default -> throw new IllegalStateException("unknown local combat timing phase");
         }
@@ -135,6 +194,12 @@ public final class ArenaCombatInputTimingClientTest {
             serverWaiting = true;
             try {
                 fenceExpired = !gate.await(1500, TimeUnit.MILLISECONDS);
+                if (!fenceExpired && targetLost && previewTarget >= 0
+                        && server.overworld().getEntity(previewTarget) instanceof net.minecraft.world.entity.animal.Cow cow
+                        && cow.getTags().contains("arena_bare_metal_fixture")) {
+                    cow.discard();
+                    removedFixtureTarget = true;
+                }
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
                 fenceExpired = true;
@@ -142,6 +207,20 @@ public final class ArenaCombatInputTimingClientTest {
                 serverWaiting = false;
             }
         });
+    }
+
+    private static Integer observeLostTarget(UnitEntity owner) {
+        if (owner == null || serverWaiting || owner.getSyncedAttackFsmState() == AttackState.IDLE) return null;
+        if (!predictedAttack || !removedFixtureTarget || owner.getSyncedAttackFsmState() != AttackState.MELEE_ATTACK
+                || owner.getMeleeTargetId() != -1 || owner.getLocalMeleeStart() != null)
+            return fail("authoritative no-target melee did not replace the tracking preview");
+        if (Math.abs(Mth.wrapDegrees(owner.getYRot() - beforeMeleeYaw)) > 1)
+            return fail("a rejected preview changed the authoritative vehicle heading");
+        ArenaEvidenceCapture.still("local-combat-after-target-lost");
+        CapsuleArena.LOGGER.info("[Arena combat input timing] target lost: previewTarget={} serverTarget={} state={} vehicleYaw={}",
+                previewTarget, owner.getMeleeTargetId(), owner.getSyncedAttackFsmState(), owner.getYRot());
+        clearInput();
+        return 0;
     }
 
     private static Integer waitForMapAttackPoint(UnitEntity owner) {

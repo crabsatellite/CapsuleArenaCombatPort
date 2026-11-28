@@ -727,6 +727,8 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
         if (sourceMouseHeading) entityYaw = (float) Math.toDegrees(sourceYaw);
         else if (dev.capsulearena.client.camera.ArenaMouseInputController.ownsOrientation(entity))
             entityYaw += entity.pendingMeleePilotYaw(Minecraft.getInstance().player);
+        var localMeleeStart = entity.getLocalMeleeStart();
+        if (localMeleeStart != null) entityYaw = localMeleeStart.heading(entity.tickCount);
 
         var previousWorldDraw=SourceLiveUnitModelRegistry.peek(entity);
         if(inWorldRender&&mesh!=null)entity.beforeSourceAutoFormDraw(partialTick,previousWorldDraw!=null
@@ -860,6 +862,9 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
             animState.lastSourceReactionSequence = reactionSequence;
         }
         var authoritativeState = entity.getSyncedAttackFsmState();
+        var previousMeleeStart = animState.lastLocalMeleeStart;
+        boolean confirmedMeleeStart = previousMeleeStart != null && previousMeleeStart.confirmedBy(entity);
+        animState.lastLocalMeleeStart = localMeleeStart;
         if(cinematicVictim!=null){
             dev.capsulearena.client.render.SourceCinematicVictimReactions.verifyCarrier(cinematicVictim,def);
             reactionPoseOwner=null;
@@ -895,6 +900,7 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
         if (combatPlaybackSequence != animState.lastCombatPlaybackSequence) {
             animState.lastCombatPlaybackSequence = combatPlaybackSequence;
             if(reactionPoseOwner==null&&!preserveReactionTail
+                    && !confirmedMeleeStart
                     && confirmation!=dev.capsulearena.client.animation.PredictedCombatAnimation.Result.CONFIRMED) {
                 animState.needsInit = true;
                 animState.obsAnimLoc = null;
@@ -925,6 +931,7 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
         AnimationSlot targetSlot = animState.prediction.active()
                 ? resolveDetailedCombatSlot(entity, AttackState.SNIPER_ATTACK)
                 : resolvePrimarySlot(entity, animState);
+        if (localMeleeStart != null) targetSlot = resolveMeleeComboSlot(entity);
         if(cinematicVictim!=null)targetSlot=AnimationSlot.HURT_SPECIAL;
         if(reactionPoseOwner!=null){
             // Exact authored action identity, including command-raw3's
@@ -954,6 +961,8 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
         if(reactionPoseOwner!=null)requestedAnim=ResourceLocation.fromNamespaceAndPath(
                 ContentIdentity.namespace(),(ContentIdentity.root()+"/animations/")+reactionPoseOwner.animation()+".ani");
         if(animState.prediction.active())requestedAnim=ResourceLocation.fromNamespaceAndPath(ContentIdentity.namespace(),(ContentIdentity.root()+"/animations/")+animState.prediction.animation()+".ani");
+        if(localMeleeStart != null)requestedAnim=ResourceLocation.fromNamespaceAndPath(ContentIdentity.namespace(),
+                ContentIdentity.root()+"/animations/"+localMeleeStart.animation()+".ani");
         if(cinematicVictim==null&&reactionPoseOwner==null&&entity.getMovementState()==UnitEntity.STATE_TRANSFORM&&!entity.getTransformAnimationAction().isBlank()) {
             transformClock=dev.capsulearena.combat.SourceTransformActionTimeline.get(
                     entity.getTransformSourceUnitId(),entity.getTransformAnimationAction());
@@ -2078,13 +2087,17 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
         // the reaction has already returned to IDLE. Native CModelObs starts
         // the reaction's own action in the same render window as the state
         // packet; use the resolved reaction slot as the exact OBS action key.
+        var meleeStart = animState.lastLocalMeleeStart;
         String token=transforming?entity.getTransformAnimationAction():
                 hitReaction ? animState.currentSlot.getId()
+                : meleeStart != null ? "lock_on"
                 : animState.prediction.active()?"snipe_fire":entity.getCombatPlaybackToken();
-        if(!transforming&&(token==null||token.isBlank()||entity.getSyncedAttackFsmState()==AttackState.IDLE))token=animState.currentSlot.getId();
+        if(!transforming&&(token==null||token.isBlank()
+                ||meleeStart==null&&entity.getSyncedAttackFsmState()==AttackState.IDLE))token=animState.currentSlot.getId();
         // TransformInit plays the form carrier's change_ma/change_ms OBS action,
         // not the selected weapon's swap/idle action over that ANI.
-        UnitDefinition.CombatWeapon weapon=transforming?null:definition.getCombatWeapon(entity.getCombatActiveSlot());
+        UnitDefinition.CombatWeapon weapon=transforming?null:definition.getCombatWeapon(
+                meleeStart == null ? entity.getCombatActiveSlot() : meleeStart.slot());
         UnitDefinition.ClientRushPresentation rush = attributedRushPresentation(entity, definition);
         String actionName = rush != null && "sp_rush".equals(token)
                 ? rush.actionNames().get(0)
@@ -2899,6 +2912,8 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
         if(entity.getMovementState()==UnitEntity.STATE_TRANSFORM&&!entity.getTransformAnimationAction().isBlank())
             return entity.getTransformSourceInitialRate();
         if(slot==AnimationSlot.ITEM_THROW&&entity.isSourceCombatItemActionActive())return 1.0f;
+        var localMeleeStart = entity.getLocalMeleeStart();
+        if (localMeleeStart != null) return localMeleeStart.playbackRate();
         float combatRate = entity.getSourceCombatPlaybackRate();
         if (combatRate != 1.0f) return combatRate;
         return movementPlaybackRate(entity, definition, slot);

@@ -23,6 +23,7 @@ final class SourceLiveUnitModelState {
     java.util.UUID entityUuid;
     final AnimationMixer mixer = new AnimationMixer();
     final dev.capsulearena.client.animation.PredictedCombatAnimation prediction=new dev.capsulearena.client.animation.PredictedCombatAnimation();
+    UnitEntity.LocalMeleeStart lastLocalMeleeStart;
     AnimationSlot currentSlot = null;
     ResourceLocation currentAnimLoc = null;
     SkeletonPose pose = null;

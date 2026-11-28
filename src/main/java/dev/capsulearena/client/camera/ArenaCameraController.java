@@ -81,7 +81,8 @@ public final class ArenaCameraController {
         AttackState attack = g.getSyncedAttackFsmState();
         if (meleeLockOwner != g || attack == AttackState.IDLE || attack == AttackState.SNIPING)
             meleeLockOwner = null;
-        boolean held = ArenaMouseInputController.autoLockHeld(mc, g) || meleeLockOwner == g;
+        boolean held = ArenaMouseInputController.autoLockHeld(mc, g) || meleeLockOwner == g
+                || g.getLocalMeleeStart() != null;
         filteredView = lockFollow.filtering() || held;
         angleHistory[0] = lockFollow.angles();
         // Existing explicit 60-source-update / 20-TPS adapter; retain all three
@@ -210,6 +211,8 @@ public final class ArenaCameraController {
             pitch=(float)Math.toRadians(mc.player.getViewXRot(partial))+SourceOrbitCamera.DEFAULT_PITCH;
             pitch=Mth.clamp(pitch,SourceCameraInputKernel.PITCH_MIN,SourceCameraInputKernel.PITCH_MAX);
         }
+        var start = owner.getLocalMeleeStart();
+        if (start != null) yaw = (float)Math.toRadians(start.heading(owner.tickCount));
         return new SourceOrbitCamera.Angles(yaw,pitch);
     }
     private static Vec3 toMinecraft(SourceOrbitCamera.Vector v) { return new Vec3(-v.x()/UNITS,v.y()/UNITS,v.z()/UNITS); }

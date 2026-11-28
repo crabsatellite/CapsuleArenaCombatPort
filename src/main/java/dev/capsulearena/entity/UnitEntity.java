@@ -1775,6 +1775,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     public void onSyncedDataUpdated(List<SynchedEntityData.DataValue<?>> values) {
         super.onSyncedDataUpdated(values);
         if(level().isClientSide){
+            reconcileLocalMeleeStart();
             observeLocalMapCameraClock();
             boolean formCommandChanged=values.stream().anyMatch(value->value.id()==SOURCE_FORM_PRESENTATION_COMMAND.id());
             var command=sourceAutoFormClientBaseline&&!formCommandChanged?null
@@ -6498,6 +6499,98 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         return weapon != null && SourceMeleeTrackingRuntime.usesTracking(weapon.getSourceProfile());
     }
 
+    /** Presentation only until the server admits this same action and target. */
+    public record LocalMeleeStart(Player pilot, String form, int slot, int actionSequence,
+                                  LivingEntity target, String animation, float playbackRate, int startTick,
+                                  float startYaw, float targetYaw) {
+        public float heading(int tick) {
+            return SourceMeleeTrackingRuntime.turnToward(startYaw, targetYaw,
+                    (tick - startTick) * SourceMeleeTrackingRuntime.SOURCE_UPDATES_PER_MINECRAFT_TICK + 1);
+        }
+
+        private boolean matchesTrackingTarget(UnitEntity unit) {
+            return actionSequence != unit.getCombatActionSequence()
+                    && unit.getCombatActiveSlot() == slot && unit.getMeleeTargetId() == target.getId();
+        }
+
+        public boolean confirmedBy(UnitEntity unit) {
+            return matchesTrackingTarget(unit) && unit.getSyncedAttackFsmState() == AttackState.LOCK_ON
+                    && animation.equals(unit.getCombatAnimationId());
+        }
+    }
+
+    @Nullable private LocalMeleeStart localMeleeStart;
+    // Protect against a missing transport response. This is not a native action timer.
+    private static final int LOCAL_MELEE_RESPONSE_LIMIT_TICKS = 40;
+
+    public void predictLocalMeleeStart(Player pilot, int slot, boolean lockHeld, Vec3 eye, Vec3 direction) {
+        if (!level().isClientSide || getRiderPlayer() != pilot || !isControlledByLocalInstance()
+                || getLocalMeleeStart() != null || !isAlive() || !isSourceMatchCombatActive()
+                || isSourceRespawning() || isSourceKnockdownAttackBlocked() || isSourceReactionMovementLocked()
+                || getSyncedAttackFsmState() != AttackState.IDLE || !getTransformAnimationAction().isBlank()
+                || isSourceCombatItemActionActive() || slot != getWeaponSlot() || attackFSM == null
+                || movementFSM == null || movementFSM.getCurrentState() == MovementState.BOOST_DASH
+                && movementFSM.getBoostDirection() == 1
+                || !isSyncedWeaponHudSlotEnabled(slot) || getSyncedWeaponHudCooldownCurrent(slot) > 0
+                || getSyncedWeaponHudAmmoMax(slot) > 0 && getSyncedWeaponHudAmmoCurrent(slot) < 1) return;
+
+        WeaponSlot weapon = attackFSM.getWeaponSlot(slot);
+        if (weapon == null || weapon.deliveryKind != WeaponDeliveryKind.MELEE
+                || !SourceMeleeTrackingRuntime.usesTracking(weapon.getSourceProfile())) return;
+        String animation = weapon.getAnimationId("lock_on");
+        if (animation == null || animation.isBlank()) return;
+
+        double range = meleeAcquisitionRange();
+        if (!(range > 0)) return;
+        LivingEntity target = heldForwardMeleeTarget(lockHeld);
+        if (target == null) target = bestCameraTarget(cameraAttackCandidates(range), eye, direction);
+        if (target == null) return;
+        Vec3 offset = target.position().subtract(position());
+        if (offset.horizontalDistanceSqr() < 1.0E-12) return;
+        float heading = SourceMeleeTrackingRuntime.yawToward(
+                new SourceMeleeTrackingRuntime.Horizontal(offset.x, offset.z));
+        localMeleeStart = new LocalMeleeStart(pilot, getUnitId(), slot, getCombatActionSequence(), target,
+                animation, weapon.getSourceAnimationPlaybackRate("lock_on"), tickCount, getYRot(), heading);
+    }
+
+    @Nullable public LocalMeleeStart getLocalMeleeStart() {
+        var start = localMeleeStart;
+        if (start == null) return null;
+        if (!ownsLocalMeleeStart(start) || getSyncedAttackFsmState() != AttackState.IDLE
+                || start.actionSequence() != getCombatActionSequence() || start.slot() != getWeaponSlot()
+                || !isSyncedWeaponHudSlotEnabled(start.slot()) || getSyncedWeaponHudCooldownCurrent(start.slot()) > 0
+                || !start.target().isAlive() || start.target().isRemoved()) {
+            localMeleeStart = null;
+            return null;
+        }
+        return start;
+    }
+
+    private boolean ownsLocalMeleeStart(LocalMeleeStart start) {
+        return isControlledByLocalInstance() && getRiderPlayer() == start.pilot()
+                && start.form().equals(getUnitId()) && isAlive() && isSourceMatchCombatActive()
+                && !isSourceRespawning() && !isSourceReactionMovementLocked()
+                && getTransformAnimationAction().isBlank() && !isSourceCombatItemActionActive()
+                && tickCount - start.startTick() <= LOCAL_MELEE_RESPONSE_LIMIT_TICKS;
+    }
+
+    private void reconcileLocalMeleeStart() {
+        var start = localMeleeStart;
+        if (start == null || !ownsLocalMeleeStart(start) || start.target().isRemoved()) return;
+        if (!start.confirmedBy(this) && !(getSyncedAttackFsmState() == AttackState.MELEE_TRACKING
+                && start.matchesTrackingTarget(this))) return;
+        // Commit the already displayed turn only at matching authority. The
+        // ride, displacement, hit processing and vehicle packets stay real.
+        setYRot(start.heading(tickCount));
+        yRotO = getYRot();
+        dev.capsulearena.client.camera.ArenaMouseInputController.adoptCombatHeading(this, false);
+        // The hand-off is already reflected in this body yaw. The next ride
+        // update must not accumulate it again as fresh pilot mouse motion.
+        lastTrackingPilotYaw = start.pilot().getYRot();
+        dev.capsulearena.client.camera.ArenaCameraController.enterMeleeLockMode(this);
+        localMeleeStart = null;
+    }
+
     /** New input since the last ridden update, relative to the current target turn. */
     public float pendingMeleePilotYaw(Player pilot) {
         var state = getSyncedAttackFsmState();
@@ -9933,19 +10026,15 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         public int resolveMeleeTrackingTarget(LivingEntity owner, WeaponSlot slot,
                                               int currentTargetId) {
             if (level().isClientSide || owner != UnitEntity.this || slot == null) return -1;
-            UnitDefinition definition = getUnitDefinition();
-            double acquisitionRange = definition != null
-                    ? SourceMeleeTrackingRuntime.acquisitionRangeBlocks(
-                            definition.getSourceSightRaw(),
-                            getSourceSightRangeAdditionRaw()) : 0.0;
+            double acquisitionRange = meleeAcquisitionRange();
             if (!(acquisitionRange > 0.0)) return -1;
             var rider = getRiderPlayer();
             if (rider == null) {
                 LivingEntity unpilotedLock = resolveLockedTarget(acquisitionRange);
                 if (isSourceAcquisitionTarget(unpilotedLock)) return unpilotedLock.getId();
-            } else if (pilotAutoLockHeld) {
-                LivingEntity locked = resolveLivingEntity(getLockedTargetId());
-                if (isForwardAcquisitionCandidate(locked)) return locked.getId();
+            } else {
+                LivingEntity locked = heldForwardMeleeTarget(pilotAutoLockHeld);
+                if (locked != null) return locked.getId();
             }
             LivingEntity current = resolveLivingEntity(currentTargetId);
             Vec3 bodyForward = movementFacingFromYaw();
@@ -11982,6 +12071,18 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 && tickCount - cameraAimTick <= dev.capsulearena.combat.SourceRangedAimRuntime.SNAPSHOT_MAX_AGE_TICKS;
         return bestCameraTarget(candidates, freshCamera ? cameraAimPosition : unitOrigin,
                 freshCamera ? cameraAimDirection : getViewVector(1.0f));
+    }
+
+    private double meleeAcquisitionRange() {
+        UnitDefinition definition = getUnitDefinition();
+        return definition == null ? 0 : SourceMeleeTrackingRuntime.acquisitionRangeBlocks(
+                definition.getSourceSightRaw(), getSourceSightRangeAdditionRaw());
+    }
+
+    @Nullable private LivingEntity heldForwardMeleeTarget(boolean held) {
+        if (!held) return null;
+        LivingEntity locked = resolveLivingEntity(getLockedTargetId());
+        return isForwardAcquisitionCandidate(locked) ? locked : null;
     }
 
     private List<LivingEntity> cameraAttackCandidates(double range) {

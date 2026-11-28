@@ -672,6 +672,10 @@ public final class ClientSetup {
             boolean hasCameraRay = aimCamera.isInitialized() && aimCamera.getEntity() == mc.player;
             var cameraPosition = aimCamera.getPosition();
             var cameraDirection = aimCamera.getLookVector();
+            if (primaryAttackPressed && hasCameraRay && !guardHeld && !sniperHeld) {
+                machine.predictLocalMeleeStart(mc.player, primaryAttackSlot, autoLockHeld,
+                        cameraPosition, new net.minecraft.world.phys.Vec3(cameraDirection));
+            }
             // Actual render-camera axes, including pitch/roll. Never reconstruct
             // a custom Funnel spread plane from its actor or from forward alone.
             var cameraRight = new org.joml.Vector3f(1,0,0).rotate(aimCamera.rotation());
