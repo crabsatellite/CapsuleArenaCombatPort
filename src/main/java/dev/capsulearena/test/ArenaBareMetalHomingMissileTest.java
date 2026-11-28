@@ -18,6 +18,7 @@ import dev.capsulearena.network.BareMetalCombatFixturePayload;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 /** Physical key-3 source homing initializer trace in an integrated client. */
 public final class ArenaBareMetalHomingMissileTest {
@@ -31,6 +32,11 @@ public final class ArenaBareMetalHomingMissileTest {
     private static Vec3 initialPosition;
     private static int movementSamples;
     private static int changedPositionSamples;
+    private static CompletableFuture<Void> targetArrangement;
+
+    private static boolean unlockedOffAxis() {
+        return Boolean.getBoolean("capsulearena.tests.unlockedHoming");
+    }
 
     private ArenaBareMetalHomingMissileTest() {}
 
@@ -67,7 +73,12 @@ public final class ArenaBareMetalHomingMissileTest {
                 yield null;
             }
             case ARM_INPUT -> {
+                if (unlockedOffAxis() && !arrangeOffAxisTarget(minecraft)) yield null;
                 if (stageTicks >= 20) {
+                    if (unlockedOffAxis() && minecraft.options.keyUse.isDown()) {
+                        fail("off-axis homing probe must leave right-click released");
+                        yield finish();
+                    }
                     ArenaRuntimeTests.pressPrimaryAttack();
                     advance(Stage.WAIT_PROJECTILE);
                 }
@@ -79,6 +90,39 @@ public final class ArenaBareMetalHomingMissileTest {
             case WAIT_REMOVAL -> waitForRemoval();
             case COMPLETE -> finish();
         };
+    }
+
+    private static boolean arrangeOffAxisTarget(Minecraft minecraft) {
+        UnitEntity owner = currentMachine();
+        if (owner == null) return false;
+        if (targetArrangement == null) {
+            var targets = owner.level().getEntitiesOfClass(UnitEntity.class, owner.getBoundingBox().inflate(100),
+                    target -> target != owner && target.isAlive());
+            if (targets.size() != 1) return false;
+            int victimId = targets.getFirst().getId();
+            int ownerId = owner.getId();
+            var server = minecraft.getSingleplayerServer();
+            var playerId = minecraft.player.getUUID();
+            targetArrangement = new CompletableFuture<>();
+            var completed = targetArrangement;
+            server.execute(() -> {
+                try {
+                    var level = server.getPlayerList().getPlayer(playerId).serverLevel();
+                    if (!(level.getEntity(victimId) instanceof UnitEntity victim)
+                            || !(level.getEntity(ownerId) instanceof UnitEntity source))
+                        throw new IllegalStateException("off-axis fixture entities missing");
+                    victim.setPos(source.getX() + 9, victim.getY(), source.getZ() + 45);
+                    completed.complete(null);
+                } catch (RuntimeException error) {
+                    completed.completeExceptionally(error);
+                }
+            });
+            targetId = victimId;
+        }
+        if (!targetArrangement.isDone()) return false;
+        targetArrangement.join();
+        return owner.level().getEntity(targetId) instanceof UnitEntity placed
+                && Math.abs(placed.getX() - owner.getX()) > 8;
     }
 
     private static Integer waitForProjectile() {
@@ -96,6 +140,11 @@ public final class ArenaBareMetalHomingMissileTest {
                                     && entity != owner && entity.isAlive())
                     .stream().findFirst().orElse(null);
             if (target == null) return null;
+            if (unlockedOffAxis() && projectile.getSourceFunnelTargetId() != targetId) {
+                fail("off-axis projectile target=" + projectile.getSourceFunnelTargetId()
+                        + " expected=" + targetId + " right-click=" + Minecraft.getInstance().options.keyUse.isDown());
+                return finish();
+            }
             targetId = target.getId();
             targetHealthBefore = target.getHealth();
             if (projectile.getSourceWeaponId() != 41151
@@ -135,6 +184,10 @@ public final class ArenaBareMetalHomingMissileTest {
         lastPosition = projectile.position();
         movementSamples++;
         if (movementSamples >= 5) {
+            if (unlockedOffAxis() && Math.abs(lastPosition.x - initialPosition.x) < 0.5) {
+                fail("off-axis missile did not bend towards its synchronized target");
+                return finish();
+            }
             if (changedPositionSamples < 2
                     || projectile.position().distanceToSqr(initialPosition) < 0.25) {
                 fail("homing projectile did not produce a sustained synchronized movement trace");
@@ -157,6 +210,7 @@ public final class ArenaBareMetalHomingMissileTest {
             var impact = dev.capsulearena.vfx.ArenaEffectManager.getInstance()
                     .getEffect(projectile.getClientImpactEffectId());
             if (impact == null || !impact.def.sourcePath.endsWith("0045.zfx")) return null;
+            if (unlockedOffAxis()) ArenaEvidenceCapture.still("unlocked-homing-impact");
             advance(Stage.WAIT_REMOVAL);
         }
         return null;
