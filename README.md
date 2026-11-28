@@ -5,6 +5,13 @@ NeoForge. It models actors, moves, weapons, and presentation through
 external content packs. The project draws on compatibility research
 with SD Gundam Online. Created by [Alex Chengyu Li](https://crabsatellite.com/) (CrabMods).
 
+## Gameplay showcase
+
+[![Mecha combat in a Minecraft city at night](docs/media/bilibili-showcase.webp)](https://www.bilibili.com/video/BV1nbnb6BECp/)
+
+[Watch 我把SD敢达搬进了MC! on Bilibili](https://www.bilibili.com/video/BV1nbnb6BECp/).
+The still is taken from the development showcase at 5:15.
+
 ## Development
 
 Use Java 21. Use a C compiler on PATH to build the bundled Lua runtime. Build the framework JAR with Gradle.
