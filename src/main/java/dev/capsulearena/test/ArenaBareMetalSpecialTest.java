@@ -12,6 +12,9 @@ import dev.capsulearena.combat.SpecialAttackFamily;
 import dev.capsulearena.combat.SpecialAttackPhase;
 import dev.capsulearena.combat.AttackState;
 import dev.capsulearena.combat.SourceUnitHurtState;
+import dev.capsulearena.client.camera.ArenaMouseInputController;
+import dev.capsulearena.client.camera.SourceMouseProfile;
+import dev.capsulearena.client.camera.SourceMouseTestAccess;
 import dev.capsulearena.client.renderer.UnitMeshRenderer;
 import dev.capsulearena.data.AnimationSlot;
 import dev.capsulearena.entity.UnitEntity;
@@ -51,6 +54,8 @@ public final class ArenaBareMetalSpecialTest {
     private static long rangedSpecialCameraCleanupBefore;
     /** Script-camera invocations before a map special: the map path never runs the script. */
     private static long mapCameraInvocationsBefore;
+    private static long mapHeadingInputUpdate = -1;
+    private static long mapHeadingDrawBefore;
     private static int lastDrawOwner = -1;
     private static int lastDrawSequence = -1;
     private static long checkedActionDraws;
@@ -68,6 +73,7 @@ public final class ArenaBareMetalSpecialTest {
     private static final java.util.List<com.google.gson.JsonObject> flightArtifacts=new java.util.ArrayList<>();
     public static java.util.List<com.google.gson.JsonObject> artifacts(){return java.util.List.copyOf(flightArtifacts);}
     public static void resetForBatch(){
+        releaseMapHeadingProbe();
         stage=Stage.PREPARE_RANGED;stageTicks=failures=0;flightObservedOwner=-1;lastFlightServerTick=-1;flightSamples.clear();
         flightRows.asList().clear();flightFrames.asList().clear();flightArtifacts.clear();
         flightClientPoseRows.asList().clear();
@@ -875,11 +881,43 @@ public final class ArenaBareMetalSpecialTest {
         }
         var rendered = UnitMeshRenderer.lastRenderedAnimation(attacker.getId());
         if (rendered == null || !rendered.getPath().endsWith("/" + comboAnimationId + ".ani")) return null;
+        if (stage == Stage.WAIT_UNIT_10005_MAP_COMBO && Boolean.getBoolean("capsulearena.tests.mapHeading")
+                && !observeMapHeading(attacker)) return null;
         CapsuleArena.LOGGER.info(
                 "[ArenaBareMetalSpecialTest] literal map PASS unit={} comboAni={} scriptCamera=0",
                 attacker.getUnitId(), comboAnimationId);
         ready.run();
         return null;
+    }
+
+    private static boolean observeMapHeading(UnitEntity attacker) {
+        if (!attacker.isSourceCameraInputEnabled()) return false;
+        var sample = UnitMeshRenderer.lastRenderedHeading(attacker);
+        if (sample == null) return false;
+        if (mapHeadingInputUpdate < 0) {
+            ArenaMouseInputController.beginDeterministicTest(SourceMouseProfile.load());
+            var mouse = (SourceMouseTestAccess)(Object)Minecraft.getInstance().mouseHandler;
+            mouse.capsulearena$injectMouseMotion(180.0, 0.0, 1.0 / 30.0);
+            mapHeadingInputUpdate = ArenaMouseInputController.nativeUpdates();
+            mapHeadingDrawBefore = sample.drawSequence();
+            return false;
+        }
+        if (sample.drawSequence() <= mapHeadingDrawBefore || sample.sourceInputUpdate() < mapHeadingInputUpdate)
+            return false;
+        float expected = (float)Math.toDegrees(sample.sourceYawRadians());
+        float difference = Math.abs(net.minecraft.util.Mth.wrapDegrees(sample.drawn() - expected));
+        ArenaEvidenceCapture.still("map-weapon-live-heading");
+        CapsuleArena.LOGGER.info("[Arena special map heading] drawn={} mouse={} difference={} shared={} sourceUpdate={}",
+                sample.drawn(), expected, difference, sample.sourceMouseOwned(), sample.sourceInputUpdate());
+        if (!sample.sourceMouseOwned() || difference > 0.01f)
+            fail("map-weapon mesh did not use the current admitted mouse heading");
+        releaseMapHeadingProbe();
+        return true;
+    }
+
+    private static void releaseMapHeadingProbe() {
+        if (mapHeadingInputUpdate >= 0) ArenaMouseInputController.endDeterministicTest();
+        mapHeadingInputUpdate = -1;
     }
 
     private static boolean tailMaskCoversSynchronizedWindow(int mask) {
@@ -907,6 +945,7 @@ public final class ArenaBareMetalSpecialTest {
     }
 
     private static Integer finish() {
+        releaseMapHeadingProbe();
         if(admissionTrace==null||admissionTrace.finish()!=0)fail("camera action-admission trace failed");
         if(focusedFlight())verifyAndSaveFlight();
         if (!focusedFlight() && failures == 0 && (!ArenaBareMetalCursorFeedbackCapture.captured("map-combo-hidden")

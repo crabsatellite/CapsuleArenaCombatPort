@@ -19,6 +19,7 @@ public final class ArenaMouseInputController {
     private static int observedDisableSequence;
     private static long nativeUpdates,consumerCalls;
     private static boolean deterministicTest,injectedTestCall;
+    private static final SourceUpdateYaws UPDATE_YAWS = new SourceUpdateYaws();
     private ArenaMouseInputController() {}
 
     /** Called before vanilla sensitivity, cinematic smoothing, or Player.turn. */
@@ -41,6 +42,7 @@ public final class ArenaMouseInputController {
             pendingX=0;pendingY=0;capturedMotion=false;
             previousAutoLock=autoLockHeld(mc, g);
             observedDisableSequence=g.getSourceCameraDisableSequence();
+            UPDATE_YAWS.reset(yaw);
         }
         int cameraActions=ClientSetup.cameraActionMask();
         capturedMotion|=dx!=0 || dy!=0 || cameraActions!=0;
@@ -78,6 +80,7 @@ public final class ArenaMouseInputController {
             previousAutoLock=autoLockHeld(mc, g);
             if (previousAutoLock && enabled && !mc.isPaused() && !g.sourceMeleeOwnsFacing())
                 aimAtLockedTarget(mc, g);
+            UPDATE_YAWS.record(yaw);
             nativeUpdates++;
             if(clock.deadline()<=0)break;
             // C4D1F0 does not render while update debt is positive. Replay those
@@ -167,19 +170,24 @@ public final class ArenaMouseInputController {
         if (resetPitch) player.setXRot((float)Math.toDegrees(-SourceOrbitCamera.DEFAULT_PITCH));
         if (!tracksOrientation) return;
         yaw = heading;
+        UPDATE_YAWS.reset(yaw);
         if (resetPitch) pitch = 0;
         lastPlayerYaw = player.getYRot();
         lastPlayerPitch = player.getXRot();
     }
 
-    /** Baseline 673630 -> BF50C0 updates scene yaw before rendering, not at MC's
-     * interpolated vehicle endpoint. Preserve the existing autonomous-facing
-     * owners; alternate native camera/input-mode routing is still separate. */
+    /** Source Move reads the heading of its own preceding input update (6DF885). */
+    public static float[] consumeMovementHeadings(UnitEntity g) {
+        if (!ownsOrientation(g)) return null;
+        var headings = UPDATE_YAWS.consume(yaw);
+        for (int step = 0; step < headings.length; step++)
+            headings[step] = (float)Math.toDegrees(headings[step]);
+        return headings;
+    }
+
+    /** The scene uses the input update's shared yaw whenever the actor admits view input (673630). */
     public static boolean ownsBodyHeading(UnitEntity g) {
-        return ownsOrientation(g) && g.isSourceCameraInputEnabled()
-                && !g.sourceMeleeOwnsFacing()
-                && g.getActiveSpecialAttackFamily()==dev.capsulearena.combat.SpecialAttackFamily.NONE
-                && g.getRushPhase()==dev.capsulearena.combat.RushRuntime.Phase.IDLE;
+        return ownsOrientation(g) && g.isSourceCameraInputEnabled();
     }
     public static float pitch() {return pitch;}
     public static SourceCameraInputKernel.State rates() {return rates;}
@@ -188,6 +196,7 @@ public final class ArenaMouseInputController {
     public static void reset() {
         owner=null;ownerPlayer=null;clock=SourceInputClock.State.initial();rates=SourceCameraInputKernel.State.ZERO;
         pendingX=0;pendingY=0;capturedMotion=false;previousAutoLock=false;
+        UPDATE_YAWS.reset(yaw);
     }
     public static void resetForUncapturedMouse() {
         if(!deterministicTest)reset();

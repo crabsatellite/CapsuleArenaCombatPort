@@ -716,11 +716,11 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
         SourceLiveUnitModelState prior = SourceLiveUnitModelRegistry.peek(entity);
         if (prior != null && prior.destroyed) SourceLiveUnitModelRegistry.retireDestroyedOwner(entity);
 
-        // The local ordinary camera and native scene yaw share one source update.
+        // The local camera and native scene yaw share one source update.
         // Using vanilla's 20-Hz vehicle interpolation here delays the body and
         // every muzzle/booster attachment relative to the already-updated camera.
-        // Remote vehicles and autonomous melee/rush/cinematic facing keep their
-        // existing renderer interpolation. Resolve once for all consumers below.
+        // Use live input when the local actor admits view control. The other
+        // actors keep their renderer interpolation. Resolve once for all consumers below.
         boolean sourceMouseHeading = dev.capsulearena.client.camera.ArenaMouseInputController.ownsBodyHeading(entity);
         float sourceYaw = dev.capsulearena.client.camera.ArenaMouseInputController.yaw();
         long sourceInputUpdate = dev.capsulearena.client.camera.ArenaMouseInputController.nativeUpdates();

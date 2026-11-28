@@ -123,12 +123,11 @@ public final class ArenaBareMetalMouseTest {
             if(g.getWeaponSlot()!=2)return null;
             ArenaKeyboardFixture.scope(true);
             if(g.getSyncedAttackFsmState()!=AttackState.SNIPING)return null;
-            if(phase==4) {
-                mc.options.keyUse.setDown(true);
-                if(!g.isOriginalGuardInputHeld())return null;
-            }
+            if(phase==4) mc.options.keyUse.setDown(true);
         }
-        if(phase==3 && !g.isOriginalGuardInputHeld())return null;
+        // The reference's lock-input cases hold the Use key. The mouse
+        // consumer reads that level directly; passive guard is independent.
+        if(phase==3 && !mc.options.keyUse.isDown())return null;
         if(stageTicks<20)return null;
         mc.player.setYRot(0);mc.player.setXRot(0);g.setYRot(0);g.setXRot(0);
         mc.options.sensitivity().set(0.0);mc.options.invertYMouse().set(true);mc.options.smoothCamera=true;

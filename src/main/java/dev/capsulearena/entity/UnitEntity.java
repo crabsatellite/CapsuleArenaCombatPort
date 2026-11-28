@@ -8202,9 +8202,13 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
 
     private void tickMovementFsm(InputState first, InputState input, boolean applyVelocity) {
         if(!prepareMovementFsmContext())return;
+        float[] headings = level().isClientSide
+                ? dev.capsulearena.client.camera.ArenaMouseInputController.consumeMovementHeadings(this) : null;
+        Vec3[] stepFacings = headings == null ? null : new Vec3[]{
+                movementFacingFromYaw(headings[0]), movementFacingFromYaw(headings[1]), movementFacingFromYaw(headings[2])};
         sourceWorldMovementTick=true;
         Throwable sourceFailure=null;
-        try {beginReactionModelPublication();movementFSM.tick(first, input, getBoostGauge());finishReactionModelPublication();}
+        try {beginReactionModelPublication();movementFSM.tick(first, input, getBoostGauge(), stepFacings);finishReactionModelPublication();}
         catch(RuntimeException|Error failure){
             sourceFailure=failure;
             try{if(level().isClientSide)sourceJumpAction.invalidate("failed-client-source-scheduler");}

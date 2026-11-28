@@ -279,6 +279,7 @@ public class MovementFSM {
     private int stateSourceFrames;
     /** Integrated displacement, distinct from the final velocity sample. */
     private Vec3 tickDisplacement = Vec3.ZERO;
+    private final Vec3[] observedStepFacings = Boolean.getBoolean("capsulearena.tests.enabled") ? new Vec3[3] : null;
     private boolean sourceTickOpen,sourceTickFailed;
     private int nextSourceStep;
     private InputState firstSourceInput,heldSourceInput;
@@ -385,9 +386,19 @@ public class MovementFSM {
      * Native 00670B70 -> vtable+34 precedes 006899B0 -> MoveFSM vtable+4;
      * repeating the final direction erases the first command's consumer. */
     public void tick(InputState first, InputState held, float boostEnergy) {
+        tick(first, held, boostEnergy, null);
+    }
+
+    /** Applies the direction produced before each source Move update when supplied. */
+    public void tick(InputState first, InputState held, float boostEnergy, Vec3[] stepFacings) {
+        if (stepFacings != null && stepFacings.length != 3)
+            throw new IllegalArgumentException("Expected a facing for each of the three source movement updates");
         beginMinecraftTick(first,held,boostEnergy);
         try {
-            for (int frame = 0; frame < 3; frame++) advanceSourceStep(frame);
+            for (int frame = 0; frame < 3; frame++) {
+                if (stepFacings != null) setFacingDirection(stepFacings[frame]);
+                advanceSourceStep(frame);
+            }
             endMinecraftTick();
         } finally {
             abortMinecraftTick();
@@ -426,6 +437,7 @@ public class MovementFSM {
             sourceRegeneration=SourceRegeneration.UNRESOLVED;
             sourceStepTranslates=true;sourceStepHorizontalOnly=false;sourceStepVertical=Double.NaN;
             runtimeBridge.beforeSourceUpdate(sourceStep+1);
+            if (observedStepFacings != null) observedStepFacings[sourceStep] = facingDirection;
             boostEnergy=runtimeBridge.liveBoostEnergy(boostEnergy);
             if(!Float.isFinite(boostEnergy))throw new IllegalStateException("live movement gauge is not finite");
             // C59700 updates A before BE38A0 can release A and install B.
@@ -1836,6 +1848,10 @@ public class MovementFSM {
      */
     public void setFacingDirection(Vec3 facing) {
         this.facingDirection = facing;
+    }
+
+    public Vec3[] observedStepFacings() {
+        return observedStepFacings == null ? null : observedStepFacings.clone();
     }
 
     /**
