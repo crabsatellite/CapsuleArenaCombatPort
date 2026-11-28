@@ -181,7 +181,7 @@ public final class ArenaNaturalKoTransformClientTest {
         if(subscription!=null){closedSubscription=subscription;subscription.close();subscription=null;}
         ArenaRuntimeTests.releasePrimaryAttack();var mc=Minecraft.getInstance();
         ArenaKeyboardFixture.key(mc.options.keyLeft.getKey().getValue(),GLFW.GLFW_RELEASE);ArenaKeyboardFixture.key(mc.options.keyRight.getKey().getValue(),GLFW.GLFW_RELEASE);
-        if(lockRequested)while(mc.options.keyPickItem.consumeClick()){}
+        if(lockRequested)mc.options.keyUse.setDown(false);
         dev.capsulearena.client.camera.ArenaMouseInputController.endDeterministicTest();
         if(oldCamera!=null){mc.options.setCameraType(oldCamera);oldCamera=null;}
         if(archive!=null&&archiveDrain==null)archiveDrain=archive.finish(()->0);
@@ -293,9 +293,9 @@ public final class ArenaNaturalKoTransformClientTest {
                 var w=watch;require(w!=null,"missing exact far-target watch");
                 if(!lockRequested){
                     require(own.getLockedTargetId()<0&&i(sample,"lockedTarget")<0,"unexpected pre-existing fixture lock");
-                    var lock=new JsonObject();lock.addProperty("phase","local-real-keyPickItem-lock-C2S");lock.addProperty("nanos",System.nanoTime());
+                    var lock=new JsonObject();lock.addProperty("phase","local-held-use-lock-C2S");lock.addProperty("nanos",System.nanoTime());
                     lock.addProperty("wantedTargetId",targetId);lock.addProperty("wantedTargetUuid",w.target().toString());INPUTS.add(lock);
-                    KeyMapping.click(mc.options.keyPickItem.getKey());lockRequested=true;lockRequestedTick=total;return null;
+                    mc.options.keyUse.setDown(true);lockRequested=true;lockRequestedTick=total;return null;
                 }
                 require(total-lockRequestedTick<80,"real lock C2S/S2C setup acknowledgement timeout");
                 if(own.getLockedTargetId()<0||i(sample,"lockedTarget")<0)return null;

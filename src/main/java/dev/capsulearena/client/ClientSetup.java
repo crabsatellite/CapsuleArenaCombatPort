@@ -25,7 +25,6 @@ import dev.capsulearena.client.hud.ArenaTargetReticleRenderer;
 import dev.capsulearena.entity.UnitEntity;
 import dev.capsulearena.network.TransformRequestPayload;
 import dev.capsulearena.network.CombatControlInputPayload;
-import dev.capsulearena.network.LockOnTogglePayload;
 import dev.capsulearena.network.PilotAutoLockPayload;
 import dev.capsulearena.network.MovementControlInputPayload;
 import dev.capsulearena.network.CombatItemUsePayload;
@@ -788,7 +787,7 @@ public final class ClientSetup {
         }
         while(mc.options.keyDrop.consumeClick()) suppressedDropClicks++;
         while(mc.options.keyInventory.consumeClick()) suppressedInventoryClicks++;
-        while(mc.options.keyPickItem.consumeClick()) PacketDistributor.sendToServer(new LockOnTogglePayload());
+        while(mc.options.keyPickItem.consumeClick()) {}
     }
 
     public static void onInteractionInput(net.neoforged.neoforge.client.event.InputEvent.InteractionKeyMappingTriggered event) {
@@ -796,7 +795,6 @@ public final class ClientSetup {
         if (mc.player==null || !(mc.player.getVehicle() instanceof UnitEntity)) return;
         // Held fire and auto-lock are sent separately. Vanilla mining, placing,
         // item interaction and creative picking must not also execute.
-        if (event.isPickBlock()) PacketDistributor.sendToServer(new LockOnTogglePayload());
         event.setSwingHand(false);event.setCanceled(true);cancelledVanillaInteractions++;
     }
 }

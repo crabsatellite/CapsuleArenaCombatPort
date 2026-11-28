@@ -42,7 +42,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
-/** Physical lock/aim/release/reacquire, a locked off-axis MISS, then an aligned HIT. */
+/** Physical lock/aim/release/reacquire, an unlocked off-axis miss, then an aligned hit. */
 public final class ArenaBareMetalLockOnTest {
     private static Stage stage = Stage.PREPARE;
     private static int stageTicks;
@@ -148,10 +148,10 @@ public final class ArenaBareMetalLockOnTest {
         minecraft.player.setXRot(0.0f);
         owner.setYRot(0.0f);
         owner.setXRot(0.0f);
-        if (minecraft.options.keyPickItem.getKey().getType() != InputConstants.Type.MOUSE
-                || minecraft.options.keyPickItem.getKey().getValue()
-                != GLFW.GLFW_MOUSE_BUTTON_MIDDLE) {
-            fail("Minecraft pick mapping is not source-default middle-mouse lock");
+        if (minecraft.options.keyUse.getKey().getType() != InputConstants.Type.MOUSE
+                || minecraft.options.keyUse.getKey().getValue()
+                != GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
+            fail("Minecraft use mapping is not the source held-lock button");
             return finish();
         }
         // The persistent bare-metal world may still be receiving removal of a
@@ -176,7 +176,7 @@ public final class ArenaBareMetalLockOnTest {
         var owner = currentMachine();
         if (owner == null || owner.getWeaponSlot() != 0
                 || minecraft.player.getInventory().selected != 0 || stageTicks < 10) return null;
-        KeyMapping.click(minecraft.options.keyPickItem.getKey());
+        minecraft.options.keyUse.setDown(true);
         advance(Stage.WAIT_LOCK);
         return null;
     }
@@ -227,7 +227,7 @@ public final class ArenaBareMetalLockOnTest {
             if (AUDIO_STARTS.get() < (stage == Stage.AIM ? 1 : acquiredAudio + 1)) return null;
             if (stage == Stage.AIM) {
                 acquiredAudio = AUDIO_STARTS.get();
-                inject(80, 0);
+                mc.options.keyUse.setDown(false);
                 advance(Stage.TURN_AWAY);
             } else {
                 // Keep the actual acquired renderer camera; do not force yaw
@@ -250,19 +250,17 @@ public final class ArenaBareMetalLockOnTest {
     }
 
     private static Integer turnAway() {
+        var owner = currentMachine();
         var draw = ArenaTargetReticleRenderer.lastDraw();
-        if (draw == null || draw.mode() != ArenaTargetReticlePlan.Mode.TRACKED || draw.scale() != 1) {
+        if (owner == null || owner.getLockedTargetId() >= 0 || draw != null) {
             inject(0, 0);
             return null;
         }
-        if (!captured("released")) { captureLabel = "released"; return null; }
         if (AUDIO_STARTS.get() != acquiredAudio) {
             fail("release/repeated rendering replayed the acquisition cue");
             return finish();
         }
-        var owner = currentMachine();
-        if (owner == null || owner.getLockedTargetId() != targetId
-                || ArenaWeaponCursorRenderer.lastAcquired() || stageTicks < 10) return null;
+        if (stageTicks < 10) return null;
         var mc = Minecraft.getInstance();
         var target = mc.level.getEntity(targetId) instanceof LivingEntity living ? living : null;
         if (target == null) return null;
@@ -271,9 +269,11 @@ public final class ArenaBareMetalLockOnTest {
         if (new Vec3(camera.getLookVector()).dot(toward) > .7) {
             // A comfortably off-axis negative sample, driven by actual raw
             // mouse input; a marginal cursor release can reacquire on recoil.
-            inject(160, 0);
+            inject(60, 0);
             return null;
         }
+        if (ArenaWeaponCursorRenderer.lastAcquired()) return null;
+        ArenaEvidenceCapture.still("reticle-cleared-on-release");
         missAmmoBefore = owner.getSyncedWeaponHudAmmoCurrent(1);
         missAmmoMinimum = missAmmoBefore;
         ArenaRuntimeTests.pressPrimaryAttack(1);
@@ -306,11 +306,12 @@ public final class ArenaBareMetalLockOnTest {
         int release = owner.getAttackFSM().getWeaponSlot(1).getSourceReleaseTicks("range_fire");
         if (stageTicks < Math.max(20, release + 8)) return null;
         if (!missedProjectileObserved || missAmmoBefore - missAmmoMinimum != 1
-                || missEndpointTargetDistance <= 2 || owner.getLockedTargetId() != targetId) {
-            fail("off-axis miss lacks one actual shot/ammo debit, physical endpoint or retained lock");
+                || missEndpointTargetDistance <= 2 || owner.getLockedTargetId() >= 0) {
+            fail("off-axis miss requires one shot, a missed endpoint and a cleared lock");
             return finish();
         }
         offAxisMissPassed = true;
+        mc.options.keyUse.setDown(true);
         advance(Stage.REACQUIRE);
         return null;
     }
@@ -339,7 +340,7 @@ public final class ArenaBareMetalLockOnTest {
         }
         if (owner != null && target != null && projectileObserved
                 && target.getHealth() < targetHealthBefore) {
-            KeyMapping.click(minecraft.options.keyPickItem.getKey());
+            minecraft.options.keyUse.setDown(false);
             advance(Stage.WAIT_CLEAR);
         }
         return null;
@@ -380,7 +381,7 @@ public final class ArenaBareMetalLockOnTest {
         }
         mc.player.setYRot(0);
         mc.player.setXRot(0);
-        KeyMapping.click(mc.options.keyPickItem.getKey());
+        mc.options.keyUse.setDown(true);
         sightRequestTick = mc.level.getGameTime();
         advance(Stage.LONG_SIGHT_BASE);
         return null;
@@ -408,7 +409,6 @@ public final class ArenaBareMetalLockOnTest {
             fail("synced long-sight loadout lost its literal +700 option");
             return finish();
         }
-        KeyMapping.click(mc.options.keyPickItem.getKey());
         sightRequestTick = mc.level.getGameTime();
         advance(Stage.LONG_SIGHT_LOCK);
         return null;
@@ -419,9 +419,13 @@ public final class ArenaBareMetalLockOnTest {
         var draw = ArenaTargetReticleRenderer.lastDraw();
         if (owner == null || owner.getLockedTargetId() != targetId
                 || draw == null || draw.targetEntityId() != targetId || draw.scale() != 1) return null;
+        if (draw.mode() != ArenaTargetReticlePlan.Mode.TRACKED) {
+            fail("the Sight extension must show a tracking reticle outside the weapon query");
+            return finish();
+        }
         if (longSightFrame == null) { captureLabel = "long-sight"; return null; }
         recordSight("extended-acquired", owner);
-        KeyMapping.click(Minecraft.getInstance().options.keyPickItem.getKey());
+        Minecraft.getInstance().options.keyUse.setDown(false);
         PacketDistributor.sendToServer(new BareMetalMovementLoadoutPayload(""));
         advance(Stage.LONG_SIGHT_RESTORE);
         return null;
@@ -474,8 +478,8 @@ public final class ArenaBareMetalLockOnTest {
     private static Integer finish() {
         if (finished) return failures;
         finished = true;
-        if (failures == 0 && (CAPTURES.size() != 4 || AUDIO_STARTS.get() != 3
-                || ArenaTargetReticleRenderer.soundRequests() != 3
+        if (failures == 0 && (CAPTURES.size() != 3 || AUDIO_STARTS.get() != 2
+                || ArenaTargetReticleRenderer.soundRequests() != 2
                 || SIGHT_OBSERVATIONS.size() != 3 || longSightFrame == null || !offAxisMissPassed))
             fail("incomplete reticle window or extra acquisition cue request/channel");
         if (listening) NeoForge.EVENT_BUS.unregister(AUDIO_LISTENER);
@@ -484,6 +488,7 @@ public final class ArenaBareMetalLockOnTest {
         if (beforeImage != null) { beforeImage.close(); beforeImage = null; }
         captureLabel = null;
         ArenaRuntimeTests.releasePrimaryAttack();
+        Minecraft.getInstance().options.keyUse.setDown(false);
         try {
             JsonObject receipt = new JsonObject();
             receipt.addProperty("scenario", "runtime_input_lock_on");
@@ -491,8 +496,8 @@ public final class ArenaBareMetalLockOnTest {
             receipt.addProperty("audioChannelStarts", AUDIO_STARTS.get());
             receipt.addProperty("audioRequests", ArenaTargetReticleRenderer.soundRequests());
             receipt.add("acquiredChannels", new GsonBuilder().create().toJsonTree(ACQUIRED_CHANNELS));
-            receipt.addProperty("scope", "live input/query/mode/cue/draw, locked off-axis miss and aligned hit; not original-client pixel parity");
-            receipt.addProperty("lockedOffAxisMissPassed", offAxisMissPassed);
+            receipt.addProperty("scope", "live input/query/mode/cue/draw, unlocked off-axis miss and aligned hit; not original-client pixel parity");
+            receipt.addProperty("unlockedOffAxisMissPassed", offAxisMissPassed);
             receipt.addProperty("offAxisMissAmmoConsumed", missAmmoBefore - missAmmoMinimum);
             receipt.addProperty("offAxisMissProjectileObserved", missedProjectileObserved);
             receipt.addProperty("offAxisMissEndpointTargetDistance", missEndpointTargetDistance);
@@ -507,7 +512,7 @@ public final class ArenaBareMetalLockOnTest {
         } catch (Exception error) { fail("cannot persist reticle evidence: " + error); }
         if (failures == 0) {
             CapsuleArena.LOGGER.info(
-                    "[ArenaBareMetalLockOnTest] PASS middle-mouse lock, live aim/release/reacquire, locked off-axis miss and aligned rifle damage");
+                    "[ArenaBareMetalLockOnTest] PASS held right-mouse lock, live aim/release/reacquire, unlocked off-axis miss and aligned rifle damage");
         }
         return failures;
     }

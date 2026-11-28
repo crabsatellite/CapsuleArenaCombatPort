@@ -52,10 +52,11 @@ public final class ArenaFangLifecycleClientTest {
     private static JsonArray worldFrames;
     private static BoundedFrameArchive<com.mojang.blaze3d.platform.NativeImage> frameArchive;
     private static CompletableFuture<Integer> archiveFinish;
+    private static long lastCapturedTick;
     private static int finalSoundSequenceDelta;
     private static String frameFailure;
     private static final java.util.function.Consumer<net.neoforged.neoforge.event.entity.EntityJoinLevelEvent> BIRTH=event->{
-        if(done||!handles(System.getProperty(ArenaScenarioTests.SCENARIOS_PROP,""))||event.getLevel().isClientSide()
+        if(done||!handles(scenario)||event.getLevel().isClientSide()
                 ||!(event.getEntity() instanceof ArenaProjectileEntity a)||a.isImpactOnly()||a.getSourceWeaponId()!=weapon
                 ||!(a.getOwner() instanceof UnitEntity owner)||owner.getTestFixtureGeneration()!=generation)return;
         var request=owner.getSourceRangedScriptDispatchRequest();
@@ -64,7 +65,7 @@ public final class ArenaFangLifecycleClientTest {
     };
     private static final java.util.Queue<net.minecraft.client.resources.sounds.SoundInstance> SOUNDS=new java.util.concurrent.ConcurrentLinkedQueue<>();
     private static final java.util.function.Consumer<net.neoforged.neoforge.client.event.sound.PlaySoundSourceEvent> AUDIO=event->{
-        if(handles(System.getProperty(ArenaScenarioTests.SCENARIOS_PROP,""))&&event.getSound().getLocation().getNamespace().equals(ContentIdentity.namespace())) {
+        if(!done&&handles(scenario)&&event.getSound().getLocation().getNamespace().equals(ContentIdentity.namespace())) {
             SOUNDS.add(event.getSound());
             if(event.getSound() instanceof dev.capsulearena.client.audio.SourceObsSoundInstance obs && obs.sourceEvent()!=null) {
                 var owner=current();var source=obs.sourceEvent();
@@ -86,9 +87,10 @@ public final class ArenaFangLifecycleClientTest {
         targetId=actorId=-1;done=clientDamageSeen=false;pending=null;serverActor=null;rows=new JsonArray();SOUNDS.clear();ARTIFACTS.remove(s);
         lockRequested=false; synchronized(AUDIO_ROWS){while(!AUDIO_ROWS.isEmpty())AUDIO_ROWS.remove(0);}
         SERVER_ACTORS.clear();BIRTH_NODES.clear();worldFrames=new JsonArray();archiveFinish=null;frameFailure="";
+        lastCapturedTick=Long.MIN_VALUE;
         output=root().resolve(("run/"+ContentIdentity.researchPrefix()+"tests/fang-lifecycle-")+UUID.randomUUID());mouse=SourceMouseProfile.load();
         frameArchive=new BoundedFrameArchive<>(output.resolve("frames.zip"),image->LosslessFastPng.encodeRgba(image.getWidth(),image.getHeight(),image.getPixelsRGBA()),
-                1800,8,32L*1024*1024,256L*1024*1024);
+                1800,24,32L*1024*1024,256L*1024*1024);
         ArenaMouseInputController.beginDeterministicTest(mouse);net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(AUDIO);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(BIRTH);
     }
@@ -122,10 +124,9 @@ public final class ArenaFangLifecycleClientTest {
                 aimTicks=Math.abs(ye)<.5&&Math.abs(pe)<.5?aimTicks+1:0;if(aimTicks<3)return null;
                 // Native097A copies the selected FSM+200 handle. A reticle
                 // ray alone is not the explicit MC selected-target input.
-                // Exercise the real pick-key -> LockOnTogglePayload selector;
-                // do not install a target or revive the old proximity fallback.
+                // Use the regular held-lock input to select the native target.
                 if(owner.getLockedTargetId()!=targetId){
-                    if(!lockRequested){net.minecraft.client.KeyMapping.click(mc.options.keyPickItem.getKey());lockRequested=true;}
+                    if(!lockRequested){mc.options.keyUse.setDown(true);lockRequested=true;}
                     return null;
                 }
                 ammoBefore=minimumAmmo=owner.getSyncedWeaponHudAmmoCurrent(2);soundBefore=owner.getWeaponSoundSequence();
@@ -140,6 +141,8 @@ public final class ArenaFangLifecycleClientTest {
                     actorId=actors.stream().mapToInt(ArenaProjectileEntity::getId).min().orElseThrow();next(4);
                 }
                 if(stage==3)return null;
+                // The release messages for one volley span multiple ticks.
+                if(SERVER_ACTORS.size()==expectedActors())mc.options.keyUse.setDown(false);
                 var actor=mc.level.getEntity(actorId) instanceof ArenaProjectileEntity a?a:null;
                 if(actor!=null) {
                     modelDraws=Math.max(modelDraws,(int)actor.getClientSourceModelDrawCount());
@@ -220,7 +223,7 @@ public final class ArenaFangLifecycleClientTest {
             r.add("frameArchive",new GsonBuilder().create().toJsonTree(archiveState));
             r.addProperty("frameEncoding","lossless-rgba8-sub-zlib-speed1");
             synchronized(AUDIO_ROWS){r.add("actualCreatorObsAudio",AUDIO_ROWS.deepCopy());}
-            r.addProperty("inputScope","actual-KeyboardHandler-key3; actual-MouseHandler-aim; KeyMapping-pick-selected-target-and-attack; real-C2S-S2C");
+            r.addProperty("inputScope","actual-KeyboardHandler-key3; actual-MouseHandler-aim; held-use through final actor release; real-C2S-S2C");
             r.addProperty("fixtureScope","one-normal-HP480-target-at800-source-units; no-damage-ammo-state-budget-expiry-or-reload-helper");
             r.addProperty("scope","source-action-actor-group-natural-strict-budget-and-independent-scene-basis; actual-world-framebuffer-and-audio; not-original-full-FSM-pixels-PCM-all-actors-or-PvP");
             var path=output.resolve("receipt.json");Files.writeString(path,new GsonBuilder().setPrettyPrinting().create().toJson(r)+"\n");
@@ -235,12 +238,12 @@ public final class ArenaFangLifecycleClientTest {
     private static UnitEntity current(){return Minecraft.getInstance().player.getVehicle() instanceof UnitEntity g?g:null;}
     private static void next(int n){stage=n;ticks=0;}
     private static int expectedActors(){return FIVE.equals(scenario)?3:2;}
-    private static void stopObservation(){ArenaRuntimeTests.releasePrimaryAttack();ArenaMouseInputController.endDeterministicTest();
+    private static void stopObservation(){Minecraft.getInstance().options.keyUse.setDown(false);ArenaRuntimeTests.releasePrimaryAttack();ArenaMouseInputController.endDeterministicTest();
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(AUDIO);net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(BIRTH);}
     public static void cleanup(){stopObservation();
         if(frameArchive!=null&&!frameArchive.snapshot().admissionClosed()){done=true;archiveFinish=frameArchive.finish(()->failures);}}
     public static ArenaCreateFangClientTest.DiagnosticView cameraView(float partial){
-        if(done||!handles(System.getProperty(ArenaScenarioTests.SCENARIOS_PROP,""))||stage!=4)return null;
+        if(done||!handles(scenario)||stage!=4)return null;
         var owner=current();if(owner==null||owner.getSyncedAttackFsmState()!=AttackState.IDLE)return null;
         var low=owner.getSourceCombatOrigin();var high=low;
         for(var server:SERVER_ACTORS)if(Minecraft.getInstance().level.getEntity(server.getId()) instanceof ArenaProjectileEntity a){var v=a.getPosition(partial);
@@ -254,11 +257,16 @@ public final class ArenaFangLifecycleClientTest {
                 (float)-Math.toDegrees(Math.atan2(direction.y,direction.horizontalDistance())));
     }
     public static void afterWorldFrame(net.minecraft.client.Camera camera,org.joml.Matrix4f view,org.joml.Matrix4f projection){
-        if(done||stage<3||stage>4||!handles(System.getProperty(ArenaScenarioTests.SCENARIOS_PROP,"")))return;
+        if(done||stage<3||stage>4||!handles(scenario))return;
+        long tick=Minecraft.getInstance().level.getGameTime();
+        if(tick==lastCapturedTick)return;
+        // Sample the rendered frame once per combat tick so the encoder is not
+        // fed multiple identical simulation steps at the display frame rate.
+        lastCapturedTick=tick;
         com.mojang.blaze3d.platform.NativeImage image=null;boolean transferred=false;
         try {
             image=net.minecraft.client.Screenshot.takeScreenshot(Minecraft.getInstance().getMainRenderTarget());
-            var row=new JsonObject();row.addProperty("tick",Minecraft.getInstance().level.getGameTime());
+            var row=new JsonObject();row.addProperty("tick",tick);
             row.addProperty("width",image.getWidth());row.addProperty("height",image.getHeight());
             row.addProperty("diagnosticObserver",cameraView(0)!=null);var gson=new GsonBuilder().create();row.add("camera",gson.toJsonTree(camera.getPosition()));
             row.add("view",gson.toJsonTree(view.get(new float[16])));row.add("projection",gson.toJsonTree(projection.get(new float[16])));

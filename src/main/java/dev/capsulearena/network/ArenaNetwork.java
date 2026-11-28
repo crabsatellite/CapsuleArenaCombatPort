@@ -132,10 +132,6 @@ public final class ArenaNetwork {
                 if(context.player().getVehicle() instanceof UnitEntity g)
                     g.queueOriginalSniperScopePress();
             })
-        ).playToServer(
-            LockOnTogglePayload.TYPE,
-            LockOnTogglePayload.STREAM_CODEC,
-            ArenaNetwork::handleLockOnToggle
         ).playToServer(PilotAutoLockPayload.TYPE, PilotAutoLockPayload.STREAM_CODEC,
             (payload, context) -> context.enqueueWork(() -> {
                 if (context.player().getVehicle() instanceof UnitEntity machine
@@ -288,14 +284,6 @@ public final class ArenaNetwork {
         context.enqueueWork(() -> {
             if (context.player().getVehicle() instanceof UnitEntity machine) {
                 machine.queueNetworkMovementControlInput(payload);
-            }
-        });
-    }
-
-    private static void handleLockOnToggle(LockOnTogglePayload payload, IPayloadContext context) {
-        context.enqueueWork(() -> {
-            if (context.player().getVehicle() instanceof UnitEntity machine) {
-                machine.toggleSourceLockOn();
             }
         });
     }

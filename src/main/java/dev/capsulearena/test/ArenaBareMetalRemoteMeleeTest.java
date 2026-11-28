@@ -130,7 +130,7 @@ public final class ArenaBareMetalRemoteMeleeTest {
         if (!AIM.step(owner, target.getSourceCombatOrigin(), mouse)) return false;
         if (owner.getLockedTargetId() == targetId) return true;
         if (!lockRequested) {
-            KeyMapping.click(Minecraft.getInstance().options.keyPickItem.getKey());
+            Minecraft.getInstance().options.keyUse.setDown(true);
             lockRequested = true;
         }
         return false;
@@ -378,6 +378,7 @@ public final class ArenaBareMetalRemoteMeleeTest {
     }
 
     private static Integer finish() {
+        Minecraft.getInstance().options.keyUse.setDown(false);
         ArenaMouseInputController.endDeterministicTest();
         if (failures == 0 && (!originalSpVerified || originCase != 2)) fail("autonomous origin cases did not complete");
         if (failures == 0) {

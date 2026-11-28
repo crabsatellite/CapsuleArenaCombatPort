@@ -89,10 +89,8 @@ public final class ArenaBareMetalMeleeTrackingTest {
                     minecraft.player.setYRot(0);
                     minecraft.player.setXRot(0);
                     if (FIXTURES[fixtureIndex].equals("normal_melee_back")) {
-                        // Back-bearing ordinary melee does not auto-acquire;
-                        // use the actual source middle-mouse lock edge before
-                        // the physical key-1 attack.
-                        KeyMapping.click(minecraft.options.keyPickItem.getKey());
+                        // A target behind the body is ineligible even with lock held.
+                        minecraft.options.keyUse.setDown(true);
                     }
                     pressOriginalKey1();
                     advance(Stage.WAIT_SLOT);
@@ -101,9 +99,7 @@ public final class ArenaBareMetalMeleeTrackingTest {
             }
             case WAIT_SLOT -> {
                 UnitEntity entity = currentMachine();
-                if (entity != null && entity.getWeaponSlot() == 0
-                        && (!FIXTURES[fixtureIndex].equals("normal_melee_back")
-                            || entity.getLockedTargetId() >= 0)) advance(Stage.ARM_INPUT);
+                if (entity != null && entity.getWeaponSlot() == 0) advance(Stage.ARM_INPUT);
                 yield null;
             }
             case ARM_INPUT -> {
@@ -142,6 +138,20 @@ public final class ArenaBareMetalMeleeTrackingTest {
         Minecraft minecraft = Minecraft.getInstance();
         UnitEntity entity = currentMachine();
         if (entity == null || minecraft.level == null) return null;
+        if (FIXTURES[fixtureIndex].equals("normal_melee_back") && !sheathOnly && !timingOnly) {
+            if (entity.getLockedTargetId() >= 0 || entity.getMeleeTargetId() >= 0
+                    || entity.getSyncedAttackFsmState() == AttackState.LOCK_ON
+                    || entity.getSyncedAttackFsmState() == AttackState.MELEE_TRACKING) {
+                fail("held lock acquired a target behind the body");
+                minecraft.options.keyUse.setDown(false);
+                return finish();
+            }
+            if (entity.getSyncedAttackFsmState() == AttackState.MELEE_ATTACK) {
+                minecraft.options.keyUse.setDown(false);
+                advance(Stage.COMPLETE);
+            }
+            return null;
+        }
         boolean steeringCase = fixtureIndex == 0 && !sheathOnly && !timingOnly;
         if (steeringCase && entity.getSyncedAttackFsmState() == AttackState.MELEE_TRACKING) {
             if (!steeringRequested) {

@@ -9874,12 +9874,14 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                             definition.getSourceSightRaw(),
                             getSourceSightRangeAdditionRaw()) : 0.0;
             if (!(acquisitionRange > 0.0)) return -1;
-            LivingEntity locked = resolveLockedTarget(acquisitionRange);
-            // An explicit source lock is an input-authenticated target, not an
-            // auto-acquisition candidate. Preserve it even when the target is
-            // initially behind the pilot; MeleeTrackingUpdate owns the
-            // subsequent turn-toward integrator.
-            if (isSourceAcquisitionTarget(locked)) return locked.getId();
+            var rider = getRiderPlayer();
+            if (rider == null) {
+                LivingEntity unpilotedLock = resolveLockedTarget(acquisitionRange);
+                if (isSourceAcquisitionTarget(unpilotedLock)) return unpilotedLock.getId();
+            } else if (pilotAutoLockHeld) {
+                LivingEntity locked = resolveLivingEntity(getLockedTargetId());
+                if (isForwardAcquisitionCandidate(locked)) return locked.getId();
+            }
             LivingEntity current = resolveLivingEntity(currentTargetId);
             Vec3 bodyForward = movementFacingFromYaw();
             if (isSourceAcquisitionTarget(current)
@@ -9887,7 +9889,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                     && distanceToSqr(current) <= acquisitionRange * acquisitionRange) {
                 return currentTargetId;
             }
-            LivingEntity acquired = acquireCameraAttackCandidate(acquisitionRange, getRiderPlayer());
+            LivingEntity acquired = acquireCameraAttackCandidate(acquisitionRange, rider);
             return acquired != null ? acquired.getId() : -1;
         }
 
@@ -11909,17 +11911,27 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     /** 690E70 ranks from the camera after the horizontal 68D610 body test. */
     @Nullable
     private LivingEntity acquireCameraAttackCandidate(double range, @Nullable Player rider) {
-        Vec3 forward = movementFacingFromYaw();
         Vec3 unitOrigin = position();
-        List<LivingEntity> candidates = level().getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(range),
-                target -> isSourceAcquisitionTarget(target)
-                        && target.position().subtract(unitOrigin).dot(forward) >= 0
-                        && distanceToSqr(target) <= range * range);
-        candidates.sort(Comparator.comparingInt(Entity::getId));
+        List<LivingEntity> candidates = cameraAttackCandidates(range);
         boolean freshCamera = rider != null && cameraAimPosition != null && cameraAimPassengerId == rider.getId()
                 && tickCount - cameraAimTick <= dev.capsulearena.combat.SourceRangedAimRuntime.SNAPSHOT_MAX_AGE_TICKS;
         return bestCameraTarget(candidates, freshCamera ? cameraAimPosition : unitOrigin,
                 freshCamera ? cameraAimDirection : getViewVector(1.0f));
+    }
+
+    private List<LivingEntity> cameraAttackCandidates(double range) {
+        Vec3 forward = movementFacingFromYaw();
+        Vec3 origin = position();
+        var candidates = level().getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(range),
+                target -> isSourceAcquisitionTarget(target) && target.position().subtract(origin).dot(forward) >= 0
+                        && distanceToSqr(target) <= range * range);
+        candidates.sort(Comparator.comparingInt(Entity::getId));
+        return candidates;
+    }
+
+    private boolean isForwardAcquisitionCandidate(@Nullable LivingEntity target) {
+        return isSourceAcquisitionTarget(target)
+                && target.position().subtract(position()).dot(movementFacingFromYaw()) >= 0;
     }
 
     private boolean isSourceAcquisitionTarget(@Nullable LivingEntity target) {
@@ -11955,9 +11967,9 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         if (definition == null) return;
         double range = SourceMeleeTrackingRuntime.acquisitionRangeBlocks(
                 definition.getSourceSightRaw(), getSourceSightRangeAdditionRaw());
-        LivingEntity locked = resolveLockedTarget(range);
-        // The retained target goes through 0x68D610 again in 0x690E70.
-        if (locked != null && admitsSourceMeleeFacing(locked)) {
+        LivingEntity locked = resolveLivingEntity(getLockedTargetId());
+        // 690E70's retained candidate uses 68D610; only the fresh scan checks Sight.
+        if (isForwardAcquisitionCandidate(locked)) {
             if (direction != Direction.NONE) {
                 LivingEntity next = acquireDirectionalAutoLock(range, locked, direction);
                 // A direction with no candidate lets the next update acquire from the camera again.
@@ -11965,11 +11977,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             }
             return;
         }
-        boolean freshCamera = cameraAimPosition != null && cameraAimPassengerId == rider.getId()
-                && tickCount - cameraAimTick <= dev.capsulearena.combat.SourceRangedAimRuntime.SNAPSHOT_MAX_AGE_TICKS;
-        LivingEntity acquired = freshCamera
-                ? acquireSourceAttackTarget(range, cameraAimPosition, cameraAimDirection)
-                : acquireSourceAttackTarget(range);
+        LivingEntity acquired = range > 0 ? acquireCameraAttackCandidate(range, rider) : null;
         entityData.set(LOCKED_TARGET_ID, acquired == null ? -1 : acquired.getId());
     }
 
@@ -11985,7 +11993,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         };
         LivingEntity closest = null;
         double closestDistance = Double.POSITIVE_INFINITY;
-        for (var candidate : sourceLockCandidates(range)) {
+        for (var candidate : cameraAttackCandidates(range)) {
             Vec3 offset = candidate.position().subtract(locked.position());
             double distance = offset.lengthSqr();
             if (offset.dot(axis) > 0 && distance < closestDistance) {

@@ -280,7 +280,7 @@ public final class ArenaDeliveryClientTest {
                 }
                 // Public lock action, not a target-id setter; the original lock
                 // resolver and C2S packet decide whether this target is legal.
-                KeyMapping.click(mc.options.keyPickItem.getKey()); next(3);
+                mc.options.keyUse.setDown(true); next(3);
             } else if (stage == 3) {
                 if(active.suffix().equals("node_static_unit17025")||active.nodeLifecycle()) {
                     if(ticks==2)ArenaKeyboardFixture.key(mc.options.keyLeft.getKey().getValue(),org.lwjgl.glfw.GLFW.GLFW_PRESS);
@@ -1078,6 +1078,7 @@ public final class ArenaDeliveryClientTest {
     }
 
     public static void cleanup() {
+        Minecraft.getInstance().options.keyUse.setDown(false);
         ArenaLaunchDirectionClientChecks.end();
         dev.capsulearena.client.camera.ArenaMouseInputController.endDeterministicTest();
         ArenaSingleShotClientChecks.end();

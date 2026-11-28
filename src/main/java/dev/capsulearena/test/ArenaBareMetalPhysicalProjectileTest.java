@@ -113,7 +113,7 @@ public final class ArenaBareMetalPhysicalProjectileTest {
                 return finish();
             }
             KeyMapping.click(key3.getKey());
-            KeyMapping.click(minecraft.options.keyPickItem.getKey());
+            minecraft.options.keyUse.setDown(true);
             advance(Stage.WAIT_SLOT);
         }
         return null;
@@ -273,6 +273,7 @@ public final class ArenaBareMetalPhysicalProjectileTest {
     }
 
     private static Integer finish() {
+        Minecraft.getInstance().options.keyUse.setDown(false);
         if (failures == 0) {
             CapsuleArena.LOGGER.info(customAttackMode()
                     ? "[ArenaBareMetalPhysicalProjectileTest] PASS key3 custom option 3663019 CEC+60: (SpeedRate60+60)*3/40=9.0 synchronized movement/impact/source VFX"

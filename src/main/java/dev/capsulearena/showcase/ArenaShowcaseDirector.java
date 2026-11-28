@@ -323,7 +323,7 @@ public final class ArenaShowcaseDirector {
         }
         void tap(KeyMapping k) { ArenaKeyboardFixture.key(k.getKey().getValue(), GLFW.GLFW_PRESS); ArenaKeyboardFixture.key(k.getKey().getValue(), GLFW.GLFW_RELEASE); }
         void slot(int s) { ArenaKeyboardFixture.tapSlot(s); }
-        void lock() { KeyMapping.click(Minecraft.getInstance().options.keyPickItem.getKey()); }
+        void lock() { guard(true); }
         void attack(boolean down) {
             var key = Minecraft.getInstance().options.keyAttack;
             if (down && !attackHeld) { key.setDown(true); KeyMapping.click(key.getKey()); }

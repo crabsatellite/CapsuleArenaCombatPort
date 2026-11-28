@@ -205,7 +205,7 @@ public final class ArenaActiveActorClientChecks {
             if (dev.capsulearena.combat.SourceFangActorProfile.forWeapon(test.weapon) != null
                     && owner.getLockedTargetId() != targetId) {
                 if (!lockRequested) {
-                    KeyMapping.click(minecraft.options.keyPickItem.getKey());
+                    minecraft.options.keyUse.setDown(true);
                     lockRequested = true;
                 }
                 return null;
