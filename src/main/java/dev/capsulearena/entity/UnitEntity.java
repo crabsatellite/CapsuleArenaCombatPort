@@ -9872,13 +9872,15 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             // auto-acquisition candidate. Preserve it even when the target is
             // initially behind the pilot; MeleeTrackingUpdate owns the
             // subsequent turn-toward integrator.
-            if (locked != null) return locked.getId();
+            if (isSourceAcquisitionTarget(locked)) return locked.getId();
             LivingEntity current = resolveLivingEntity(currentTargetId);
-            if (isSourceOrdinaryAutoLockTarget(current) && admitsSourceMeleeFacing(current) && hasSourceCombatLineOfSight(current)
+            Vec3 bodyForward = movementFacingFromYaw();
+            if (isSourceAcquisitionTarget(current)
+                    && current.position().subtract(position()).dot(bodyForward) >= 0
                     && distanceToSqr(current) <= acquisitionRange * acquisitionRange) {
                 return currentTargetId;
             }
-            LivingEntity acquired = acquireSourceAttackTarget(acquisitionRange);
+            LivingEntity acquired = acquireCameraAttackCandidate(acquisitionRange, getRiderPlayer());
             return acquired != null ? acquired.getId() : -1;
         }
 
@@ -11892,6 +11894,12 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             pilotProjectileTarget = null;
             return;
         }
+        pilotProjectileTarget = acquireCameraAttackCandidate(range, rider);
+    }
+
+    /** 690E70 ranks from the camera after the horizontal 68D610 body test. */
+    @Nullable
+    private LivingEntity acquireCameraAttackCandidate(double range, @Nullable Player rider) {
         Vec3 forward = movementFacingFromYaw();
         Vec3 unitOrigin = position();
         List<LivingEntity> candidates = level().getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(range),
@@ -11899,13 +11907,13 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                         && target.position().subtract(unitOrigin).dot(forward) >= 0
                         && distanceToSqr(target) <= range * range);
         candidates.sort(Comparator.comparingInt(Entity::getId));
-        boolean freshCamera = cameraAimPosition != null && cameraAimPassengerId == rider.getId()
+        boolean freshCamera = rider != null && cameraAimPosition != null && cameraAimPassengerId == rider.getId()
                 && tickCount - cameraAimTick <= dev.capsulearena.combat.SourceRangedAimRuntime.SNAPSHOT_MAX_AGE_TICKS;
-        pilotProjectileTarget = bestCameraTarget(candidates, freshCamera ? cameraAimPosition : unitOrigin,
+        return bestCameraTarget(candidates, freshCamera ? cameraAimPosition : unitOrigin,
                 freshCamera ? cameraAimDirection : getViewVector(1.0f));
     }
 
-    private boolean isSourceAcquisitionTarget(LivingEntity target) {
+    private boolean isSourceAcquisitionTarget(@Nullable LivingEntity target) {
         if (!isSourceAutoLockTarget(target)) return false;
         if (!(target instanceof UnitEntity unit)) return true;
         if (Boolean.TRUE.equals(unit.getSourceGaugeFeature(SourceStealthRuntime.FEATURE_ORDINARY_LOCKOUT))) return false;
