@@ -21,6 +21,16 @@ The content protocol, combat kernel, runtime and glTF converter are in
 `framework/`. See the [framework design](docs/framework/DESIGN_TARGET.md)
 and [AI guide](docs/framework/AI.md). For local SDGO media conversion, see [SDGO to Capsule Arena Exporter](https://github.com/crabsatellite/SDGO-to-CapsuleArena-Exporter).
 
+## Pack compatibility
+
+Use the [content protocol specification](framework/content-protocol/SPEC.md)
+to identify pack types and schema versions. The
+[exporter guide](https://github.com/crabsatellite/SDGO-to-CapsuleArena-Exporter#输出协议与版本)
+documents what each command writes. When a release adds an output type or
+changes a format, list the minimum supported framework version, whether older
+packs still load, and one fixture verified against both the exporter and the
+framework.
+
 ## License
 
 Project code is available under the [MIT License](LICENSE). NeoForge template
