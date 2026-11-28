@@ -10047,6 +10047,16 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             return acquired != null ? acquired.getId() : -1;
         }
 
+        @Override
+        public int resolveSpecialMeleeTrackingTarget(LivingEntity owner, WeaponSlot slot) {
+            if (level().isClientSide || owner != UnitEntity.this) return -1;
+            if (getRiderPlayer() != null) return resolveMeleeTrackingTarget(owner, slot, -1);
+            // A scripted attack uses its explicit lock if one is present.
+            // A request without a lock uses the existing direct strike entry.
+            LivingEntity target = resolveLockedTarget(meleeAcquisitionRange());
+            return isSourceAcquisitionTarget(target) ? target.getId() : -1;
+        }
+
         @Override public void onOrdinaryAttackAccepted(LivingEntity owner,AttackState entry,int slot) {
             if(owner==UnitEntity.this && practiceBotController!=null)
                 practiceBotController.onAiOrdinaryAttackAccepted(UnitEntity.this);

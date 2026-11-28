@@ -658,6 +658,7 @@ public final class ArenaBareMetalBatchSession {
         if (scenario.equals(ArenaMeleeAcquisitionClientTest.SCENARIO)) ArenaMeleeAcquisitionClientTest.resetForBatch();
         if (scenario.equals(ArenaLockLifetimeClientTest.SCENARIO)) ArenaLockLifetimeClientTest.resetForBatch();
         if (scenario.equals(ArenaMeleeCameraFacingClientTest.SCENARIO)) ArenaMeleeCameraFacingClientTest.resetForBatch();
+        if (scenario.equals(ArenaSpecialMeleeApproachClientTest.SCENARIO)) ArenaSpecialMeleeApproachClientTest.resetForBatch();
         if (scenario.equals(ArenaTurningRunClientTest.SCENARIO)) ArenaTurningRunClientTest.resetForBatch();
         if (ArenaCombatInputTimingClientTest.handles(scenario)) ArenaCombatInputTimingClientTest.resetForBatch(scenario);
         if(scenario.equals("runtime_input_transform"))ArenaBareMetalTransformTest.resetForBatch();
@@ -922,6 +923,7 @@ public final class ArenaBareMetalBatchSession {
             case ArenaMeleeAcquisitionClientTest.SCENARIO -> ArenaMeleeAcquisitionClientTest.tick();
             case ArenaLockLifetimeClientTest.SCENARIO -> ArenaLockLifetimeClientTest.tick();
             case ArenaMeleeCameraFacingClientTest.SCENARIO -> ArenaMeleeCameraFacingClientTest.tick();
+            case ArenaSpecialMeleeApproachClientTest.SCENARIO -> ArenaSpecialMeleeApproachClientTest.tick();
             case ArenaTurningRunClientTest.SCENARIO -> ArenaTurningRunClientTest.tick();
             case ArenaCombatInputTimingClientTest.SCENARIO, ArenaCombatInputTimingClientTest.TARGET_LOST,
                     ArenaCombatInputTimingClientTest.MAP_CAMERA,

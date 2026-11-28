@@ -184,6 +184,8 @@ public class AttackFSM {
         default int resolveMeleeTrackingTarget(LivingEntity owner, WeaponSlot slot,
                                                int currentTargetId) { return -1; }
 
+        default int resolveSpecialMeleeTrackingTarget(LivingEntity owner, WeaponSlot slot) { return -1; }
+
         default void onOrdinaryAttackAccepted(LivingEntity owner, AttackState entry, int slot) {}
         default void onTrackingEntry(LivingEntity owner, WeaponSlot slot, long entry, int target) {}
         default void onTrackingExit(LivingEntity owner, AttackState next) {}
@@ -834,7 +836,7 @@ public class AttackFSM {
                 doEnterState(AttackState.IDLE,currentTick);
             } else if (trackingInput == TrackingInput.SWING) {
                 releaseUnconsumedAttackInput();
-                doEnterState(AttackState.MELEE_ATTACK,currentTick);
+                finishMeleeTracking(slot, currentTick);
             } else if (trackingInput == TrackingInput.FOLLOW) {
             // The start phase turns on its action's receipt, then plays the loop once that
             // receipt is finished (0xBEFE50: its frame grows by 0.5 x rate each update) and
@@ -848,7 +850,7 @@ public class AttackFSM {
                     owner, slot, currentState, meleeTargetId, currentTick, !entryBody, startPhase);
             if (currentState == AttackState.MELEE_TRACKING
                     && (endsMeleeTrackingLoop(attackPress) | trackingComplete)) {
-                doEnterState(AttackState.MELEE_ATTACK, currentTick);
+                finishMeleeTracking(slot, currentTick);
             }
             }
             if(sourceControllerRetired)return SourceStepOutcome.RETIRED_AFTER_ATTACK;
@@ -924,13 +926,14 @@ public class AttackFSM {
                     pendingWeaponSelection>=0 && pendingWeaponSelection!=activeSlot);
             if (trackingInput == TrackingInput.RELEASE || trackingInput == TrackingInput.SWING) {
                 releaseUnconsumedAttackInput();
-                doEnterState(trackingInput==TrackingInput.SWING?AttackState.MELEE_ATTACK:AttackState.IDLE,currentTick);
+                if (trackingInput == TrackingInput.SWING) finishMeleeTracking(slot, currentTick);
+                else doEnterState(AttackState.IDLE, currentTick);
             } else if (trackingInput == TrackingInput.FOLLOW) {
                 boolean trackingComplete = runtimeBridge.updateMeleeTracking(
                         owner, slot, currentState, meleeTargetId, currentTick, false, false);
                 if (currentState == AttackState.MELEE_TRACKING
                         && (endsMeleeTrackingLoop(false) | trackingComplete)) {
-                    doEnterState(AttackState.MELEE_ATTACK, currentTick);
+                    finishMeleeTracking(slot, currentTick);
                 }
             }
             if(sourceControllerRetired)return SourceStepOutcome.RETIRED_AFTER_ATTACK;
@@ -2506,24 +2509,25 @@ public class AttackFSM {
         AttackState targetState = scopedSniperShot
                 ? AttackState.SNIPER_ATTACK : targetStateForDelivery(slot);
         int resolvedMeleeTarget = -1;
-        if (targetState == AttackState.LOCK_ON) {
-            resolvedMeleeTarget = runtimeBridge.resolveMeleeTrackingTarget(
-                    owner, slot, meleeTargetId);
-            if (!SourceMeleeTrackingRuntime.usesTracking(slot.getSourceProfile())
-                    || resolvedMeleeTarget < 0) {
-                // HandleMeleeAttack 0x00692880 enters tracking only when a target
-                // exists and weapon+0x7A is not 1. Both other paths start the
-                // ordinary melee action directly.
+        boolean specialMelee = targetState == AttackState.SPECIAL_MELEE_ATTACK;
+        if (targetState == AttackState.LOCK_ON || specialMelee) {
+            resolvedMeleeTarget = specialMelee
+                    ? runtimeBridge.resolveSpecialMeleeTrackingTarget(owner, slot)
+                    : runtimeBridge.resolveMeleeTrackingTarget(owner, slot, meleeTargetId);
+            // Both melee branches use the same tracking entry when a target is
+            // selected and the weapon enables tracking. Otherwise play the strike.
+            if (SourceMeleeTrackingRuntime.usesTracking(slot.getSourceProfile()) && resolvedMeleeTarget >= 0) {
+                targetState = runtimeBridge.meleeTrackingStartsInLoop(owner)
+                        ? AttackState.MELEE_TRACKING : AttackState.LOCK_ON;
+            } else if (!specialMelee) {
                 targetState = AttackState.MELEE_ATTACK;
-            } else if (runtimeBridge.meleeTrackingStartsInLoop(owner)) {
-                // MeleeTrackingInit 0x697360 plays the loop (+0x200) at once from a
-                // forward BoostDash (+0x210 = 1): there is no start (turning) phase.
-                targetState = AttackState.MELEE_TRACKING;
             }
         }
 
-        // Gate 4: Transition table check (see AttackState.canTransitionTo)
-        if (!currentState.canTransitionTo(targetState)) return;
+        // The special can interrupt a Move flinch that shadows Attack Idle.
+        AttackState admission = specialMelee && specialDuringHurt
+                ? AttackState.SPECIAL_MELEE_ATTACK : targetState;
+        if (!currentState.canTransitionTo(admission)) return;
         // 6A9380 sends no create request when its target query fails. Reject
         // before ammo/boost/cooldown/state commits; ordinary weapons are unaffected.
         if (targetState == AttackState.FUNNEL_DEPLOY) {
@@ -2878,6 +2882,12 @@ public class AttackFSM {
                  SPECIAL_RUSH_ATTACK, SPECIAL_RUSH_COMBO -> true;
             default -> false;
         };
+    }
+
+    private void finishMeleeTracking(WeaponSlot slot, int currentTick) {
+        AttackState strike = slot.getSpecialAttackFamily() == SpecialAttackFamily.SPECIAL_MELEE
+                ? AttackState.SPECIAL_MELEE_ATTACK : AttackState.MELEE_ATTACK;
+        doEnterState(strike, currentTick);
     }
 
     /** One loop body's count (+0xBBC) and its press end test (0x697600). A press that
