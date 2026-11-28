@@ -40,6 +40,7 @@ public final class ArenaBareMetalMouseTest {
     private static boolean optionsSaved,finished,oldSmooth,oldInvert;
     private static boolean platformRequested;
     private static double oldSensitivity,maxPositionError,maxDirectionError;
+    private static LockCameraReference lockCamera;
     private static volatile double returnGroundY=Double.NaN;
     private ArenaBareMetalMouseTest() {}
     public static void resetForScenario(String scenario) {
@@ -59,7 +60,7 @@ public final class ArenaBareMetalMouseTest {
             oldSensitivity=mc.options.sensitivity().get();oldInvert=mc.options.invertYMouse().get();oldSmooth=mc.options.smoothCamera;optionsSaved=true;
         }
         try {
-            return switch(stage) {
+            Integer result = switch(stage) {
                 case 0 -> prepare();
                 case 1 -> waitForSource();
                 case 2 -> waitForMode();
@@ -70,10 +71,14 @@ public final class ArenaBareMetalMouseTest {
                 case 7 -> waitForGroundReturn();
                 default -> finish();
             };
+            // This test runs before the camera's three source steps in ClientTick.Post.
+            if (lockCamera != null && result == null) lockCamera.advance();
+            return result;
         } catch(Exception e) {return fail(e.toString());}
     }
     private static Integer prepare() {
         Minecraft mc=Minecraft.getInstance();releaseKeys();
+        lockCamera = null;
         platformRequested=false;
         var previous=current();previousVehicle=previous==null?-1:previous.getId();
         if(keyboardOnly && savedCameraKeys==null) {
@@ -114,7 +119,6 @@ public final class ArenaBareMetalMouseTest {
         if(Math.abs(g.getY()-64.0)>1e-5 || !g.onGround())return null;
         mc.player.setYRot(0);mc.player.setXRot(0);g.setYRot(0);g.setXRot(0);
         if(phase==1||phase==4)KeyMapping.click(mc.options.keyHotbarSlots[2].getKey());
-        if(phase==3)mc.options.keyUse.setDown(true);
         next(2);return null;
     }
     private static Integer waitForMode() {
@@ -123,13 +127,17 @@ public final class ArenaBareMetalMouseTest {
             if(g.getWeaponSlot()!=2)return null;
             ArenaKeyboardFixture.scope(true);
             if(g.getSyncedAttackFsmState()!=AttackState.SNIPING)return null;
-            if(phase==4) mc.options.keyUse.setDown(true);
         }
-        // The reference's lock-input cases hold the Use key. The mouse
-        // consumer reads that level directly; passive guard is independent.
-        if(phase==3 && !mc.options.keyUse.isDown())return null;
         if(stageTicks<20)return null;
         mc.player.setYRot(0);mc.player.setXRot(0);g.setYRot(0);g.setXRot(0);
+        mc.player.yRotO = g.yRotO = 0;
+        mc.player.xRotO = g.xRotO = 0;
+        if (phase == 3 || phase == 4) {
+            // Establish an empty, unfiltered view before issuing the lock edge.
+            // This matches the native probe's starting CUnit angles.
+            lockCamera = new LockCameraReference();
+            mc.options.keyUse.setDown(true);
+        }
         mc.options.sensitivity().set(0.0);mc.options.invertYMouse().set(true);mc.options.smoothCamera=true;
         step=0;next(3);return null;
     }
@@ -162,6 +170,7 @@ public final class ArenaBareMetalMouseTest {
             compareBits(row,"yawBits",ArenaMouseInputController.yaw());
             compareBits(row,"pitchBits",ArenaMouseInputController.pitch());
         }
+        if (lockCamera != null) lockCamera.command(row, phase == 4 || step < 32);
         framesBefore=ArenaCameraController.appliedFrames();next(4);return null;
     }
     private static Integer observe() {
@@ -179,6 +188,26 @@ public final class ArenaBareMetalMouseTest {
             double nativeY=230*Math.cos(pitch)+250*Math.sin(pitch);
             expected=g.position().add(-nativeX/40,nativeY/40,nativeZ/40);
             expectedDirection=new Vec3(nativeX,115-nativeY,-nativeZ).normalize();
+        } else if (lockCamera != null) {
+            var view = ArenaCameraController.lastViewObservation();
+            if (view == null || !view.ownerUuid().equals(g.getStringUUID())) return null;
+            var angles = lockCamera.at(view.partial());
+            double yawError = Math.abs(LockCameraReference.delta(angles.yaw(), view.sourceYaw()));
+            double pitchError = Math.abs(angles.pitch() - view.sourcePitch());
+            if (phase == 3 && (step == 0 || step == 32 || step == 38) || phase == 4 && step == 0) {
+                ArenaEvidenceCapture.still("mouse-lock-camera-" + phase + "-" + step);
+                CapsuleArena.LOGGER.info("[Arena mouse lock view] case={} step={} held={} resumeUpdates={} yaw={} pitch={} yawError={} pitchError={}",
+                        phase, step, lockCamera.held, lockCamera.resume, view.sourceYaw(), view.sourcePitch(), yawError, pitchError);
+            }
+            if (yawError > 2e-6 || pitchError > 2e-6)
+                return fail("camera lock orbit diverged case="+phase+" step="+step+" yawError="+yawError+" pitchError="+pitchError);
+            // Reproject the probe's 230/-230/115 native camera triple with the
+            // expected filtered angles. Do not call the production pose code.
+            double radial = 230 * Math.sin(angles.pitch()) - 250 * Math.cos(angles.pitch());
+            double x = -radial * Math.sin(angles.yaw()), z = radial * Math.cos(angles.yaw());
+            double y = 230 * Math.cos(angles.pitch()) + 250 * Math.sin(angles.pitch());
+            expected = g.position().add(x / 40, y / 40, z / 40);
+            expectedDirection = new Vec3(-x, 115 - y, -z).normalize();
         } else {
             JsonArray offset=row.getAsJsonArray("cameraOffset"),direction=row.getAsJsonArray("cameraDirection");
             expected=g.position().add(-offset.get(0).getAsDouble()/40.0,offset.get(1).getAsDouble()/40.0,offset.get(2).getAsDouble()/40.0);
@@ -292,6 +321,55 @@ public final class ArenaBareMetalMouseTest {
         next(8);return finish();
     }
     private static JsonObject row() {return (keyboardOnly?KEYBOARD_REFERENCES.get(step):REFERENCES.get(phase*64+step)).getAsJsonObject();}
+
+    /**
+     * 493F30 reads the CUnit angles, but applies the 0.1 coefficient while
+     * camera lock is set or the 30-update release counter is nonzero after
+     * decrement. The old native probe sets DEB/DCF for the input routine and
+     * leaves the separate camera lock mode unset. Keep its exact command
+     * bits and independently project the source lock window onto host draws.
+     */
+    private static final class LockCameraReference {
+        private record Angles(double yaw, double pitch) {}
+        private Angles command = new Angles(0, -0.39269909262657166);
+        private final Angles[] history = {command, command, command, command};
+        private boolean held, nextHeld = true;
+        private int resume;
+
+        void command(JsonObject row, boolean down) {
+            command = new Angles(angle(row, "yawBits"), angle(row, "pitchBits"));
+            nextHeld = down;
+        }
+
+        void advance() {
+            if (held != nextHeld) resume = nextHeld ? 0 : 30;
+            held = nextHeld;
+            history[0] = history[3];
+            for (int step = 1; step <= 3; step++) {
+                if (resume > 0) resume--;
+                history[step] = held || resume > 0 ? interpolate(history[step - 1], command, 0.1) : command;
+            }
+        }
+
+        Angles at(float partial) {
+            double source = Math.clamp(partial, 0, 1) * 3.0;
+            int lower = Math.min(2, (int)source);
+            return interpolate(history[lower], history[lower + 1], source - lower);
+        }
+
+        private static Angles interpolate(Angles from, Angles to, double fraction) {
+            return new Angles(from.yaw() + delta(from.yaw(), to.yaw()) * fraction,
+                    from.pitch() + (to.pitch() - from.pitch()) * fraction);
+        }
+
+        private static double delta(double from, double to) {
+            return Math.IEEEremainder(to - from, 2 * Math.PI);
+        }
+
+        private static float angle(JsonObject row, String key) {
+            return Float.intBitsToFloat(Integer.parseUnsignedInt(row.get(key).getAsString(), 16));
+        }
+    }
     private static SourceMouseProfile selectedProfile() {return keyboardOnly?new SourceMouseProfile(3,18,false,false):new SourceMouseProfile(10,50,phase==2,false);}
     private static KeyMapping[] cameraKeys() {return new KeyMapping[]{ClientSetup.CAMERA_UP_KEY,ClientSetup.CAMERA_DOWN_KEY,ClientSetup.CAMERA_LEFT_KEY,ClientSetup.CAMERA_RIGHT_KEY};}
     private static void restoreCameraBindings() {
