@@ -2769,3 +2769,30 @@ client and restart both when changing registered IDs.
 
 The server can use the same catalogue and `data/` without the client media.
 The optional `files` map records SHA-256 digests for distribution verification.
+
+## Scoped camera overlay
+
+Available from Capsule Arena v0.1.22. A Minecraft resource pack can provide
+`assets/capsulearena/hud/scope_overlay.json` to draw a model below the aiming
+reticle and battle interface while the local camera is scoped. Packs may omit
+the file. Existing model and animation readers resolve the resource IDs and
+material textures.
+
+- `version` is the integer `1`.
+- `model` and `clip` are resource IDs for the rigid overlay model and its
+  looping animation. The model is authored in camera space with Y up and
+  positive Z away from the eye.
+- `distance` is the positive distance ahead of the eye in the model's units.
+  `playbackRate` is a positive multiplier of the clip's 30 frame-per-second
+  clock.
+- `scale` defines the envelope evaluated at 60 updates per second.
+  `initial`, `engageTarget`, `settled` and `releaseThreshold` are positive
+  and satisfy `engageTarget < settled < releaseThreshold < initial`.
+  `engageRate` and `releaseRate` are fractions in `(0, 1]`. On each
+  engagement update the scale moves toward `engageTarget` and stops at
+  `settled`. The hidden release phase moves toward `initial` and re-arms
+  at `releaseThreshold`.
+
+The projection uses the field of view and physical viewport aspect ratio.
+GUI scale does not resize the model. Texture opacity and per-mesh blend
+modes are honored before the reticle and weapon strip are drawn.

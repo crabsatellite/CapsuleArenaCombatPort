@@ -591,6 +591,7 @@ public final class ClientSetup {
                 && mc.player.getVehicle() instanceof UnitEntity g ? g : null;
         boolean directHandoff = pilotInputOwner != null && currentPilotOwner != null;
         boolean pilotChanged = synchronizePilotInputOwner(mc.player, currentPilotOwner);
+        dev.capsulearena.client.hud.ArenaScopeOverlayRenderer.tick(currentPilotOwner);
         ArenaTagClient.tick();
         ArenaGridClient.tick();
         if (mc.player == null) return;

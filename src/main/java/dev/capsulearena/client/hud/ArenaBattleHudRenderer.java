@@ -171,6 +171,9 @@ public final class ArenaBattleHudRenderer {
         // The special-entry ring starts at scale two and can intersect buttons.
         // Keep it under the HUD, not as a final overlay over selected icons.
         prepareSourceBlit();
+        dev.capsulearena.test.ArenaScopeOverlayClientTest.beforeOverlay(graphics, entity);
+        ArenaScopeOverlayRenderer.render(graphics, entity, partialTick);
+        dev.capsulearena.test.ArenaScopeOverlayClientTest.afterOverlay(graphics);
         ArenaWeaponCursorRenderer.render(graphics, entity, sourceClockMilliseconds);
         for (ArenaBattleHudRenderPlan.SpriteCommand command : plan.sprites()) {
             // Native CMiniMap assigns its frame +0.2 (normal) / +0.1
@@ -217,6 +220,7 @@ public final class ArenaBattleHudRenderer {
         MINI_MAP_TERRAIN.close();
         COMBAT_ITEM_FLASH.clear();
         ArenaWeaponCursorRenderer.clear();
+        ArenaScopeOverlayRenderer.reset();
         ArenaSourceScreenFlashRenderer.resetTelemetry();
         lastRenderedCombatItemFlashAlpha = 0;
         lastTypeIconDraw = null;

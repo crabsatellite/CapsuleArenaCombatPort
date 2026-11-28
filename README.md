@@ -29,7 +29,8 @@ For the default `capsulearena/packs/` installation, copy the **contents**
 of the exporter collection into `packs/` so each pack is directly beneath
 that directory. Add-on collections require their base collection and its shared tables. Install matching protocol packs on the server and client
 for multiplayer. A Minecraft media resource pack can be enabled separately
-from `resourcepacks/`; it supplies textures and sounds.
+from `resourcepacks/`; it supplies textures and sounds. It can also provide an animated
+sniper frame through the scoped camera overlay definition.
 
 The content protocol, combat kernel, runtime and glTF converter are in
 `framework/`. See the [framework design](docs/framework/DESIGN_TARGET.md)
