@@ -6778,8 +6778,8 @@ public final class ArenaCombatGameTests {
                                 && command.offsetY() == 0.0f),
                 "CPlayerInfo shake must not move CSundryInfo, radar, minimap, or weapons");
         String[] expectedIconIds = {"0956", "1359", "2033", "1510"};
-        assertTrue(plan.weaponIcons().size() == 4,
-                "headless render plan must carry all four source weapon icons");
+        assertTrue(plan.weaponIcons().size() == 5,
+                "headless render plan must carry four source weapon icons and the declared empty-item sprite");
         for (int iconIndex = 0; iconIndex < 4; iconIndex++) {
             var icon = plan.weaponIcons().get(iconIndex);
             boolean selected = iconIndex == 1;
@@ -6802,6 +6802,13 @@ public final class ArenaCombatGameTests {
                             + (iconIndex + 1));
             readBundled(("assets/"+ContentIdentity.namespace()+"/textures/"+ContentIdentity.root()+"/") + icon.textureId() + ".png");
         }
+        var emptyItemIcon = plan.weaponIcons().get(4);
+        assertTrue(emptyItemIcon.id().equals("weapon-5-icon") && emptyItemIcon.textureId().equals("1870")
+                        && emptyItemIcon.sourceX() == 0 && emptyItemIcon.sourceY() == 8
+                        && emptyItemIcon.sourceWidth() == 128 && emptyItemIcon.sourceHeight() == 56
+                        && emptyItemIcon.destinationY() == 717 && emptyItemIcon.colorArgb() == 0xFFFF0000,
+                "the inactive fifth slot must draw the source NO ITEM sprite");
+        readBundled(ContentIdentity.asset("textures/" + ContentIdentity.root() + "/1870.png"));
         int previousWeaponX = -1;
         int renderedWeaponIndex = 0;
         for (var command : plan.sprites()) {
