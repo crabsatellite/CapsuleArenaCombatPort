@@ -47,23 +47,12 @@ public final class ArenaCameraController {
     public static void tick() {
         ArenaSpecialCameraController.tick();
         Minecraft mc=Minecraft.getInstance();
-        if (mc.player==null || !(mc.player.getVehicle() instanceof UnitEntity g) || mc.level==null) {
+        UnitEntity g = mountedUnit(mc);
+        if (g == null) {
             owner=null;controller=null;lockFollow=null;filteredView=false;
             lastViewObservation=null;renderedOrbitOwner=null;return;
         }
-        var next=SourceCameraProfiles.require(g.getUnitId());
-        float nextScale=g.getSourceSpeedMultiplier();
-        if (owner!=g || controller==null) {
-            lastViewObservation=null;
-            renderedOrbitOwner=null;
-            owner=g;profile=next;scale=nextScale;controller=new SourceOrbitCamera(profile,scale);
-            lockFollow=new SourceOrbitCamera.LockFollow(commandAngles(1));
-            filteredView=false;
-            scopeSequence=-1;
-            for (int i=0;i<4;i++) history[i]=controller.snapshot();
-        } else if (!next.equals(profile) || Float.floatToIntBits(scale)!=Float.floatToIntBits(nextScale)) {
-            profile=next;scale=nextScale;controller.setProfile(profile,scale);
-        }
+        prepareOwner(g);
         if (mc.isPaused()) return;
         if(scopeSequence!=g.getSourceCameraScopeSequence()) {
             scopeSequence=g.getSourceCameraScopeSequence();
@@ -105,6 +94,40 @@ public final class ArenaCameraController {
         }
     }
 
+    private static UnitEntity mountedUnit(Minecraft mc) {
+        if (mc.level != null && mc.player != null && mc.player.getVehicle() instanceof UnitEntity unit
+                && unit.hasAppliedUnitDefinition()) {
+            return unit;
+        }
+        return null;
+    }
+
+    private static void prepareOwner(UnitEntity unit) {
+        var next = SourceCameraProfiles.require(unit.getUnitId());
+        float nextScale = unit.getSourceSpeedMultiplier();
+        if (owner != unit || controller == null) {
+            lastViewObservation = null;
+            renderedOrbitOwner = null;
+            owner = unit;
+            profile = next;
+            scale = nextScale;
+            controller = new SourceOrbitCamera(profile, scale);
+            var angles = commandAngles(1);
+            lockFollow = new SourceOrbitCamera.LockFollow(angles);
+            filteredView = false;
+            scopeSequence = -1;
+            var initial = controller.snapshot();
+            for (int i = 0; i < history.length; i++) {
+                history[i] = initial;
+                angleHistory[i] = angles;
+            }
+        } else if (!next.equals(profile) || Float.floatToIntBits(scale) != Float.floatToIntBits(nextScale)) {
+            profile = next;
+            scale = nextScale;
+            controller.setProfile(profile, scale);
+        }
+    }
+
     public record View(Vec3 position, float yaw, float pitch, Vec3 direction) {}
     /**493F30 ->6703A0/6D6E40 uses BE38F0's pending-first descriptor query. */
     public static boolean forwardBoostRequested(MovementFSM movement){
@@ -123,8 +146,10 @@ public final class ArenaCameraController {
             appliedFrames++;return special;
         }
         Minecraft mc=Minecraft.getInstance();
-        if (controller==null || owner==null || mc.player==null || mc.player.getVehicle()!=owner
-                || camera.getEntity()!=mc.player || mc.level==null) return null;
+        UnitEntity unit = mountedUnit(mc);
+        if (unit == null || camera.getEntity() != mc.player) return null;
+        // The mount packet can arrive after ClientTickEvent.Post, before the next frame.
+        if (owner != unit || controller == null) prepareOwner(unit);
         float sub=Mth.clamp(partial,0,1)*3;
         int index=Math.min(2,(int)sub);
         var state=SourceOrbitCamera.interpolate(history[index],history[index+1],sub-index);
@@ -177,13 +202,12 @@ public final class ArenaCameraController {
     private static Vec3 toMinecraft(SourceOrbitCamera.Vector v) { return new Vec3(-v.x()/UNITS,v.y()/UNITS,v.z()/UNITS); }
     public static boolean active() {
         Minecraft mc=Minecraft.getInstance();
-        return ArenaSpecialCameraController.active()
-                || controller!=null && mc.player!=null && mc.player.getVehicle()==owner;
+        return ArenaSpecialCameraController.active() || mountedUnit(mc) != null;
     }
     public static float nearPlane(float vanilla) { return active()?SourceOrbitCamera.NEAR_RAW/UNITS:vanilla; }
     public static float fov(float partial) {
         if(ArenaSpecialCameraController.active())return ArenaSpecialCameraController.fov(partial);
-        if(!active())return SourceOrbitCamera.DEFAULT_FOV;
+        if (controller == null || mountedUnit(Minecraft.getInstance()) != owner) return SourceOrbitCamera.DEFAULT_FOV;
         float sub=Mth.clamp(partial,0,1)*3;
         int index=Math.min(2,(int)sub);
         return SourceOrbitCamera.interpolate(history[index],history[index+1],sub-index).fov();
