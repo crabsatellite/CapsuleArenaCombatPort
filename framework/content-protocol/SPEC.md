@@ -2796,3 +2796,15 @@ material textures.
 The projection uses the field of view and physical viewport aspect ratio.
 GUI scale does not resize the model. Texture opacity and per-mesh blend
 modes are honored before the reticle and weapon strip are drawn.
+
+## Melee tracking distance option
+
+From Capsule Arena v0.1.24, custom movement schema 7 accepts the optional
+`meleeTrackingRangeMultiplier` runtime key in `optionDefinitions`. The
+selected loadout applies its deltas and per-option clamps in the declared
+order. Melee tracking multiplies the weapon's raw range by the resolved
+value before comparing it to accumulated source movement. The multiplier
+defaults to 1 when older content omits the option.
+
+Terrain regions can set mask `0x40000000` at a destination. When its target
+unit reports grounded contact, ordinary melee uses the direct swing.

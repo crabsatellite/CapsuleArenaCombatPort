@@ -100,6 +100,7 @@ import dev.capsulearena.movement.SourceJumpCurve;
 import dev.capsulearena.movement.SourceTerrainFlags;
 import dev.capsulearena.movement.SourceCustomMovementSkillRegistry;
 import dev.capsulearena.movement.SourceCustomGaugeRegistry;
+import dev.capsulearena.movement.SourceGaugeRuntime;
 import dev.capsulearena.movement.SourceSpeedMultiplierRuntime;
 import dev.capsulearena.movement.ArenaMovementSpatialAdapter;
 import org.jetbrains.annotations.Nullable;
@@ -6544,13 +6545,39 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         if (!(range > 0)) return;
         LivingEntity target = heldForwardMeleeTarget(lockHeld);
         if (target == null) target = bestCameraTarget(cameraAttackCandidates(range), eye, direction);
-        if (target == null) return;
+        if (target == null || !allowsOrdinaryMeleeTracking(target)) return;
         Vec3 offset = target.position().subtract(position());
         if (offset.horizontalDistanceSqr() < 1.0E-12) return;
         float heading = SourceMeleeTrackingRuntime.yawToward(
                 new SourceMeleeTrackingRuntime.Horizontal(offset.x, offset.z));
         localMeleeStart = new LocalMeleeStart(pilot, getUnitId(), slot, getCombatActionSequence(), target,
                 animation, weapon.getSourceAnimationPlaybackRate("lock_on"), tickCount, getYRot(), heading);
+    }
+
+    private boolean allowsOrdinaryMeleeTracking(@Nullable LivingEntity target) {
+        if (effectiveMovementState() == MovementState.SUPER_BOOST) return false;
+        if (!(target instanceof UnitEntity unit) || !SourceTerrainFlags.has(unit.sourceTerrainFlags(),
+                SourceTerrainFlags.GROUNDED_MELEE_TRACKING_RESTRICTION)) return true;
+        // The pilot waits for authority in this cell because remote jump and contact members
+        // do not necessarily arrive together.
+        return !level().isClientSide && unit.sourceMeleeDestinationContact() != SourceGaugeRuntime.Truth.YES;
+    }
+
+    private MovementState effectiveMovementState() {
+        if (movementFSM == null) return MovementState.UNKNOWN;
+        var pending = movementFSM.getPendingSourceState();
+        return pending != null ? pending : movementFSM.getCurrentState();
+    }
+
+    private SourceGaugeRuntime.Truth sourceMeleeDestinationContact() {
+        if (movementFSM == null || attackFSM == null) return SourceGaugeRuntime.Truth.UNKNOWN;
+        var move = effectiveMovementState();
+        boolean objectContact = dev.capsulearena.movement.SourceObjectContact.at(level(), getBoundingBox());
+        var membership = new SourceGaugeRuntime.Membership(move.sourceMemberOffset(), sourceRegenerationJumpMember(move),
+                dev.capsulearena.movement.SourceJumpAttackGates.attackMember(attackFSM.getCurrentState()));
+        return SourceGaugeRuntime.regenerationPredicate(new SourceGaugeRuntime.RegenerationContext(
+                null, null, sourceRegenerationGrounded && !objectContact, objectContact,
+                sourceFloorSnapContact(), membership, null));
     }
 
     @Nullable public LocalMeleeStart getLocalMeleeStart() {
@@ -10048,6 +10075,11 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         }
 
         @Override
+        public boolean allowsOrdinaryMeleeTracking(LivingEntity owner, int targetId) {
+            return owner == UnitEntity.this && UnitEntity.this.allowsOrdinaryMeleeTracking(resolveLivingEntity(targetId));
+        }
+
+        @Override
         public int resolveSpecialMeleeTrackingTarget(LivingEntity owner, WeaponSlot slot) {
             if (level().isClientSide || owner != UnitEntity.this) return -1;
             if (getRiderPlayer() != null) return resolveMeleeTrackingTarget(owner, slot, -1);
@@ -10156,9 +10188,10 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                         getId(), tickCount, state, before, planned, position(), targetEntityId,
                         target == null ? null : target.position(), targetSweep.targetContact(), collided);
             }
+            float distanceLimit = slot.getSourceProfile().rangeRaw()
+                    * sourceCustomMovementLoadout.meleeTrackingRangeMultiplier();
             return state == AttackState.MELEE_TRACKING
-                    && (targetSweep.targetContact() || collided || sourceMeleeTrackingTravelled
-                    > Math.max(0, slot.getSourceProfile().rangeRaw()));
+                    && (targetSweep.targetContact() || collided || sourceMeleeTrackingTravelled > distanceLimit);
         }
 
         @Override

@@ -165,6 +165,9 @@ public final class SourceCustomMovementSkillRegistry {
                 RuntimeKey.DIVE_ACCELERATION_SCALE);
         float meleeSphereRadiusMultiplier = defaultValue(
                 RuntimeKey.MELEE_SPHERE_RADIUS_MULTIPLIER);
+        float meleeTrackingRangeMultiplier = OPTIONS.values().stream()
+                .filter(option -> option.runtimeKey() == RuntimeKey.MELEE_TRACKING_RANGE_MULTIPLIER)
+                .findFirst().map(OptionDefinition::defaultValue).orElse(1.0f);
         float sightRangeAdditionRaw = defaultValue(RuntimeKey.SIGHT_RANGE_ADDITION_RAW);
         int stealthIdleThresholdSourceUpdates = (int) defaultValue(
                 RuntimeKey.STEALTH_IDLE_THRESHOLD_SOURCE_UPDATES);
@@ -210,6 +213,8 @@ public final class SourceCustomMovementSkillRegistry {
                             meleeSphereRadiusMultiplier = definition.apply(
                                     meleeSphereRadiusMultiplier,
                                     option.dispatcherDelta());
+                    case MELEE_TRACKING_RANGE_MULTIPLIER -> meleeTrackingRangeMultiplier =
+                            definition.apply(meleeTrackingRangeMultiplier, option.dispatcherDelta());
                     case SIGHT_RANGE_ADDITION_RAW ->
                             sightRangeAdditionRaw = definition.apply(
                                     sightRangeAdditionRaw, option.dispatcherDelta());
@@ -300,7 +305,7 @@ public final class SourceCustomMovementSkillRegistry {
                 longRangeProjectileSpeedAddRaw,
                 true, 0, 0, targetRangeType3BonusRaw, false,
                 unitSpCase3BonusRaw, true, true,
-                mediumRangeAttackRangeAddRaw, longRangeAttackRangeAddRaw);
+                mediumRangeAttackRangeAddRaw, longRangeAttackRangeAddRaw, meleeTrackingRangeMultiplier);
     }
 
     private static Map<Integer, OptionDefinition> parseOptionDefinitions(
@@ -490,6 +495,7 @@ public final class SourceCustomMovementSkillRegistry {
         GRAVITY_SCALE("gravityScale"),
         DIVE_ACCELERATION_SCALE("diveAccelerationScale"),
         MELEE_SPHERE_RADIUS_MULTIPLIER("meleeSphereRadiusMultiplier"),
+        MELEE_TRACKING_RANGE_MULTIPLIER("meleeTrackingRangeMultiplier"),
         SIGHT_RANGE_ADDITION_RAW("sightRangeAdditionRaw"),
         STEALTH_IDLE_THRESHOLD_SOURCE_UPDATES(
                 "stealthIdleThresholdSourceUpdates"),
@@ -621,7 +627,8 @@ public final class SourceCustomMovementSkillRegistry {
             boolean unitSpSourceConsumerResolved,
             boolean unitSpRuntimeConsumed,
             int mediumRangeAttackRangeAddRaw,
-            int longRangeAttackRangeAddRaw) {
+            int longRangeAttackRangeAddRaw,
+            float meleeTrackingRangeMultiplier) {
         /**
          * Compatibility constructor for existing test fixtures. The appended zeros
          * are adapter defaults only; bundled typed fields remain source-authored.
@@ -660,7 +667,7 @@ public final class SourceCustomMovementSkillRegistry {
                     attackerShieldRateModifierRaw, targetRangeType2BonusRaw,
                     targetRangeType3BonusRaw, attackerType3BypassFlag,
                     unitSpCase3BonusRaw, unitSpSourceConsumerResolved,
-                    unitSpRuntimeConsumed, 0, 0);
+                    unitSpRuntimeConsumed, 0, 0, 1.0f);
         }
 
         public static final ResolvedLoadout EMPTY = new ResolvedLoadout(
@@ -668,6 +675,6 @@ public final class SourceCustomMovementSkillRegistry {
                 0.0f,
                 false, 0,
                 1.0f, 1.0f, 1.0f, 0, 0,
-                true, 0, 0, 0, false, 0, true, true, 0, 0);
+                true, 0, 0, 0, false, 0, true, true, 0, 0, 1.0f);
     }
 }

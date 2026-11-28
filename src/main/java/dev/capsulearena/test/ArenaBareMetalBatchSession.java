@@ -232,6 +232,7 @@ public final class ArenaBareMetalBatchSession {
         ArenaDownedAttackClientTest.cleanup();
         ArenaScopedDeliveryClientTest.cleanup();
         ArenaScopeOverlayClientTest.cleanup();
+        ArenaMeleeTrackingAdmissionClientTest.cleanup();
         ArenaContactStatusPresentationClientTest.cleanup();
         ArenaChainPullClientTest.cleanup();
         ArenaRangedInitClientTest.cleanup();
@@ -658,6 +659,7 @@ public final class ArenaBareMetalBatchSession {
         if (scenario.equals(ArenaMeleeAcquisitionClientTest.SCENARIO)) ArenaMeleeAcquisitionClientTest.resetForBatch();
         if (scenario.equals(ArenaLockLifetimeClientTest.SCENARIO)) ArenaLockLifetimeClientTest.resetForBatch();
         if (scenario.equals(ArenaMeleeCameraFacingClientTest.SCENARIO)) ArenaMeleeCameraFacingClientTest.resetForBatch();
+        if (scenario.equals(ArenaMeleeTrackingAdmissionClientTest.SCENARIO)) ArenaMeleeTrackingAdmissionClientTest.resetForBatch();
         if (scenario.equals(ArenaSpecialMeleeApproachClientTest.SCENARIO)) ArenaSpecialMeleeApproachClientTest.resetForBatch();
         if (scenario.equals(ArenaTurningRunClientTest.SCENARIO)) ArenaTurningRunClientTest.resetForBatch();
         if (ArenaCombatInputTimingClientTest.handles(scenario)) ArenaCombatInputTimingClientTest.resetForBatch(scenario);
@@ -923,6 +925,7 @@ public final class ArenaBareMetalBatchSession {
             case ArenaMeleeAcquisitionClientTest.SCENARIO -> ArenaMeleeAcquisitionClientTest.tick();
             case ArenaLockLifetimeClientTest.SCENARIO -> ArenaLockLifetimeClientTest.tick();
             case ArenaMeleeCameraFacingClientTest.SCENARIO -> ArenaMeleeCameraFacingClientTest.tick();
+            case ArenaMeleeTrackingAdmissionClientTest.SCENARIO -> ArenaMeleeTrackingAdmissionClientTest.tick();
             case ArenaSpecialMeleeApproachClientTest.SCENARIO -> ArenaSpecialMeleeApproachClientTest.tick();
             case ArenaTurningRunClientTest.SCENARIO -> ArenaTurningRunClientTest.tick();
             case ArenaCombatInputTimingClientTest.SCENARIO, ArenaCombatInputTimingClientTest.TARGET_LOST,

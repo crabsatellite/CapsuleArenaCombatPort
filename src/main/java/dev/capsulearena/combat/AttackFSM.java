@@ -186,6 +186,8 @@ public class AttackFSM {
 
         default int resolveSpecialMeleeTrackingTarget(LivingEntity owner, WeaponSlot slot) { return -1; }
 
+        default boolean allowsOrdinaryMeleeTracking(LivingEntity owner, int targetId) { return true; }
+
         default void onOrdinaryAttackAccepted(LivingEntity owner, AttackState entry, int slot) {}
         default void onTrackingEntry(LivingEntity owner, WeaponSlot slot, long entry, int target) {}
         default void onTrackingExit(LivingEntity owner, AttackState next) {}
@@ -2516,11 +2518,14 @@ public class AttackFSM {
                     : runtimeBridge.resolveMeleeTrackingTarget(owner, slot, meleeTargetId);
             // Both melee branches use the same tracking entry when a target is
             // selected and the weapon enables tracking. Otherwise play the strike.
-            if (SourceMeleeTrackingRuntime.usesTracking(slot.getSourceProfile()) && resolvedMeleeTarget >= 0) {
+            boolean targetAdmitted = resolvedMeleeTarget >= 0
+                    && (specialMelee || runtimeBridge.allowsOrdinaryMeleeTracking(owner, resolvedMeleeTarget));
+            if (SourceMeleeTrackingRuntime.usesTracking(slot.getSourceProfile()) && targetAdmitted) {
                 targetState = runtimeBridge.meleeTrackingStartsInLoop(owner)
                         ? AttackState.MELEE_TRACKING : AttackState.LOCK_ON;
             } else if (!specialMelee) {
                 targetState = AttackState.MELEE_ATTACK;
+                if (!targetAdmitted) resolvedMeleeTarget = -1;
             }
         }
 

@@ -18919,6 +18919,56 @@ public final class ArenaCombatGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = EMPTY_TEMPLATE, batch = "arenaCombat", timeoutTicks = 80)
+    public static void source_melee_tracking_travel_uses_the_selected_loadout(GameTestHelper helper) {
+        int[] skills = {30279, 30418};
+        double[] traversed = new double[skills.length];
+        for (int i = 0; i < skills.length; i++) {
+            UnitEntity pilotless = spawn(helper, new BlockPos(2, 2, 2), "10001");
+            UnitEntity target = spawn(helper, new BlockPos(2, 2, 46), "10001");
+            pilotless.setNoAi(true);
+            pilotless.setNoGravity(true);
+            target.setNoAi(true);
+            target.setNoGravity(true);
+            pilotless.setYRot(0);
+            assertTrue(pilotless.setSourceCustomMovementLoadout(java.util.List.of(skills[i])),
+                    "the runtime pack must admit the tracking range option");
+            double start = pilotless.getZ();
+            var attack = pilotless.getAttackFSM();
+            attack.tryAttack(0);
+            int tick = 0;
+            while (tick < 240 && attack.getCurrentState() != AttackState.MELEE_ATTACK) {
+                attack.tick(tick++);
+            }
+            assertTrue(attack.getCurrentState() == AttackState.MELEE_ATTACK && attack.getMeleeTargetId() == target.getId(),
+                    "the lunge must end in a swing with the selected target still beyond contact");
+            traversed[i] = pilotless.getZ() - start;
+            pilotless.discard();
+            target.discard();
+        }
+        assertTrue(traversed[0] > 18.5 && traversed[0] < 19.2 && traversed[1] > 21.9 && traversed[1] < 22.6,
+                "expected a 0.93x and 1.10x limit on the 20-block base distance: "
+                        + java.util.Arrays.toString(traversed));
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY_TEMPLATE, batch = "arenaCombat", timeoutTicks = 40)
+    public static void source_ordinary_melee_in_super_boost_skips_tracking(GameTestHelper helper) {
+        UnitEntity unit = spawn(helper, new BlockPos(2, 2, 2), "10001");
+        var target = spawn(helper, new BlockPos(2, 2, 9), "10001");
+        unit.setYRot(0);
+        unit.getMovementFSM().requestSourcePull(new dev.capsulearena.combat.SourceStatusPull.Command(
+                30, 15, new Vec3(0, 0, 1), target.getId(), 0, 45038));
+        assertTrue(unit.getMovementFSM().getPendingSourceState() == MovementState.SUPER_BOOST,
+                "the source movement gate must see raw state 0xE");
+        unit.getAttackFSM().tryAttack(0);
+        tickAttackFsm(unit, 1);
+        assertTrue(unit.getAttackFSM().getCurrentState() == AttackState.MELEE_ATTACK
+                        && unit.getAttackFSM().getMeleeTargetId() < 0,
+                "ordinary melee in SuperBoost must take the direct swing");
+        helper.succeed();
+    }
+
     @GameTest(template = EMPTY_TEMPLATE, batch = "arenaCombat", timeoutTicks = 50)
     public static void unit10001_key4_special_melee_hits_live_target(GameTestHelper helper) {
         UnitEntity attacker = spawn(helper, new BlockPos(2, 2, 2));

@@ -27,6 +27,8 @@ public final class SourceTerrainFlags {
     public static final int FLIGHT = 0x0400;
     public static final int FALLING_SPACE = 0x0800;
     public static final int REENTRY = 0x1000;
+    /** A grounded unit in this destination cell receives a direct melee swing instead of tracking. */
+    public static final int GROUNDED_MELEE_TRACKING_RESTRICTION = 0x40000000;
     public static final int DIVE_ENVIRONMENT = LOW_GRAVITY | FLIGHT;
 
     private static final String NAMESPACE = dev.capsulearena.CapsuleArena.MODID;
