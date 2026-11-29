@@ -3063,13 +3063,15 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     }
 
     private void presentMobHit(Mob attacker) {
-        if (attackFSM == null || movementFSM == null) return;
-        var clock = dev.capsulearena.combat.SourceReactionTimeline.get(getUnitId(), "hurt_melee");
-        if (clock == null || !clock.supportedClock()
-                || !attackFSM.requestMobHitReaction(position().subtract(attacker.position()))) return;
         var effect = dev.capsulearena.content.SourceEngineResources.mobContactEffect();
         var reaction = SourceHitReactionProfile.fromMinecraftMobHit(effect == null ? "" : effect.impactEffectPath());
-        recordSourceHitReaction(reaction);
+        if (attackFSM != null && movementFSM != null && isAlive()) {
+            var clock = dev.capsulearena.combat.SourceReactionTimeline.get(getUnitId(), "hurt_melee");
+            if (clock != null && clock.supportedClock()
+                    && attackFSM.requestMobHitReaction(position().subtract(attacker.position()))) {
+                recordSourceHitReaction(reaction);
+            }
+        }
         if (effect != null) {
             spawnCombatImpact(attacker, this, reaction, getBoundingBox().getCenter(),
                     effect.impactScaleRaw(), null, true);
