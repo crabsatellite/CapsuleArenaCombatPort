@@ -42,6 +42,15 @@ public final class ArenaMiniMapTerrainPlan {
     }
 
     public record Projection(int centerBlockX, int centerBlockZ, Heading heading) {
+        /** World position in the same local pixel coordinates as the drawn terrain. */
+        public MarkerPixel markerPixel(double worldX, double worldZ) {
+            double x = worldX - centerBlockX - 0.5;
+            double z = worldZ - centerBlockZ - 0.5;
+            float center = TEXTURE_SIZE * 0.5f;
+            return new MarkerPixel(center + (float) heading.right(x, z) * PIXELS_PER_BLOCK,
+                    center - (float) heading.forward(x, z) * PIXELS_PER_BLOCK);
+        }
+
         public BlockSample sample(int sampleX, int sampleY) {
             if (sampleX < 0 || sampleX >= SAMPLE_DIAMETER_BLOCKS
                     || sampleY < 0 || sampleY >= SAMPLE_DIAMETER_BLOCKS) {
@@ -54,6 +63,8 @@ public final class ArenaMiniMapTerrainPlan {
             return new BlockSample((int) Math.floor(worldX), (int) Math.floor(worldZ));
         }
     }
+
+    public record MarkerPixel(float x, float y) {}
 
     public record BlockSample(int blockX, int blockZ) {}
 }

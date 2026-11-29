@@ -169,10 +169,13 @@ public record ArenaBattleHudRenderPlan(
                 }
             }
         }
+        int centerBlockX = (int) Math.floor(state.worldX());
+        int centerBlockZ = (int) Math.floor(state.worldZ());
+        var terrain = ArenaMiniMapTerrainPlan.projection(centerBlockX, centerBlockZ, state.ownerYawDegrees());
         for (ArenaBattleHudState.RadarContact contact : state.radarContacts()) {
             if (miniMapMode == MiniMapMode.RESPAWN_EXPANDED) break;
-            ArenaRadarProjection.ProjectedContact projected =
-                    ArenaRadarProjection.project(contact);
+            ArenaRadarProjection.ProjectedContact projected = ArenaRadarProjection.projectOnTerrain(
+                    contact, state.worldX(), state.worldZ(), terrain);
             ArenaBattleHudLayout.Element marker = ArenaBattleHudLayout.radarContact(
                     projected.type(), 0, 0);
             int width = marker.source().width();
@@ -191,8 +194,8 @@ public record ArenaBattleHudRenderPlan(
         int miniMapDestinationY = miniMapMode == MiniMapMode.NORMAL
                 ? ArenaMiniMapTerrainPlan.DESTINATION_Y : 276;
         MiniMapTerrainCommand miniMapTerrain = new MiniMapTerrainCommand(
-                (int) Math.floor(state.worldX()),
-                (int) Math.floor(state.worldZ()),
+                centerBlockX,
+                centerBlockZ,
                 state.ownerYawDegrees(),
                 miniMapDestinationX,
                 miniMapDestinationY,

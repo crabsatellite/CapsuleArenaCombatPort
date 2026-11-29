@@ -203,6 +203,14 @@ public final class ArenaBattleHudRenderer {
                 : plan.radarContacts()) {
             blitRadarContactAnchored(graphics, viewport, command);
         }
+        if (plan.miniMapTerrain().mode() == ArenaBattleHudRenderPlan.MiniMapMode.NORMAL) {
+            pushSourceTransform(graphics.pose(), viewport, ArenaBattleHudLayout.Anchor.TOP_RIGHT);
+            try {
+                ArenaMiniMapMarkers.drawPilot(graphics, plan.miniMapTerrain(), state.worldX(), state.worldZ());
+            } finally {
+                graphics.pose().popPose();
+            }
+        }
         renderSourceSkills(graphics,viewport,entity);
         ArenaPersonaHudRenderer.renderScreen(graphics, viewport, partialTick);
         renderSourceRespawn(graphics, state);

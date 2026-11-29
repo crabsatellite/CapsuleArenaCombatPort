@@ -21,25 +21,39 @@ public final class ArenaRadarProjection {
         double forward = heading.forward(contact.relativeX(), contact.relativeZ());
         float pixelRight = (float) right * PIXELS_PER_BLOCK;
         float pixelForward = (float) forward * PIXELS_PER_BLOCK;
-        float radialPixels = (float) Math.sqrt(pixelRight * pixelRight
-                + pixelForward * pixelForward);
-        boolean inside = radialPixels < RADIUS_PIXELS;
+        return projectOffset(contact, CENTER_X, CENTER_Y, pixelRight, -pixelForward, RADIUS_PIXELS, false);
+    }
+
+    public static ProjectedContact projectOnTerrain(ArenaBattleHudState.RadarContact contact,
+            double ownerX, double ownerZ, ArenaMiniMapTerrainPlan.Projection terrain) {
+        float center = ArenaMiniMapTerrainPlan.TEXTURE_SIZE * 0.5f;
+        var pixel = terrain.markerPixel(ownerX + contact.relativeX(), ownerZ + contact.relativeZ());
+        // Keep off-map arrow sprites inside the terrain frame.
+        return projectOffset(contact, ArenaMiniMapTerrainPlan.DESTINATION_X + center,
+                ArenaMiniMapTerrainPlan.DESTINATION_Y + center, pixel.x() - center, pixel.y() - center, center - 10, true);
+    }
+
+    private static ProjectedContact projectOffset(ArenaBattleHudState.RadarContact contact,
+            float centerX, float centerY, float pixelX, float pixelY, float radius, boolean square) {
+        float radialPixels = (float) Math.sqrt(pixelX * pixelX + pixelY * pixelY);
+        float distanceToLimit = square ? Math.max(Math.abs(pixelX), Math.abs(pixelY)) : radialPixels;
+        boolean inside = distanceToLimit < radius;
         float projectedX;
         float projectedY;
         float rotationDegrees;
         ContactType projectedType;
         if (inside) {
-            projectedX = CENTER_X + pixelRight;
-            projectedY = CENTER_Y - pixelForward;
+            projectedX = centerX + pixelX;
+            projectedY = centerY + pixelY;
             rotationDegrees = wrapDegrees(contact.targetYawDegrees()
                     - contact.ownerYawDegrees());
             projectedType = contact.type();
         } else {
-            float boundaryScale = RADIUS_PIXELS / radialPixels;
-            float boundaryX = pixelRight * boundaryScale;
-            float boundaryY = -pixelForward * boundaryScale;
-            projectedX = CENTER_X + boundaryX;
-            projectedY = CENTER_Y + boundaryY;
+            float boundaryScale = radius / distanceToLimit;
+            float boundaryX = pixelX * boundaryScale;
+            float boundaryY = pixelY * boundaryScale;
+            projectedX = centerX + boundaryX;
+            projectedY = centerY + boundaryY;
             rotationDegrees = wrapDegrees((float) Math.toDegrees(
                     Math.atan2(boundaryX, -boundaryY)));
             projectedType = contact.type().isAlly()

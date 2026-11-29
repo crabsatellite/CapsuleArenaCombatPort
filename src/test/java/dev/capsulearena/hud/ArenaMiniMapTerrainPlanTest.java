@@ -37,6 +37,34 @@ final class ArenaMiniMapTerrainPlanTest {
     }
 
     @Test
+    void enemyMarkerUsesTheTerrainCenterScaleAndPilotHeading() {
+        for (float yaw : new float[]{0, 90, 180, -90, 45}) {
+            var terrain = ArenaMiniMapTerrainPlan.projection(100, -200, yaw);
+            assertEquals(new ArenaMiniMapTerrainPlan.MarkerPixel(128, 128), terrain.markerPixel(100.5, -199.5));
+            var heading = ArenaMiniMapTerrainPlan.heading(yaw);
+            double dx = heading.worldX(0, 5);
+            double dz = heading.worldZ(0, 5);
+            var enemy = new ArenaBattleHudState.RadarContact(2, dx, dz, yaw, yaw,
+                    ArenaRadarProjection.ContactType.ENEMY);
+            var pixel = ArenaRadarProjection.projectOnTerrain(enemy, 100.5, -199.5, terrain);
+            assertEquals(872, pixel.centerX(), 0.0001);
+            assertEquals(144, pixel.centerY(), 0.0001);
+            assertTrue(pixel.inside());
+        }
+    }
+
+    @Test
+    void contactsAtTerrainCornersStayOnTheirLocationsUntilTheIconReachesTheFrame() {
+        var terrain = ArenaMiniMapTerrainPlan.projection(100, 200, 0);
+        var corner = new ArenaBattleHudState.RadarContact(2, -28, 28, 0, 0,
+                ArenaRadarProjection.ContactType.ENEMY);
+        var pixel = ArenaRadarProjection.projectOnTerrain(corner, 100.5, 200.5, terrain);
+        assertEquals(984, pixel.centerX(), 0.0001);
+        assertEquals(52, pixel.centerY(), 0.0001);
+        assertTrue(pixel.inside());
+    }
+
+    @Test
     void sampleOutsideSourceGridFailsClosed() {
         assertThrows(IllegalArgumentException.class,
                 () -> ArenaMiniMapTerrainPlan.blockSample(0, 0, 0.0f, 64, 0));
