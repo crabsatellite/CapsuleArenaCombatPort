@@ -894,7 +894,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     // Ordinary free jump owns three actual MC collision steps, not three
     // copies of the outer travel's stale onGround flag.
     private boolean clientOrdinaryJumpContact,clientOrdinaryJumpTravelConsumed;
-    private boolean clientOrdinaryJumpHeld;
+    private boolean clientOrdinaryJumpHeld, clientOrdinaryJumpDefersEntry;
     private int clientOrdinaryJumpFrame,clientOrdinaryJumpContactStep;
     private float clientOrdinaryJumpVertical;
     private Vec3 clientOrdinaryJumpPreviousMove=Vec3.ZERO;
@@ -7210,6 +7210,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         // original client 0x006D6490 advances t by 0.05 at 60 Hz and applies
         // t*16 + t^3 - 8*t^2. Minecraft consumes three original substeps/tick.
         boolean billableJumpEdge = jumpEdge;
+        boolean deferHeldEntryUpdate = false;
         if (jumpEdge || retryHeldSecond) {
             if ((onGround || clientJumpGroundAirborne) && (reactionLock
                     || groundPress == dev.capsulearena.movement.SourceJumpAttackGates.GroundPress.NONE)) {
@@ -7221,6 +7222,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 if (!onGround) billableJumpEdge = false;
                 clientJumpGroundAirborne = false;
                 invalidateClientFreeJumpGravity("boost-dash-air-entry");
+                deferHeldEntryUpdate = true;
                 if (!clientAirAttackKeepsJumpClock) clientSourceJumpFrames = 0;
                 clientSourceJumpActive = true;
                 clientSourceJumpReleased = false;
@@ -7255,6 +7257,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 clientSourceJumpActive = true;
                 clientSourceJumpReleased = false;
                 secondJumpAdmitted=true;
+                deferHeldEntryUpdate = true;
                 clientSourceVerticalStep = 0.0f;
                 clientJumpTicks = JUMP_ASCENT_TICKS;
                 clientJumpTicksFromStart = false;
@@ -7310,11 +7313,12 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             // The reduced branch (attackBlocksSecondJump) runs the ordinary curve unscaled.
             boolean curveFlight = sourceFlightTerrain && !attackBlocksSecondJump;
             float curveScale = attackBlocksSecondJump ? 1.0f : getSourceJumpScale();
+            int heldUpdates = SourceJumpCurve.SOURCE_STEPS_PER_MINECRAFT_TICK
+                    - (deferHeldEntryUpdate ? 1 : 0);
             double sourceVertical = SourceJumpCurve.minecraftTickDelta(
-                    clientSourceJumpFrames, curveFlight, curveScale);
+                    clientSourceJumpFrames, curveFlight, curveScale, heldUpdates);
             clientSourceJumpFrames = Math.min(SourceJumpCurve.SOURCE_FRAME_COUNT,
-                    clientSourceJumpFrames
-                            + SourceJumpCurve.SOURCE_STEPS_PER_MINECRAFT_TICK);
+                    clientSourceJumpFrames + heldUpdates);
             clientSourceVerticalStep = SourceJumpCurve.sourceVerticalStep(
                     Math.min(clientSourceJumpFrames, SourceJumpCurve.SOURCE_FRAME_COUNT),
                     curveFlight, curveScale);
@@ -7322,36 +7326,20 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             this.hasImpulse = true;
         } else if (clientSourceJumpActive && (!onGround
                 || !dev.capsulearena.movement.SourceJumpTerrainRules.releasedContactLands(sourceTerrainFlags))) {
-            // Preserve the existing explicit compatibility path outside the
-            // recovered free-START domain. Do not guess B4/BC8/carrier fields.
-            // On flight terrain a released key's contact does not land (0x6D44B0): the air
-            // state stays on the ground, where 0x6D5240 stops a falling speed at the terrain.
-            clientReleasedGravityInitialStep=clientSourceVerticalStep;
-            clientCollectReleasedGravity=clientFreeJumpGravityAdmitted&&clientFreeJumpContextEligible();
+            // A flight-terrain contact can retain the Air state after Space is released.
+            clientReleasedGravityInitialStep = clientSourceVerticalStep;
+            clientCollectReleasedGravity = canSampleClientReleasedGravity();
             clientHoverTicks = 0;
-            this.setNoGravity(true);
-            Vec3 motion = this.getDeltaMovement();
-            // In water the complete gravity tree takes its water branch, where every form may dive.
-            SourceJumpCurve.ReleasedTick released = sourceEnvironment.inWater()
-                    ? SourceJumpCurve.minecraftReleasedTick(clientSourceVerticalStep, new SourceJumpCurve.ReleasedContext(
-                            Integer.parseInt(getUnitId()), getSourceTransformIndexRaw(),
-                            movementFSM.getCurrentState().getStateId(), true, isSourceSubmerged(), false, false,
-                            diveHeld, getSourceGravityScale(), getSourceDiveAccelerationScale(), sourceTerrainFlags))
-                    : diveHeld
-                    && (getSourceTransformIndexRaw() == 1
-                    || SourceTerrainFlags.has(sourceTerrainFlags,
-                    SourceTerrainFlags.DIVE_ENVIRONMENT))
-                    ? SourceJumpCurve.minecraftDiveTick(
-                            clientSourceVerticalStep,
-                            getSourceDiveAccelerationScale(), sourceTerrainFlags)
-                    : SourceJumpCurve.minecraftReleasedTick(
-                            clientSourceVerticalStep,
-                            getSourceGravityScale(), sourceTerrainFlags);
-            // The falling move still goes to Minecraft so the floor's collision keeps ground contact.
-            boolean terrainStop = onGround && released.minecraftDelta() <= 0;
-            clientSourceVerticalStep = terrainStop ? 0.0f : released.finalSourceStep();
-            this.setDeltaMovement(motion.x, released.minecraftDelta(), motion.z);
-            this.hasImpulse = true;
+            setNoGravity(true);
+            if (clientCollectReleasedGravity) {
+                var initialContext = clientReleasedGravityContext(sourceEffectiveMoveStateId(), sourceTerrainFlags);
+                var initialPlan = dev.capsulearena.movement.SourceReleasedJumpMotion.resolve(
+                        clientReleasedGravityInitialStep, Collections.nCopies(3, initialContext));
+                applyClientReleasedGravity(initialPlan.finalSourceStep(), initialPlan.minecraftDelta(), onGround);
+            } else {
+                var fallback = clientCompatibilityReleasedTick(sourceTerrainFlags, true);
+                applyClientReleasedGravity(fallback.finalSourceStep(), fallback.minecraftDelta(), onGround);
+            }
         } else if (!onGround && clientJumpGroundAirborne) {
             // Ground off the ground: 0x6D53F0 integrates 0x6D5240 with the same 0x6D4CC0
             // gravity as the air state; only a held key (a new start) or the floor ends it.
@@ -7359,13 +7347,11 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             clientHoverTicks = 0;
             this.setNoGravity(true);
             Vec3 motion = this.getDeltaMovement();
-            SourceJumpCurve.ReleasedTick falling = diveHeld
-                    && (getSourceTransformIndexRaw() == 1
-                    || SourceTerrainFlags.has(sourceTerrainFlags, SourceTerrainFlags.DIVE_ENVIRONMENT))
-                    ? SourceJumpCurve.minecraftDiveTick(clientSourceVerticalStep, getSourceDiveAccelerationScale(),
-                            sourceTerrainFlags)
-                    : SourceJumpCurve.minecraftReleasedTick(clientSourceVerticalStep,
-                            getSourceGravityScale(), sourceTerrainFlags);
+            // Ground uses 6D5240's terrain integration with the full released acceleration.
+            var falling = canSampleClientReleasedGravity()
+                    ? SourceJumpCurve.minecraftReleasedTick(clientSourceVerticalStep,
+                            clientReleasedGravityContext(sourceEffectiveMoveStateId(), sourceTerrainFlags))
+                    : clientCompatibilityReleasedTick(sourceTerrainFlags, false);
             clientSourceVerticalStep = falling.finalSourceStep();
             this.setDeltaMovement(motion.x, falling.minecraftDelta(), motion.z);
             this.hasImpulse = true;
@@ -7473,19 +7459,21 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                         &&sourceJumpAction.boundTo(getUnitId(),rider.getUUID())&&!sourceJumpAction.landed()&&isNoGravity()
                         &&(sourceTerrainFlags&0x1500)==0&&!sourceEnvironment.inWater()&&!isInLava();
                 clientOrdinaryJumpHeld=jumpHeld&&(!sourcePressGateAdmitted||!clientSourceJumpReleased);
+                clientOrdinaryJumpDefersEntry = deferHeldEntryUpdate;
                 clientOrdinaryJumpFrame=ordinaryJumpFirstFrame;
                 clientOrdinaryJumpVertical=ordinaryJumpInitialVertical;
                 clientOrdinaryJumpContactStep=0;clientOrdinaryJumpPreviousMove=Vec3.ZERO;
                 clientOrdinaryJumpEpoch=sourceJumpAction.snapshot().epoch();
                 clientOrdinaryJumpFirstStep=sourceJumpAction.snapshot().sourceStep()+1;
                 tickMovementFsm(clientFirstSourceMovementInput, input, true);
-                if(clientCollectReleasedGravity&&clientFreeJumpGravityAdmitted&&clientReleasedGravityContexts.size()==3){
-                    var receipt=dev.capsulearena.movement.SourceReleasedJumpMotion.resolve(clientReleasedGravityInitialStep,clientReleasedGravityContexts);
-                    if(!clientOrdinaryJumpTravelConsumed){
-                        clientSourceVerticalStep=receipt.finalSourceStep();
-                        setDeltaMovement(getDeltaMovement().x,receipt.minecraftDelta(),getDeltaMovement().z);
-                    }
-                    clientReleasedGravityReceipt=receipt;clientReleasedGravityDisposition="source-per-update-free-START";
+                if (clientCollectReleasedGravity && clientReleasedGravityContexts.size() == 3) {
+                    var receipt = dev.capsulearena.movement.SourceReleasedJumpMotion.resolve(
+                            clientReleasedGravityInitialStep, clientReleasedGravityContexts);
+                    if (!clientOrdinaryJumpTravelConsumed)
+                        applyClientReleasedGravity(receipt.finalSourceStep(), receipt.minecraftDelta(), onGround);
+                    clientReleasedGravityReceipt = receipt;
+                    clientReleasedGravityDisposition = clientFreeJumpGravityAdmitted
+                            ? "source-per-update-free-START" : "source-per-update";
                 }
             } finally {clientCollectReleasedGravity=false;clientOrdinaryJumpContact=false;}
 
@@ -8505,6 +8493,38 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         this.hasImpulse = true;
     }
 
+    private boolean canSampleClientReleasedGravity() {
+        return !isSourceShipConfigurationAdmitted() && !isSourceShipTriggerAdmitted()
+                && !isSourceNativeCarrierAdmitted();
+    }
+
+    private SourceJumpCurve.ReleasedTick clientCompatibilityReleasedTick(int terrain, boolean air) {
+        if (air && sourceEnvironment.inWater())
+            return SourceJumpCurve.minecraftReleasedTick(clientSourceVerticalStep,
+                    clientReleasedGravityContext(movementFSM.getCurrentState().getStateId(), terrain));
+        if (clientSourceDiveLatched && (getSourceTransformIndexRaw() == 1
+                || SourceTerrainFlags.has(terrain, SourceTerrainFlags.DIVE_ENVIRONMENT)))
+            return SourceJumpCurve.minecraftDiveTick(clientSourceVerticalStep, getSourceDiveAccelerationScale(), terrain);
+        return SourceJumpCurve.minecraftReleasedTick(clientSourceVerticalStep, getSourceGravityScale(), terrain);
+    }
+
+    private SourceJumpCurve.ReleasedContext clientReleasedGravityContext(int moveState, int terrain) {
+        int unitId;
+        try { unitId = Integer.parseInt(getUnitId()); }
+        catch (NumberFormatException ignored) { unitId = 0; }
+        return new SourceJumpCurve.ReleasedContext(unitId, getSourceTransformIndexRaw(), moveState,
+                sourceEnvironment.inWater(), isSourceSubmerged(),
+                getSyncedAttackFsmState() == AttackState.SPECIAL_RUSH_COMBO, false,
+                clientSourceDiveLatched, getSourceGravityScale(), getSourceDiveAccelerationScale(), terrain);
+    }
+
+    private void applyClientReleasedGravity(float step, double displacement, boolean onGround) {
+        clientSourceVerticalStep = onGround && displacement <= 0 ? 0 : step;
+        Vec3 velocity = getDeltaMovement();
+        setDeltaMovement(velocity.x, displacement, velocity.z);
+        hasImpulse = true;
+    }
+
     /** MC counterpart of Move -> Attack -> Jump -> ordinary scene contact.
      * The block/entity/world-border resolver runs on each step's REAL root.
      * Only this admitted free-jump lane consumes travel here; combat axes,
@@ -8516,18 +8536,16 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         Vec3 horizontal=total.subtract(clientOrdinaryJumpPreviousMove);
         clientOrdinaryJumpPreviousMove=total;
         int terrain=sourceTerrainFlags();
-        if(clientOrdinaryJumpHeld){
-            clientOrdinaryJumpVertical=SourceJumpCurve.sourceVerticalStep(++clientOrdinaryJumpFrame,
-                    false,getSourceJumpScale());
-        }else{
-            var context=new SourceJumpCurve.ReleasedContext(Integer.parseInt(getUnitId()),
-                    getSourceTransformIndexRaw(),movementFSM.getCurrentState().getStateId(),
-                    sourceEnvironment.inWater(),isSourceSubmerged(),false,false,clientSourceDiveLatched,getSourceGravityScale(),
-                    getSourceDiveAccelerationScale(),terrain);
-            clientOrdinaryJumpVertical=SourceJumpCurve.sourceReleasedVerticalStep(clientOrdinaryJumpVertical,context);
+        if (clientOrdinaryJumpHeld) {
+            if (!clientOrdinaryJumpDefersEntry || index > 1)
+                clientOrdinaryJumpVertical = SourceJumpCurve.sourceVerticalStep(++clientOrdinaryJumpFrame,
+                        false, getSourceJumpScale());
+        } else {
+            clientOrdinaryJumpVertical = SourceJumpCurve.sourceReleasedVerticalStep(clientOrdinaryJumpVertical,
+                    clientReleasedGravityContext(sourceEffectiveMoveStateId(), terrain));
         }
         Vec3 requested=new Vec3(horizontal.x,
-                clientOrdinaryJumpVertical/SourceJumpCurve.SOURCE_WORLD_UNITS_PER_MINECRAFT_BLOCK,horizontal.z);
+                (double) clientOrdinaryJumpVertical / SourceJumpCurve.SOURCE_WORLD_UNITS_PER_MINECRAFT_BLOCK,horizontal.z);
         var sweep=getBoundingBox().expandTowards(requested).inflate(1.0e-6);
         boolean complete=level().hasChunksAt(net.minecraft.core.BlockPos.containing(sweep.minX,sweep.minY,sweep.minZ),
                 net.minecraft.core.BlockPos.containing(sweep.maxX,sweep.maxY,sweep.maxZ));
@@ -9414,14 +9432,9 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 if(clientOrdinaryJumpContact)advanceClientOrdinaryJumpContact(index);
             }
             if(!level().isClientSide||!clientCollectReleasedGravity)return;
-            if(index!=clientReleasedGravityContexts.size()+1)throw new IllegalStateException("released JUMP lost ordered MOVE receipts");
-            if(!clientFreeJumpContextEligible()||!clientFreeJumpUnit.equals(getUnitId())||effectiveState.getStateId()<1||effectiveState.getStateId()>8){
-                invalidateClientFreeJumpGravity("source-update-context-not-proven");clientCollectReleasedGravity=false;return;
-            }
-            clientReleasedGravityContexts.add(new SourceJumpCurve.ReleasedContext(Integer.parseInt(getUnitId()),
-                    getSourceTransformIndexRaw(),effectiveState.getStateId(),sourceEnvironment.inWater(),isSourceSubmerged(),
-                    false,false,clientSourceDiveLatched,
-                    getSourceGravityScale(),getSourceDiveAccelerationScale(),sourceTerrainFlags()));
+            if (index != clientReleasedGravityContexts.size() + 1)
+                throw new IllegalStateException("released JUMP lost ordered MOVE receipts");
+            clientReleasedGravityContexts.add(clientReleasedGravityContext(sourceEffectiveMoveStateId(), sourceTerrainFlags()));
         }
         @Override public dev.capsulearena.combat.SourceReactionTimeline.Profile reactionAnimationProfile(String action) {
             var profile = dev.capsulearena.combat.SourceReactionTimeline.get(getUnitId(), action);

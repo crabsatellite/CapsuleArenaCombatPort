@@ -83,7 +83,7 @@ public final class ArenaJumpRepressClientTest {
             if(stage==2&&ticks>=8){if(g.onGround()||!g.isClientSourceJumpActive())throw new IllegalStateException("first natural jump absent");jump(false);next(3);}
             else if(stage==3&&ticks>=3){jump(true);next(4);}
             else if(stage==4){
-                if(ticks==1&&g.getClientSourceJumpFrames()!=3)throw new IllegalStateException("second jump was not admitted/reset by Space");
+                if(ticks==1&&g.getClientSourceJumpFrames()!=2)throw new IllegalStateException("second jump was not admitted/reset by Space");
                 if(ticks==3 && scenario.equals(FEE_WAIVER)) ArenaEvidenceCapture.still("second-jump-fee-waived");
                 if(ticks>=8){jump(false);next(5);}
             }else if(stage==5&&ticks>=3){thirdClock=g.getClientSourceJumpFrames();jump(true);next(6);}

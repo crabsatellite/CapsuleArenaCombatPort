@@ -36,8 +36,15 @@ public final class SourceJumpCurve {
     public static double minecraftTickDelta(int completedSourceFrames,
                                             boolean flightTerrain,
                                             float dynamicJumpScale) {
+        return minecraftTickDelta(completedSourceFrames, flightTerrain, dynamicJumpScale, SOURCE_STEPS_PER_MINECRAFT_TICK);
+    }
+
+    public static double minecraftTickDelta(int completedSourceFrames, boolean flightTerrain,
+                                            float dynamicJumpScale, int sourceUpdates) {
+        if (sourceUpdates < 0 || sourceUpdates > SOURCE_STEPS_PER_MINECRAFT_TICK)
+            throw new IllegalArgumentException("source updates must fit one Minecraft tick");
         double sourceDelta = 0.0;
-        for (int substep = 1; substep <= SOURCE_STEPS_PER_MINECRAFT_TICK; substep++) {
+        for (int substep = 1; substep <= sourceUpdates; substep++) {
             sourceDelta += sourceVerticalStep(
                     completedSourceFrames + substep, flightTerrain, dynamicJumpScale);
         }
