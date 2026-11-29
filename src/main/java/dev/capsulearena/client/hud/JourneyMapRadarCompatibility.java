@@ -39,11 +39,18 @@ final class JourneyMapRadarCompatibility implements ArenaMiniMapMarkers.JourneyM
     }
 
     static void install() {
-        try {
-            ArenaMiniMapMarkers.installPortraitSource(new JourneyMapRadarCompatibility());
-        } catch (ReflectiveOperationException | LinkageError error) {
-            CapsuleArena.LOGGER.debug("JourneyMap radar cache is unavailable; keeping public radar events", error);
-        }
+        // The addon initializer runs before JourneyMap finishes configuring its
+        // caches. First access must wait until the pilot HUD is actually drawn.
+        ArenaMiniMapMarkers.installPortraitSource((hostile, players, other) -> {
+            try {
+                var source = new JourneyMapRadarCompatibility();
+                ArenaMiniMapMarkers.installPortraitSource(source);
+                source.refresh(hostile, players, other);
+            } catch (ReflectiveOperationException | LinkageError error) {
+                ArenaMiniMapMarkers.installPortraitSource(null);
+                CapsuleArena.LOGGER.warn("JourneyMap radar cache is unavailable; keeping public radar events", error);
+            }
+        });
     }
 
     @Override
