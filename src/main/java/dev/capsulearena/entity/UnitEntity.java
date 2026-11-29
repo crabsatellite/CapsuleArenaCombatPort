@@ -2221,17 +2221,21 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     }
 
     public boolean isPilotCameraInputEnabled() {
-        if (isSourceCameraInputEnabled()) return !passedLocalRangedCameraPoint();
         var resume = localMapCameraResume;
         var pilot = getRiderPlayer();
-        return level().isClientSide && resume != null && isControlledByLocalInstance()
+        if (level().isClientSide && resume != null && isControlledByLocalInstance()
                 && pilot != null && resume.rider() == pilot.getId() && resume.form().equals(getUnitId())
                 && isAlive() && !isSourceRespawning() && isSourceMatchCombatActive()
                 && !isSourceReactionMovementLocked()
                 && getSyncedAttackFsmState() == AttackState.SPECIAL_MAP_WEAPON_COMBO
                 && resume.playback() == getCombatPlaybackSequence()
-                && resume.disableSequence() == getSourceCameraDisableSequence()
-                && tickCount >= resume.resumeTick();
+                && resume.disableSequence() == getSourceCameraDisableSequence()) {
+            // An admitted combo already owns the closed input window (6C2160);
+            // its first attack point restores it (6C73B0).
+            if (tickCount >= resume.resumeTick()) return true;
+            if (getSourceMapAttackPointCount() == 0) return false;
+        }
+        return isSourceCameraInputEnabled() && !passedLocalRangedCameraPoint();
     }
 
     /** The admitted ranged preparation's first ATTACK_POINT closes pilot view input (6BFC60). */

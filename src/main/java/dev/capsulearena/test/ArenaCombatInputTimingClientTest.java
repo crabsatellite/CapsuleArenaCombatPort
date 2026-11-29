@@ -34,6 +34,7 @@ public final class ArenaCombatInputTimingClientTest {
     public static final String SCENARIO = "runtime_input_local_combat_timing";
     public static final String TARGET_LOST = "runtime_input_local_combat_target_lost";
     public static final String MAP_CAMERA = "runtime_input_local_combat_map_camera";
+    public static final String MAP_BEGIN_CAMERA = "runtime_input_local_map_begin_camera";
     public static final String RANGED_SPECIAL_CAMERA = "runtime_input_local_ranged_special_camera";
     public static final String SCOPE_CAMERA = "runtime_input_local_scope_camera";
     public static final String SCOPE_EXIT = "runtime_input_local_scope_exit";
@@ -44,6 +45,7 @@ public final class ArenaCombatInputTimingClientTest {
     private static boolean predictedAttack, initialCameraInputEnabled;
     private static long pressedAt;
     private static boolean mapWeapon, rangedSpecial, scope, scopeExit, scopeDenied, preparedScope;
+    private static boolean mapBegin;
     private static int scopeSequenceBefore;
     private static float initialScopeFov;
     private static int mapAttackFrame, rangedAttackUpdate, disableSequenceBefore;
@@ -61,6 +63,7 @@ public final class ArenaCombatInputTimingClientTest {
 
     public static boolean handles(String scenario) {
         return SCENARIO.equals(scenario) || TARGET_LOST.equals(scenario) || MAP_CAMERA.equals(scenario)
+                || MAP_BEGIN_CAMERA.equals(scenario)
                 || RANGED_SPECIAL_CAMERA.equals(scenario) || SCOPE_CAMERA.equals(scenario)
                 || SCOPE_EXIT.equals(scenario) || SCOPE_DENIED.equals(scenario);
     }
@@ -73,7 +76,8 @@ public final class ArenaCombatInputTimingClientTest {
         predictedAttack = false;
         initialCameraInputEnabled = false;
         pressedAt = 0;
-        mapWeapon = MAP_CAMERA.equals(scenario) || Boolean.getBoolean("capsulearena.tests.localCombatMapTiming");
+        mapBegin = MAP_BEGIN_CAMERA.equals(scenario);
+        mapWeapon = mapBegin || MAP_CAMERA.equals(scenario) || Boolean.getBoolean("capsulearena.tests.localCombatMapTiming");
         rangedSpecial = RANGED_SPECIAL_CAMERA.equals(scenario);
         scopeExit = SCOPE_EXIT.equals(scenario);
         scopeDenied = SCOPE_DENIED.equals(scenario);
@@ -153,7 +157,7 @@ public final class ArenaCombatInputTimingClientTest {
                     var timing = SourceMapWeaponTiming.find(owner.getUnitId(), slot);
                     if (timing == null) return fail("map weapon has no source attack-point data");
                     mapAttackFrame = timing.attackPointFrames().getFirst();
-                    cameraGate = installCameraGate(mc, owner, true);
+                    cameraGate = installCameraGate(mc, owner, !mapBegin);
                     if (cameraGate == null) return fail("could not hook the isolated client's camera packet");
                     ArenaRuntimeTests.pressPrimaryAttack(10);
                 } else {
@@ -163,6 +167,7 @@ public final class ArenaCombatInputTimingClientTest {
             }
             case 3 -> {
                 if (rangedSpecial) return observeLocalRangedSpecial(owner);
+                if (mapBegin) return observeLocalMapBegin(owner);
                 if (mapWeapon) return waitForMapAttackPoint(owner);
                 if (!serverWaiting || owner == null) return null;
                 pressedAt = System.nanoTime();
@@ -179,6 +184,11 @@ public final class ArenaCombatInputTimingClientTest {
             }
             case 4 -> {
                 if (rangedSpecial) return observeServerRangedSpecial(owner);
+                if (mapBegin) {
+                    cameraGate.replay();
+                    advance();
+                    return null;
+                }
                 if (mapWeapon) return observeLocalMapPlayback(owner);
                 if (scope) return observeScopeBeforeConfirmation(owner);
                 if (!serverWaiting || owner == null) return fail("server resumed before local observation");
@@ -213,6 +223,7 @@ public final class ArenaCombatInputTimingClientTest {
                 advance();
             }
             case 5 -> {
+                if (mapBegin) return observeMapBeginRecovery(owner);
                 if (mapWeapon) return observeServerMapCamera(owner);
                 if (scope) return scopeDenied ? observeScopeDenied(owner) : observeScopeAfterConfirmation(owner);
                 if (targetLost) return observeLostTarget(owner);
@@ -242,6 +253,7 @@ public final class ArenaCombatInputTimingClientTest {
                     return fail("the first confirmed tracking step travelled away from the target");
                 return 0;
             }
+            case 6 -> { return 0; }
             default -> throw new IllegalStateException("unknown local combat timing phase");
         }
         return null;
@@ -380,6 +392,32 @@ public final class ArenaCombatInputTimingClientTest {
         ArenaEvidenceCapture.still("ranged-special-after-disable-packet");
         clearInput();
         return predictedAttack ? 0 : fail("ranged special camera waited for the server camera-disable packet");
+    }
+
+    private static Integer observeLocalMapBegin(UnitEntity owner) {
+        if (owner == null || !cameraGate.held
+                || owner.getSyncedAttackFsmState() != AttackState.SPECIAL_MAP_WEAPON_COMBO) return null;
+        if (owner.getSourceMapAttackPointCount() != 0) return fail("the fixture missed the map startup window");
+        if (!owner.isSourceCameraInputEnabled()) return fail("authoritative camera disable escaped the delay fixture");
+        boolean enabled = owner.isPilotCameraInputEnabled();
+        float rate = sampleMouseYawRate();
+        if (enabled != (Math.abs(rate) > 0.0001f)) return fail("mouse disagreed with the local map camera gate");
+        predictedAttack = !enabled;
+        ArenaEvidenceCapture.still("map-begin-before-disable-packet");
+        CapsuleArena.LOGGER.info("[Arena combat input timing] map startup before camera packet: state={} firstAttackFrame={} localEnabled={} yawRate={}",
+                owner.getSyncedAttackFsmState(), mapAttackFrame, enabled, rate);
+        advance();
+        return null;
+    }
+
+    private static Integer observeMapBeginRecovery(UnitEntity owner) {
+        if (owner == null || owner.getSourceMapAttackPointCount() == 0
+                || !owner.isSourceCameraInputEnabled()) return null;
+        if (Math.abs(sampleMouseYawRate()) < 0.0001f) return fail("map first attack point did not resume mouse input");
+        if (!predictedAttack) return fail("map startup camera waited for the server camera-disable packet");
+        ArenaEvidenceCapture.still("map-begin-after-first-attack-point");
+        advance();
+        return null;
     }
 
     private static Integer waitForMapAttackPoint(UnitEntity owner) {
