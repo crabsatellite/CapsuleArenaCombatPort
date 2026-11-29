@@ -28,6 +28,7 @@ import dev.capsulearena.client.model.ArenaModelManager;
 import dev.capsulearena.client.render.ArenaVertexEmitter;
 import dev.capsulearena.client.render.SourceModelMaterialAlpha;
 import dev.capsulearena.client.compat.ShaderPackCompat;
+import dev.capsulearena.client.compat.ShaderPackModelEmission;
 import dev.capsulearena.animation.obs.ObsAnimationBinding;
 import dev.capsulearena.animation.obs.ObsAnimationData;
 import dev.capsulearena.animation.obs.ObsDataStore;
@@ -115,7 +116,7 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
         worldRenderFrame++;hostModelFrame=frame;inWorldRender=true;
         dev.capsulearena.vfx.ArenaSwordLightRuntime.beginFunnelLogicalFrame(frame);
     }
-    public static void endWorldRender(){hostModelFrame=null;inWorldRender=false;}
+    public static void endWorldRender(){ShaderPackModelEmission.clear();hostModelFrame=null;inWorldRender=false;}
 
     /** The local unit's normal MODEL opportunity can outlive its mesh visibility.
      * Finish that opportunity using the same owner/clock and authored OBS rows. */
@@ -1804,11 +1805,11 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
                 if(!paired)ArenaVertexEmitter.emitGroup(bufferSource.getBuffer(groupRenderType), pose, group, worldTM,
                         projection==null?group.color:projection.color(),projection==null?modelOpacity:1f,light,overlay);
                 if (shaderPackEmission && projection != null) {
-                    // Iris routes the eyes layer to the pack's emissive entity pass.
-                    // Use the same mesh, texture, pose and opacity as the base material.
                     int emissionColor = SourceModelMaterialAlpha.pack(emission.r(), emission.g(), emission.b(),
                             liveMaterial.diffuse().a());
-                    if ((emissionColor & 0x00FFFFFF) != 0) {
+                    if ((emissionColor & 0x00FFFFFF) != 0
+                            && !(inWorldRender && ShaderPackModelEmission.enqueue(materialTexture,
+                                    group, pose, worldTM, emissionColor, overlay, nodePolicy))) {
                         ArenaVertexEmitter.emitGroup(bufferSource.getBuffer(RenderType.eyes(materialTexture)), pose,
                                 group, worldTM, emissionColor, LightTexture.FULL_BRIGHT, overlay);
                     }

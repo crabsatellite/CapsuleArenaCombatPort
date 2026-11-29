@@ -353,6 +353,7 @@ public final class ClientSetup {
         // the redirected render call.
         if (dev.capsulearena.client.camera.ArenaSpecialCameraController.active()) return;
 
+        dev.capsulearena.client.compat.ShaderPackModelEmission.render();
         dev.capsulearena.client.hud.ArenaUnitHealthRenderer.render(event);
         dev.capsulearena.client.hud.ArenaLeaderMarkerRenderer.render(event);
         dev.capsulearena.client.hud.ArenaHitWordRenderer.render(event);
