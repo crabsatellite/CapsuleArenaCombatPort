@@ -59,11 +59,15 @@ public final class ArenaMinimapClientTest {
             case 2 -> {
                 if (!(mc.player.getVehicle() instanceof UnitEntity unit)
                         || unit.getTestFixtureGeneration() != generation || ticks < 45) return null;
+                if (Boolean.getBoolean("capsulearena.tests.minimapExpectExternalTile")
+                        && (ticks < 120 || !ArenaBattleHudRenderer.pilotMapDisplaysExternalTile())) return null;
                 if (!ArenaBattleHudRenderer.hasPilotMapResources()) {
                     restoreTerrain();
                     CapsuleArena.LOGGER.error("[Arena minimap capture] the piloted HUD has no terrain resources");
                     return 1;
                 }
+                CapsuleArena.LOGGER.info("[Arena minimap capture] external terrain tile displayed={} tiles={}",
+                        ArenaBattleHudRenderer.pilotMapDisplaysExternalTile(), ArenaBattleHudRenderer.pilotMapExternalTileCount());
                 ArenaEvidenceCapture.still("piloting-minimaps");
                 if (Boolean.getBoolean("capsulearena.tests.minimapReferenceScene")) {
                     advance(5);

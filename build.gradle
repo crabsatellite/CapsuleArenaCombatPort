@@ -18,7 +18,14 @@ version = mod_version
 group = mod_group_id
 
 repositories {
-    // Add here additional repositories if required by some of the dependencies below.
+    maven {
+        url = uri('https://maven.blamejared.com')
+        content { includeGroup 'info.journeymap' }
+    }
+}
+
+dependencies {
+    compileOnly('info.journeymap:journeymap-api-neoforge:2.0.0-1.21.1') { transitive = false }
 }
 
 base {

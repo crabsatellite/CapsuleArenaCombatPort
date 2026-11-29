@@ -91,6 +91,13 @@ config="${mod_id}.test.mixins.json"
     ordering="NONE"
     side="BOTH"
 
+[[dependencies.${mod_id}]]
+    modId="journeymap"
+    type="optional"
+    versionRange="[0,)"
+    ordering="NONE"
+    side="CLIENT"
+
 # Source-format bytes are a private input artifact, not part of this code JAR. Optional:
 # the same content may instead come from a folder (capsulearena.content.originalRoot).
 <% if (content_mod_id) { %>[[dependencies.${mod_id}]]

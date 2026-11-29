@@ -45,6 +45,7 @@ final class ArenaMiniMapTerrainTexture implements AutoCloseable {
     private static final int TRANSPARENT_SURFACE_LIMIT = 16;
     private record Tile(long sourceTick, int[] colors) {}
     private final Long2ObjectLinkedOpenHashMap<Tile> tiles = new Long2ObjectLinkedOpenHashMap<>();
+    private final ArenaPilotMapTiles external = new ArenaPilotMapTiles();
     private final LinkedHashMap<BlockState, ArenaMiniMapTerrainMaterial> materials =
             new LinkedHashMap<>(16, 0.75f, true);
     private ClientLevel lastLevel;
@@ -54,6 +55,7 @@ final class ArenaMiniMapTerrainTexture implements AutoCloseable {
     private int lastCenterZ = Integer.MIN_VALUE;
     private long lastUpdateGameTime = Long.MIN_VALUE;
     private boolean pendingSamples;
+    private boolean externalTileDrawn;
 
     void render(
             GuiGraphics graphics, ClientLevel level,
@@ -108,19 +110,47 @@ final class ArenaMiniMapTerrainTexture implements AutoCloseable {
             lastLevel = level;
         }
         if (gameTime == lastUpdateGameTime) return;
+        int firstX = command.centerBlockX() - SIZE / 2;
+        int firstZ = command.centerBlockZ() - SIZE / 2;
+        boolean externalChanged = external.update(level.dimension(), firstX, firstZ, SIZE, gameTime);
         boolean sameCenter = command.centerBlockX() == lastCenterX && command.centerBlockZ() == lastCenterZ;
-        if (sameCenter && !pendingSamples && lastUpdateGameTime != Long.MIN_VALUE
+        if (sameCenter && !pendingSamples && !externalChanged && lastUpdateGameTime != Long.MIN_VALUE
                 && gameTime - lastUpdateGameTime < REFRESH_TICKS) return;
 
         NativeImage pixels = texture.getPixels();
         if (pixels == null) return;
-        int firstX = command.centerBlockX() - SIZE / 2;
-        int firstZ = command.centerBlockZ() - SIZE / 2;
-        updateRaster(level, pixels, firstX, firstZ, gameTime);
+        if (!external.fullyMapped()) {
+            updateRaster(level, pixels, firstX, firstZ, gameTime);
+        } else {
+            pendingSamples = false;
+        }
+        externalTileDrawn = false;
+        for (var tile : external.tiles()) {
+            externalTileDrawn |= applyExternalTile(pixels, tile, firstX, firstZ);
+        }
         texture.upload();
         lastCenterX = command.centerBlockX();
         lastCenterZ = command.centerBlockZ();
         lastUpdateGameTime = gameTime;
+    }
+
+    private static boolean applyExternalTile(NativeImage pixels, ArenaPilotMapTiles.Tile tile, int firstX, int firstZ) {
+        var region = tile.region();
+        int left = Math.max(0, ((region.minChunkX() << 4) - firstX) * DETAIL);
+        int top = Math.max(0, ((region.minChunkZ() << 4) - firstZ) * DETAIL);
+        int right = Math.min(RASTER, (((region.maxChunkX() + 1) << 4) - firstX) * DETAIL);
+        int bottom = Math.min(RASTER, (((region.maxChunkZ() + 1) << 4) - firstZ) * DETAIL);
+        boolean filled = false;
+        for (int z = top; z < bottom; z++) {
+            for (int x = left; x < right; x++) {
+                int color = tile.colorAt(firstX + (x + 0.5) / DETAIL, firstZ + (z + 0.5) / DETAIL);
+                if (color >>> 24 >= 128) {
+                    pixels.setPixelRGBA(x, z, color | 0xFF000000);
+                    filled = true;
+                }
+            }
+        }
+        return filled;
     }
 
     private void updateRaster(ClientLevel level, NativeImage pixels, int firstX, int firstZ, long tick) {
@@ -260,13 +290,23 @@ final class ArenaMiniMapTerrainTexture implements AutoCloseable {
     }
 
     boolean hasResources() {
-        return texture != null || !tiles.isEmpty() || !materials.isEmpty();
+        return texture != null || !tiles.isEmpty() || !materials.isEmpty() || external.hasResources();
+    }
+
+    boolean displaysExternalTile() {
+        return externalTileDrawn;
+    }
+
+    int externalTileCount() {
+        return external.tiles().size();
     }
 
     void clearSamples() {
         tiles.clear();
         materials.clear();
+        external.close();
         lastUpdateGameTime = Long.MIN_VALUE;
         pendingSamples = false;
+        externalTileDrawn = false;
     }
 }

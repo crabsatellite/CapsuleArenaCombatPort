@@ -228,6 +228,14 @@ public final class ArenaBattleHudRenderer {
         return MINI_MAP_TERRAIN.hasResources();
     }
 
+    public static boolean pilotMapDisplaysExternalTile() {
+        return MINI_MAP_TERRAIN.displaysExternalTile();
+    }
+
+    public static int pilotMapExternalTileCount() {
+        return MINI_MAP_TERRAIN.externalTileCount();
+    }
+
     public static void closeDynamicResources() {
         releasePilotMap();
         COMBAT_ITEM_FLASH.clear();
