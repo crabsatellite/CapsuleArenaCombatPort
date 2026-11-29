@@ -8,6 +8,22 @@ import static org.junit.jupiter.api.Assertions.*;
 import static dev.capsulearena.movement.SourceJumpGaugeFrame.Phase.*;
 
 class SourceJumpGaugeTest {
+    @Test void waivedSecondJumpKeepsThe25PointGateAndStillLatchesOnce() {
+        var ready = new SourceJumpGaugeBridge();
+        assertTrue(ready.apply(f(1, GROUND_START), "10001", 0, true, false, true, 100).accepted());
+        assertTrue(ready.apply(f(2, RELEASED), "10001", 0, false, false, true, 25).accepted());
+        var free = ready.apply(f(3, SECOND_START), "10001", 0, true, false, true, 25, true);
+        assertTrue(free.accepted());
+        assertEquals(0, free.admissionCost());
+        assertTrue(ready.apply(f(4, RELEASED), "10001", 0, false, false, true, 25).accepted());
+        assertFalse(ready.apply(f(5, SECOND_START), "10001", 0, true, false, true, 25, true).accepted());
+
+        var empty = new SourceJumpGaugeBridge();
+        assertTrue(empty.apply(f(1, GROUND_START), "10001", 0, true, false, true, 100).accepted());
+        assertTrue(empty.apply(f(2, RELEASED), "10001", 0, false, false, true, 24).accepted());
+        assertFalse(empty.apply(f(3, SECOND_START), "10001", 0, true, false, true, 24, true).accepted());
+    }
+
     private SourceJumpGaugeFrame f(long sample,SourceJumpGaugeFrame.Phase phase){return new SourceJumpGaugeFrame(sample,"10001",0,phase);}
     @Test void groundAdmissionIsFreeRegardlessOfLaterVehiclePositionAndSecondIsExactOnce(){
         var b=new SourceJumpGaugeBridge();assertEquals(0,b.apply(f(1,GROUND_START),"10001",0,true,false,true,100).admissionCost());

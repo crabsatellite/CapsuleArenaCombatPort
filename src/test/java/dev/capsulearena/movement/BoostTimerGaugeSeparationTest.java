@@ -35,6 +35,25 @@ class BoostTimerGaugeSeparationTest {
         unresolved.advanceCompatibilityGaugeStep(false,false,false,null,false);
         assertTrue(unresolved.getBoostGauge()>30f,"an unresolved step keeps the compatibility regeneration");
     }
+    @Test void sustainedMoveAndHeldJumpChargeSeparateBudgets() {
+        var movement = new BoostSystem();
+        var combined = new BoostSystem();
+        movement.setBoostGauge(30);
+        combined.setBoostGauge(30);
+        movement.advanceCompatibilityGaugeStep(false, true, true, null);
+        combined.advanceCompatibilityGaugeStep(true, true, true, new SourceJumpGaugeBudget(.75f, .25f, true, false));
+        assertEquals(movement.getBoostGauge() - .75f, combined.getBoostGauge(), .00001f);
+    }
+
+    @Test void airborneStepOnlyRegeneratesWithAnExplicitQualifiedBudget() {
+        var boost = new BoostSystem();
+        boost.setBoostGauge(30);
+        boost.advanceCompatibilityGaugeStep(false, true, false, null);
+        assertEquals(30, boost.getBoostGauge());
+        boost.advanceCompatibilityGaugeStep(false, true, false, new SourceJumpGaugeBudget(.75f, .25f, false, true));
+        assertEquals(30.25f, boost.getBoostGauge());
+    }
+
     @Test void standaloneCompatibilityWrapperEqualsOneTimerAndThreeExplicitSteps(){
         for(boolean air:new boolean[]{false,true})for(boolean held:new boolean[]{false,true})
             for(boolean sustained:new boolean[]{false,true}){

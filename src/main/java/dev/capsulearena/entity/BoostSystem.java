@@ -192,13 +192,15 @@ public class BoostSystem implements dev.capsulearena.movement.SourceGaugeRuntime
     public void advanceCompatibilityGaugeStep(boolean hoverInput,boolean isInAir,boolean sustainedBoost,
             dev.capsulearena.movement.SourceJumpGaugeBudget sourceBudget,boolean sourceOwnsRegeneration){
         boolean sustainedAirUse = isInAir && hoverInput && (isHovering || inFlight);
-        if(sourceBudget!=null){
-            if(sourceBudget.consumerActive())consume(sourceBudget.debitPerSourceUpdate());
-            else if(sourceBudget.regenerationAllowed()&&!sourceOwnsRegeneration)regenBoost(sourceBudget.regenPerSourceUpdate());
-        } else if (sustainedBoost || sustainedAirUse) {
-            drainBoost(drainPerTick/3f);
-        } else if (!isDashing()&&!sourceOwnsRegeneration) {
-            regenBoost(regenPerTick/3f);
+        if (sustainedBoost) drainBoost(drainPerTick / 3f);
+        if (sourceBudget != null) {
+            if (sourceBudget.consumerActive()) consume(sourceBudget.debitPerSourceUpdate());
+            else if (sourceBudget.regenerationAllowed() && !sourceOwnsRegeneration && !sustainedBoost)
+                regenBoost(sourceBudget.regenPerSourceUpdate());
+        } else if (!sustainedBoost && sustainedAirUse) {
+            drainBoost(drainPerTick / 3f);
+        } else if (!sustainedBoost && !isInAir && !isDashing() && !sourceOwnsRegeneration) {
+            regenBoost(regenPerTick / 3f);
         }
 
         clampBoost();

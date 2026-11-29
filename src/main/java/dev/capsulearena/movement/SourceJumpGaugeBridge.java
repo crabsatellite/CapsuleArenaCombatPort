@@ -14,6 +14,12 @@ public final class SourceJumpGaugeBridge {
     public void invalidate(){started=released=secondUsed=false;frame=SourceJumpGaugeFrame.unavailable(lastSample);}
     public Result apply(SourceJumpGaugeFrame next,String unit,int actionSequence,
                         boolean held,boolean dive,boolean contextEligible,float gauge){
+        return apply(next,unit,actionSequence,held,dive,contextEligible,gauge,false);
+    }
+
+    public Result apply(SourceJumpGaugeFrame next,String unit,int actionSequence,
+                        boolean held,boolean dive,boolean contextEligible,float gauge,
+                        boolean freeSecondJump){
         if(next.sample()<=lastSample&&next.sample()!=0)return new Result(false,0,"duplicate-or-stale");
         if(next.sample()>0)lastSample=next.sample();
         if(!next.available()){invalidate();return new Result(true,0,"unavailable-domain");}
@@ -27,7 +33,7 @@ public final class SourceJumpGaugeBridge {
             case RELEASED -> {if(!started)return refuse();released=true;}
             case SECOND_START -> {
                 if(!held||!started||!released||secondUsed||!Float.isFinite(gauge)||gauge<25)return refuse();
-                secondUsed=true;released=false;cost=15;
+                secondUsed=true;released=false;cost=freeSecondJump?0:15;
             }
             default -> throw new IllegalStateException("unhandled jump phase");
         }

@@ -6563,7 +6563,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 SourceTerrainFlags.GROUNDED_MELEE_TRACKING_RESTRICTION)) return true;
         // The pilot waits for authority in this cell because remote jump and contact members
         // do not necessarily arrive together.
-        return !level().isClientSide && unit.sourceMeleeDestinationContact() != SourceGaugeRuntime.Truth.YES;
+        return !level().isClientSide && unit.sourceGroundContact() != SourceGaugeRuntime.Truth.YES;
     }
 
     private MovementState effectiveMovementState() {
@@ -6572,7 +6572,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         return pending != null ? pending : movementFSM.getCurrentState();
     }
 
-    private SourceGaugeRuntime.Truth sourceMeleeDestinationContact() {
+    private SourceGaugeRuntime.Truth sourceGroundContact() {
         if (movementFSM == null || attackFSM == null) return SourceGaugeRuntime.Truth.UNKNOWN;
         var move = effectiveMovementState();
         boolean objectContact = dev.capsulearena.movement.SourceObjectContact.at(level(), getBoundingBox());
@@ -7258,7 +7258,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 clientSourceVerticalStep = 0.0f;
                 clientJumpTicks = JUMP_ASCENT_TICKS;
                 clientJumpTicksFromStart = false;
-                boostSystem.consumeDoubleJump(BoostSystem.DOUBLE_JUMP_COST);
+                boostSystem.consumeDoubleJump(sourceSecondJumpGaugeCost());
             }
         }
 
@@ -8780,8 +8780,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         boolean nativeMove=movementFSM!=null&&movementFSM.didHandleSourceBoostGauge();
         boolean freeStart=movementFSM!=null&&movementFSM.didExecuteSourceBoostStartBody();
         boolean freeEnd=movementFSM!=null&&movementFSM.didExecuteSourceBoostEndBody();
-        // Do not infer the executing4 body from its post-depletion final enum.
-        // Existing sustained-boost Jump-budget suppression remains unqualified.
+        // A completed Move call owns its budget even when depletion queued BoostEnd.
         boolean sustained=nativeMove||movementFSM!=null&&isSustainedBoostState(movementFSM.getCurrentState());
         boolean side=movementFSM!=null&&movementFSM.didExecuteSourceSideThrustBody();
         var frame=serverJumpGaugeBridge.frame();
@@ -8789,21 +8788,31 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 ||frame.actionSequence()!=getCombatActionSequence())){
             serverJumpGaugeBridge.invalidate();frame=serverJumpGaugeBridge.frame();serverJumpGaugeDisposition="intervening-lifecycle";
         }
+        boolean sourceOwnsRegeneration = movementFSM != null
+                && movementFSM.takeSourceRegeneration() != MovementFSM.SourceRegeneration.UNRESOLVED;
+        boolean canUseRegenerationFallback = !sourceOwnsRegeneration && !sustained && !side && !freeStart && !freeEnd;
+        boolean flightRegeneration = canUseRegenerationFallback && (sourceTerrainFlags() & 0x1500) != 0;
+        boolean contactRegeneration = canUseRegenerationFallback && onGround
+                && sourceGroundContact() == SourceGaugeRuntime.Truth.YES;
+        boolean eligibleHold = frame.available()
+                ? frame.consumerActive()
+                : hoverInput && isEffectiveNetworkSourceJumpInputHeld() && getRiderPlayer() != null
+                    && getSourceAttackJumpHold() == JUMP_HOLD_NONE;
+        boolean suppressBoostHover = eligibleHold && effectiveMovementState() == MovementState.BOOST_DASH
+                && sourceCustomGaugeInputs.customFeatures().query(16) == SourceGaugeRuntime.Truth.YES;
+        // A known START update, including the one that queues air entry, has no P3 call.
+        boolean jumpDebit = eligibleHold && !suppressBoostHover
+                && sourceJumpAction.continuousGaugeCall() != SourceGaugeRuntime.Truth.NO;
         lastCompatibilityJumpBudget=null;
-        if(frame.available()&&(!sustained||side)){
-            int mastered=switch(getUnitDefinition().getType()){case SCISSORS->0;case ROCK->1;case PAPER->2;default->-1;};
-            Float discount=sourceCustomGaugeInputs.ba8();
-            // Every selectable current BA8 option is unconditional. A missing
-            // payload must not quietly become a zero-discount live budget.
-            if(discount==null)throw new IllegalStateException("custom BA8 payload unobserved at authoritative gauge step");
-            float debit=dev.capsulearena.movement.SourceJumpGaugeBudget.sourceDebit(mastered,boostSystem.getDrainPerSecond()/60f,discount);
-            // 6D5850 Start is free, including its terminal update that only
-            // QUEUES Jump+48. Suppress the old transport-budget debit from
-            // that known actual body; never infer positive p3 from final state.
-            boolean consumer=frame.consumerActive()
-                    &&sourceJumpAction.continuousGaugeCall()!=dev.capsulearena.movement.SourceGaugeRuntime.Truth.NO;
-            lastCompatibilityJumpBudget=new dev.capsulearena.movement.SourceJumpGaugeBudget(debit,boostSystem.getRegenPerSecond()/60f,
-                    consumer,!side&&onGround&&frame.phase()==dev.capsulearena.movement.SourceJumpGaugeFrame.Phase.IDLE);
+        var unit = getUnitDefinition();
+        Float discount = sourceCustomGaugeInputs.ba8();
+        if (unit != null && discount != null && (frame.available() || eligibleHold || flightRegeneration)) {
+            int mastered = switch (unit.getType()) {case SCISSORS->0;case ROCK->1;case PAPER->2;default->-1;};
+            float debit = dev.capsulearena.movement.SourceJumpGaugeBudget.sourceDebit(
+                    mastered, boostSystem.getDrainPerSecond() / 60f, discount);
+            lastCompatibilityJumpBudget = new dev.capsulearena.movement.SourceJumpGaugeBudget(
+                    debit, boostSystem.getRegenPerSecond() / 60f, jumpDebit,
+                    !side && (flightRegeneration || contactRegeneration));
         }
         //6D98B0/6D9A70/6D8FE0/6D9910 own no continuous Move debit or regen.
         // P2 was already applied at entry; native P1 APPLIED/NO_WRITE was
@@ -8814,10 +8823,8 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 boostSystem.consume(lastCompatibilityJumpBudget.debitPerSourceUpdate());
             return;
         }
-        boolean sourceOwnsRegeneration=movementFSM!=null
-                &&movementFSM.takeSourceRegeneration()!=MovementFSM.SourceRegeneration.UNRESOLVED;
         boostSystem.advanceCompatibilityGaugeStep(hoverInput,!onGround,sustained,lastCompatibilityJumpBudget,
-                sourceOwnsRegeneration);
+                !flightRegeneration && !contactRegeneration);
     }
 
     /** Ground contact as the previous tick's move left it: the contact flags 0x6D9090 reads were
@@ -15392,7 +15399,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             // follows the Jump FSM's air entries). Ground Space is free in
             // 0x006D6490; the second airborne press gates at 25 and consumes 15.
             if (!onGround() && boostSystem.getBoostGauge() >= 25.0f)
-                boostSystem.consumeDoubleJump(BoostSystem.DOUBLE_JUMP_COST);
+                boostSystem.consumeDoubleJump(sourceSecondJumpGaugeCost());
         }
         this.networkJumpInputHeld = jumpHeld;
         this.networkBoostInputHeld = boostHeld;
@@ -15434,11 +15441,13 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         applyNetworkMovementControlInputs(input.jumpHeld(), input.jumpEdge(), input.boostHeld(),
                 input.dashHeld(), input.diveHeld(), input.direction(),!input.jumpGauge().available());
         var jumpResult=serverJumpGaugeBridge.apply(input.jumpGauge(),getUnitId(),getCombatActionSequence(),
-                input.jumpHeld(),input.diveHeld(),serverJumpGaugeContextEligible(),boostSystem.getBoostGauge());
+                input.jumpHeld(),input.diveHeld(),serverJumpGaugeContextEligible(),boostSystem.getBoostGauge(),
+                sourceSecondJumpGaugeCost() == 0);
         serverJumpGaugeDisposition=jumpResult.disposition();
         if(jumpResult.accepted()&&input.jumpGauge().phase()==dev.capsulearena.movement.SourceJumpGaugeFrame.Phase.GROUND_START)
             beginSourceJumpAction(rider);
-        if(jumpResult.accepted()&&jumpResult.admissionCost()>0){
+        if (jumpResult.accepted() && input.jumpGauge().phase()
+                == dev.capsulearena.movement.SourceJumpGaugeFrame.Phase.SECOND_START) {
             serverJumpAdmissionCost=jumpResult.admissionCost();boostSystem.consumeDoubleJump(serverJumpAdmissionCost);
         }
         networkFirstMovementDirection = input.firstDirection();
@@ -15465,6 +15474,13 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     }
 
     /** Server-side Space carrier after applying the independent DiveControl hold. */
+    private float sourceSecondJumpGaugeCost() {
+        boolean rush = level().isClientSide ? getSyncedAttackFsmState() == AttackState.SPECIAL_RUSH_COMBO
+                : attackFSM != null && attackFSM.sourceBc8() != 0;
+        return sourceCustomGaugeInputs.customFeatures().query(15) == SourceGaugeRuntime.Truth.YES || rush
+                ? 0 : BoostSystem.DOUBLE_JUMP_COST;
+    }
+
     public boolean isEffectiveNetworkSourceJumpInputHeld() {
         return networkJumpInputHeld && !networkDiveInputHeld;
     }

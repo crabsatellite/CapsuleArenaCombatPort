@@ -234,6 +234,7 @@ public final class ArenaBareMetalBatchSession {
         ArenaScopeOverlayClientTest.cleanup();
         ArenaMeleeTrackingAdmissionClientTest.cleanup();
         ArenaFlightViewClientTest.cleanup();
+        ArenaCombinedBoostGaugeClientTest.cleanup();
         ArenaContactStatusPresentationClientTest.cleanup();
         ArenaChainPullClientTest.cleanup();
         ArenaRangedInitClientTest.cleanup();
@@ -664,6 +665,7 @@ public final class ArenaBareMetalBatchSession {
         if (scenario.equals(ArenaSpecialMeleeApproachClientTest.SCENARIO)) ArenaSpecialMeleeApproachClientTest.resetForBatch();
         if (scenario.equals(ArenaTurningRunClientTest.SCENARIO)) ArenaTurningRunClientTest.resetForBatch();
         if (ArenaFlightViewClientTest.handles(scenario)) ArenaFlightViewClientTest.resetForBatch(scenario);
+        if (scenario.equals(ArenaCombinedBoostGaugeClientTest.SCENARIO)) ArenaCombinedBoostGaugeClientTest.resetForBatch();
         if (ArenaCombatInputTimingClientTest.handles(scenario)) ArenaCombatInputTimingClientTest.resetForBatch(scenario);
         if(scenario.equals("runtime_input_transform"))ArenaBareMetalTransformTest.resetForBatch();
         if(scenario.equals(ArenaBareMetalTransformCorpusTest.SCENARIO))ArenaBareMetalTransformCorpusTest.resetForBatch();
@@ -794,7 +796,7 @@ public final class ArenaBareMetalBatchSession {
             case ArenaFlightTerrainClientTest.SCENARIO -> ArenaFlightTerrainClientTest.tick();
             case ArenaScopeFallJumpClockClientTest.SCENARIO -> ArenaScopeFallJumpClockClientTest.tick();
             case ArenaChargePresentationClientTest.SCENARIO -> ArenaChargePresentationClientTest.tick();
-            case ArenaJumpRepressClientTest.SCENARIO,ArenaJumpRepressClientTest.GAUGE_SCENARIO -> ArenaJumpRepressClientTest.tick();
+            case ArenaJumpRepressClientTest.SCENARIO,ArenaJumpRepressClientTest.GAUGE_SCENARIO, ArenaJumpRepressClientTest.FEE_WAIVER -> ArenaJumpRepressClientTest.tick();
             case ArenaSideThrustClientTest.SCENARIO -> ArenaSideThrustClientTest.tick();
             case ArenaBoostGaugeClientTest.SCENARIO,ArenaBoostGaugeClientTest.STRAIGHT_SCENARIO,ArenaBoostGaugeClientTest.AIR_SCENARIO -> ArenaBoostGaugeClientTest.tick();
             case "runtime_input_released_jump_base","runtime_input_released_jump_alternate","runtime_input_released_jump_exception",
@@ -931,6 +933,7 @@ public final class ArenaBareMetalBatchSession {
             case ArenaSpecialMeleeApproachClientTest.SCENARIO -> ArenaSpecialMeleeApproachClientTest.tick();
             case ArenaTurningRunClientTest.SCENARIO -> ArenaTurningRunClientTest.tick();
             case ArenaFlightViewClientTest.SCENARIO, ArenaFlightViewClientTest.DESCENT -> ArenaFlightViewClientTest.tick();
+            case ArenaCombinedBoostGaugeClientTest.SCENARIO -> ArenaCombinedBoostGaugeClientTest.tick();
             case ArenaCombatInputTimingClientTest.SCENARIO, ArenaCombatInputTimingClientTest.TARGET_LOST,
                     ArenaCombatInputTimingClientTest.MAP_CAMERA,
                     ArenaCombatInputTimingClientTest.SCOPE_CAMERA, ArenaCombatInputTimingClientTest.SCOPE_EXIT,
