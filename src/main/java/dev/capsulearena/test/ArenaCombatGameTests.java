@@ -25546,6 +25546,105 @@ public final class ArenaCombatGameTests {
         helper.succeed();
     }
 
+    @GameTest(template=EMPTY_TEMPLATE,batch="arenaCombat",timeoutTicks=140)
+    public static void depleted_passive_shield_stops_emitting_guard_word_after_crash(GameTestHelper helper) {
+        var owner=spawn(helper,new BlockPos(2,3,2),"10001");owner.setNoAi(true);owner.setNoGravity(true);owner.setYRot(0);
+        var victim=spawn(helper,new BlockPos(2,3,10),"10001");victim.setNoAi(true);victim.setNoGravity(true);victim.setYRot(90);
+        var pilot=roomPilot(helper,"shield_pilot",owner.position());
+        pilot.setYRot(0.0f);pilot.setXRot(0.0f);pilot.getInventory().selected=1;
+        assertTrue(pilot.startRiding(owner,true),"mount pilot so ordinary hit-word packets publish");
+        forceProjectileArena(helper,owner,64);
+        assertTrue(victim.getAttackFSM().getGuardSystem().restoreCapacity(1.0f),"legal low passive shield fixture");
+        double y=victim.getSourceCombatOrigin().y-owner.getY();
+        float[] hpBefore={0};
+        boolean[] shotOneVerified={false};
+        for(int tick=0;tick<120;tick++)helper.runAfterDelay(tick,()->{
+            pilot.getInventory().selected=1;pilot.setYRot(0.0f);pilot.setXRot(0.0f);
+            owner.updateCameraAimSnapshot(true,new Vec3(0,y,-2),new Vec3(0,0,1),150);
+            if(shotOneVerified[0]&&owner.getSourceHitWordSequence()==1
+                    &&owner.getAttackFSM().getCurrentState()==AttackState.IDLE){
+                hpBefore[0]=victim.getHealth();
+                owner.getAttackFSM().tryAttack(1);
+            }
+        });
+        helper.runAfterDelay(5,()->{owner.setWeaponSlot(1);owner.getAttackFSM().tryAttack(1);});
+        helper.runAfterDelay(25,()->{
+            assertTrue(victim.getAttackFSM().getGuardSystem().isShieldDepleted(),"first hit must break the passive shield");
+            assertTrue(owner.getSourceHitWordSequence()==1&&owner.wasLastSourceHitWordGuard(),
+                    "shield-breaking hit itself retains the guard word alongside crash");
+            hpBefore[0]=victim.getHealth();
+            shotOneVerified[0]=true;
+        });
+        helper.runAfterDelay(110,()->{
+            assertTrue(victim.getHealth()<hpBefore[0],"post-break hit must still deal HP damage");
+            assertTrue(owner.getSourceHitWordSequence()==2&&!owner.wasLastSourceHitWordGuard(),
+                    "post-break hit on depleted passive shield must emit normal word instead of guard");
+            pilot.stopRiding();owner.discard();victim.discard();helper.succeed();
+        });
+    }
+
+    @GameTest(template=EMPTY_TEMPLATE,batch="arenaMultiSource",timeoutTicks=100)
+    public static void non_scripted_piercing_volume_beam_hits_all_aligned_targets(GameTestHelper helper) {
+        var owner=spawn(helper,new BlockPos(2,3,2),"12018");owner.setNoAi(true);owner.setNoGravity(true);owner.setYRot(0);
+        forceProjectileArena(helper,owner,64);
+        var near=spawn(helper,new BlockPos(2,3,10),"10001");var far=spawn(helper,new BlockPos(2,3,22),"10001");
+        var outside=spawn(helper,new BlockPos(12,3,14),"10001");
+        for(var target:List.of(near,far,outside)){target.setNoGravity(true);target.setNoAi(true);target.setYRot(180);}
+        double ownerY=owner.getSourceCombatOrigin().y;
+        near.setPos(near.getX(),ownerY-(near.getSourceCombatOrigin().y-near.getY()),near.getZ());
+        far.setPos(far.getX(),ownerY-(far.getSourceCombatOrigin().y-far.getY()),far.getZ());
+        double localY=ownerY-owner.getY();
+        for(int tick=0;tick<80;tick++)helper.runAfterDelay(tick,()->owner.updateCameraAimSnapshot(true,new Vec3(0,localY,-2),new Vec3(0,0,1),150));
+        float beforeNear=near.getHealth(),beforeFar=far.getHealth(),beforeOutside=outside.getHealth();
+        helper.runAfterDelay(2,()->{owner.setWeaponSlot(2);owner.getAttackFSM().tryAttack(2);});
+        helper.runAfterDelay(70,()->{
+            assertTrue(owner.getSourceMultiLastTargets().equals(List.of(near.getId(),far.getId())),
+                    "non-scripted 0x006AD680 pierce beam must retain both aligned targets: "+owner.getSourceMultiLastTargets());
+            assertTrue(near.getHealth()<beforeNear&&far.getHealth()<beforeFar,"both aligned targets must take damage");
+            assertTrue(outside.getHealth()==beforeOutside,"out-of-volume actor must stay untouched");
+            owner.discard();near.discard();far.discard();outside.discard();helper.succeed();
+        });
+    }
+
+    @GameTest(template=EMPTY_TEMPLATE,batch="arenaMovement",timeoutTicks=110)
+    public static void boost_dash_space_jump_regenerates_boost_gauge_on_landing(GameTestHelper helper) {
+        for(int x=0;x<=4;x++)for(int z=0;z<=14;z++)helper.setBlock(new BlockPos(x,5,z),Blocks.STONE);
+        var owner=spawn(helper,new BlockPos(2,6,2),"10001");
+        var pilot=helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        assertTrue(pilot.startRiding(owner,true),"mounted boost+space test unit");
+        owner.getBoostSystem().setBoostGauge(100.0f);
+        int[] stage={0};int[] ticks={0};float[] landGauge={0};int[] regenTicks={0};
+        helper.onEachTick(()->{
+            ticks[0]++;
+            if(stage[0]==0){
+                owner.queueNetworkMovementControlInput(new dev.capsulearena.network.MovementControlInputPayload(false,false,true,false,false,1));
+                if(owner.getMovementFSM().getCurrentState()==MovementState.BOOST_DASH){stage[0]=1;ticks[0]=0;}
+            }else if(stage[0]==1){
+                owner.setOnGround(false);
+                owner.queueNetworkMovementControlInput(new dev.capsulearena.network.MovementControlInputPayload(true,ticks[0]==1,true,false,false,1,1,
+                        dev.capsulearena.movement.SourceJumpGaugeFrame.unavailable(ticks[0])));
+                if(ticks[0]>=6&&owner.getBoostSystem().getBoostGauge()<95.0f){stage[0]=2;ticks[0]=0;}
+            }else if(stage[0]==2){
+                owner.queueNetworkMovementControlInput(new dev.capsulearena.network.MovementControlInputPayload(false,false,false,false,false,0,0,
+                        dev.capsulearena.movement.SourceJumpGaugeFrame.unavailable(10+ticks[0])));
+                owner.setOnGround(true);
+                if(owner.onGround()&&owner.getMovementFSM().getCurrentState()==MovementState.WAIT){
+                    landGauge[0]=owner.getBoostSystem().getBoostGauge();stage[0]=3;ticks[0]=0;
+                }
+            }else if(stage[0]==3){
+                owner.queueNetworkMovementControlInput(new dev.capsulearena.network.MovementControlInputPayload(false,false,false,false,false,0,0,
+                        dev.capsulearena.movement.SourceJumpGaugeFrame.unavailable(30+ticks[0])));
+                owner.setOnGround(true);
+                if(owner.getBoostSystem().getBoostGauge()>landGauge[0])regenTicks[0]++;
+                if(ticks[0]>=15){
+                    assertTrue(regenTicks[0]>0&&owner.getBoostSystem().getBoostGauge()>landGauge[0],
+                            "boost gauge must recover on ground after boost+space: land="+landGauge[0]+" now="+owner.getBoostSystem().getBoostGauge());
+                    pilot.stopRiding();owner.discard();helper.succeed();
+                }
+            }
+        });
+    }
+
     private static void fillSourceSp(UnitEntity entity) {
         assertTrue(entity.setSourceSpForTest(30_000),
                 "source special fixture must install the literal full-SP gate value");

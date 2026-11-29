@@ -69,4 +69,14 @@ class BoostTimerGaugeSeparationTest {
                 }
             }
     }
+
+    @Test void groundedCompatibilityFallbackRegeneratesWithExactBudgetWhenJumpIsNotHeld() {
+        var boost = new BoostSystem();
+        boost.setBoostGauge(40.0f);
+        var budget = new SourceJumpGaugeBudget(0.58333337f, 0.25f, false, true);
+        boost.advanceCompatibilityGaugeStep(false, false, false, budget, false);
+        assertEquals(40.25f, boost.getBoostGauge());
+        boost.advanceCompatibilityGaugeStep(false, false, true, budget, false);
+        assertTrue(boost.getBoostGauge() < 40.25f, "sustained boost still drains without regenerating");
+    }
 }

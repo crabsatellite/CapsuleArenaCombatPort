@@ -75,6 +75,25 @@ class SourceShieldHitResolverTest {
                 beamOnly, 2, WeaponHitType.BEAM_ENERGY));
     }
 
+    @Test
+    void depletedPassiveShieldStopsAcceptingHitsWhileActiveGuardStaysIndependent() {
+        SourceGuardProfile beamOnly = profile(3, List.of(0, 5, 5, 5, 5, 5));
+        GuardSystem guard = new GuardSystem(beamOnly);
+        assertTrue(guard.acceptsSourceShieldHit(0, 1, WeaponHitType.BEAM_ENERGY));
+        assertTrue(guard.restoreCapacity(0.0f));
+        assertTrue(guard.isShieldDepleted());
+        assertFalse(guard.acceptsSourceShieldHit(0, 1, WeaponHitType.BEAM_ENERGY),
+                "depleted passive shield must not accept subsequent passive shield hits");
+        assertFalse(guard.evaluateSourceShieldHit(0, 1, WeaponHitType.BEAM_ENERGY));
+        guard.startGuard(1);
+        guard.activateGuard();
+        assertTrue(guard.acceptsSourceShieldHit(0, 1, WeaponHitType.BEAM_ENERGY),
+                "explicit Guard stance uses activeGuardAccepts independently of shield capacity");
+        guard.endGuard();
+        assertTrue(guard.restoreCapacity(20.0f));
+        assertTrue(guard.acceptsSourceShieldHit(0, 1, WeaponHitType.BEAM_ENERGY));
+    }
+
     private static void assertAccepts(int mode, int... acceptedClasses) {
         for (int directionClass = 1; directionClass <= 4; directionClass++) {
             int rawClass = directionClass;

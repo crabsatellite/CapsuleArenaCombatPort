@@ -241,6 +241,23 @@ public class GuardSystem {
     }
 
     /**
+     * Evaluate whether the unit's active guard or passive shield accepts the hit
+     * before server capacity routing runs: active guard checks direction/type;
+     * passive shield also requires an un-depleted shield pool (+0x5F8 / +0x5F9).
+     */
+    public boolean acceptsSourceShieldHit(int targetWeaponSlot,
+                                          int directionClassRaw,
+                                          WeaponHitType incomingHitType) {
+        if (isGuarding) {
+            return SourceShieldHitResolver.activeGuardAccepts(
+                    sourceProfile, directionClassRaw, incomingHitType);
+        }
+        return hasShieldPool() && !isShieldDepleted()
+                && SourceShieldHitResolver.passiveShieldAccepts(
+                sourceProfile, targetWeaponSlot, directionClassRaw, incomingHitType);
+    }
+
+    /**
      * Evaluate the source client shield-validity gate without claiming the
      * still-open server HP/Shield damage split.
      */
@@ -248,11 +265,8 @@ public class GuardSystem {
                                            int directionClassRaw,
                                            WeaponHitType incomingHitType) {
         lastDirectionClassRaw = directionClassRaw;
-        lastShieldHitValid = isGuarding
-                ? SourceShieldHitResolver.activeGuardAccepts(
-                sourceProfile, directionClassRaw, incomingHitType)
-                : SourceShieldHitResolver.passiveShieldAccepts(
-                sourceProfile, targetWeaponSlot, directionClassRaw, incomingHitType);
+        lastShieldHitValid = acceptsSourceShieldHit(
+                targetWeaponSlot, directionClassRaw, incomingHitType);
         return lastShieldHitValid;
     }
 

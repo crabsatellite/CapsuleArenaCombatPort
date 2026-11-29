@@ -17,6 +17,16 @@ public final class SourceRangedMultiRuntime {
     public static Profile require(int weapon) {
         var profile=PROFILES.get(weapon);if(profile==null)throw new IllegalArgumentException("unattributed Multi weapon "+weapon);return profile;
     }
+    /** Build or reuse a 0x006AD680 volume profile from non-scripted weapon fields. */
+    public static Profile fromWeaponFields(int weapon,float widthRaw,float heightRaw,int pierce,int pierceRate,
+                                           float impactScaleRaw,String impactPath) {
+        var existing=PROFILES.get(weapon);
+        if(existing!=null)return existing;
+        float safeWidth=Float.isFinite(widthRaw)&&widthRaw>0?widthRaw:0f;
+        float safeHeight=Float.isFinite(heightRaw)&&heightRaw>0?heightRaw:0f;
+        float safeScale=Float.isFinite(impactScaleRaw)&&impactScaleRaw>=0?impactScaleRaw:1f;
+        return new Profile(weapon,safeWidth,safeHeight,pierce,pierceRate,safeScale,impactPath==null?"":impactPath);
+    }
     public static Vec3 cameraPoint(Vec3 muzzle,Vec3 selected,Vec3 origin,Vec3 direction,double far) {
         // The native strict100 test is squared-distance/sqrt, not100MC blocks.
         return selected.distanceTo(muzzle)<100.0/ArenaCombatSpatialAdapter.SOURCE_RANGE_UNITS_PER_BLOCK
@@ -24,7 +34,12 @@ public final class SourceRangedMultiRuntime {
     }
     /** Same literal native BF8E10/BF9640 primitive already used by Map. */
     public static SourceMapWeaponVolume volume(Profile profile,Vec3 start,Vec3 end) {
-        return SourceMapWeaponVolume.create(start,end,profile.widthRaw(),profile.heightRaw());
+        return volume(profile,start,end,false);
+    }
+    /** Scoped beam-energy direct volume calls halve width and height (0x006AD680). */
+    public static SourceMapWeaponVolume volume(Profile profile,Vec3 start,Vec3 end,boolean halveScopedBeam) {
+        float scale=halveScopedBeam?0.5f:1.0f;
+        return SourceMapWeaponVolume.create(start,end,profile.widthRaw()*scale,profile.heightRaw()*scale);
     }
     public record Candidate(int id,double distance) {}
     public static List<Integer> select(List<Candidate> sourceEnumeration,boolean pierce) {

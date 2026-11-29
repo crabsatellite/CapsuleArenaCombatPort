@@ -228,6 +228,7 @@ public final class ArenaBareMetalBatchSession {
     private static void beginReset(Minecraft minecraft) {
         ArenaRuntimeTests.clearPrimaryAttackInput();
         ArenaActorPacketClientTrace.cleanup();
+        ArenaCombatParityClientTest.cleanup();
         ArenaFloorAnchorClientTest.cleanup();
         ArenaDownedAttackClientTest.cleanup();
         ArenaScopedDeliveryClientTest.cleanup();
@@ -576,6 +577,7 @@ public final class ArenaBareMetalBatchSession {
 
     private static void prepareReusableRunner(String scenario) {
         if(ArenaReactionJournalClientTest.handles(scenario))ArenaReactionJournalClientTest.resetForBatch(scenario);
+        if(ArenaCombatParityClientTest.handles(scenario))ArenaCombatParityClientTest.resetForBatch(scenario);
         ArenaActorPacketClientTrace.begin(scenario);
         if(scenario.equals(ArenaFloorAnchorClientTest.SCENARIO))ArenaFloorAnchorClientTest.resetForBatch();
         if(scenario.equals(ArenaCreativeMechPlacementClientTest.SCENARIO))ArenaCreativeMechPlacementClientTest.resetForBatch();
@@ -776,6 +778,7 @@ public final class ArenaBareMetalBatchSession {
 
     private static Integer tickScenario(String scenario) {
         if(ArenaReactionJournalClientTest.handles(scenario))return ArenaReactionJournalClientTest.tick();
+        if(ArenaCombatParityClientTest.handles(scenario))return ArenaCombatParityClientTest.tick();
         if (ArenaDestructionClientTest.handles(scenario)) return ArenaDestructionClientTest.tick();
         if (dev.capsulearena.showcase.ArenaShowcaseDirector.handles(scenario)) return dev.capsulearena.showcase.ArenaShowcaseDirector.tick(scenario);
         if (ArenaDeliveryClientTest.handles(scenario)) return ArenaDeliveryClientTest.tick();

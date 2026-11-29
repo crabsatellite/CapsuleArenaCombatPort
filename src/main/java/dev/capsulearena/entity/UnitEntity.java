@@ -1189,6 +1189,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     private Vec3 sourceMemberDispatchOrigin;
     private dev.capsulearena.combat.SourceHardpointSnapshot sourceMemberDispatchPose;
     private boolean sourceMemberDispatchVisualOnly;
+    private boolean sourceMemberDispatchAlternating;
     private int sourceMemberDispatchIndex = -1;
     private dev.capsulearena.combat.SourceRangedScriptSession sourceRangedScriptSession = new dev.capsulearena.combat.SourceRangedScriptSession();
     private dev.capsulearena.combat.SourceRangedScriptSession.FactoryRequest sourceScriptDispatchRequest;
@@ -7716,10 +7717,18 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         var jump=sourceJumpAction.snapshot();
         boolean available=jump.available();
         if(sourceJumpEpochObserved&&!available)
-            sourceJumpGroundKnownValue="source-jump-landing-complete".equals(jump.disposition());
+            sourceJumpGroundKnownValue="source-jump-landing-complete".equals(jump.disposition())
+                    ||"source-jump-contact-state-1".equals(jump.disposition());
         sourceJumpEpochObserved=available;
-        if(!available&&(isEffectiveNetworkSourceJumpInputHeld()
-                ||(sourceTerrainFlags()&0x500)!=0))sourceJumpGroundKnownValue=false;
+        if(!available){
+            boolean terrainAir=(sourceTerrainFlags()&0x500)!=0;
+            boolean jumpInitiatesAir=isEffectiveNetworkSourceJumpInputHeld()
+                    &&(!onGround()||dev.capsulearena.movement.SourceJumpAttackGates.groundPress(
+                            effectiveMovementState().getStateId(),
+                            attackFSM!=null?attackFSM.getCurrentState():getSyncedAttackFsmState())
+                    !=dev.capsulearena.movement.SourceJumpAttackGates.GroundPress.NONE);
+            if(terrainAir||jumpInitiatesAir)sourceJumpGroundKnownValue=false;
+        }
         return sourceJumpGroundKnownValue;
     }
 
@@ -8882,7 +8891,8 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         boolean canUseRegenerationFallback = !sourceOwnsRegeneration && !sustained && !side && !freeStart && !freeEnd;
         boolean flightRegeneration = canUseRegenerationFallback && (sourceTerrainFlags() & 0x1500) != 0;
         boolean contactRegeneration = canUseRegenerationFallback && onGround
-                && sourceGroundContact() == SourceGaugeRuntime.Truth.YES;
+                && !isEffectiveNetworkSourceJumpInputHeld()
+                && sourceGroundContact() != SourceGaugeRuntime.Truth.NO;
         boolean eligibleHold = frame.available()
                 ? frame.consumerActive()
                 : hoverInput && isEffectiveNetworkSourceJumpInputHeld() && getRiderPlayer() != null
@@ -8895,7 +8905,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         lastCompatibilityJumpBudget=null;
         var unit = getUnitDefinition();
         Float discount = sourceCustomGaugeInputs.ba8();
-        if (unit != null && discount != null && (frame.available() || eligibleHold || flightRegeneration)) {
+        if (unit != null && discount != null && (frame.available() || eligibleHold || flightRegeneration || contactRegeneration)) {
             int mastered = switch (unit.getType()) {case SCISSORS->0;case ROCK->1;case PAPER->2;default->-1;};
             float debit = dev.capsulearena.movement.SourceJumpGaugeBudget.sourceDebit(
                     mastered, boostSystem.getDrainPerSecond() / 60f, discount);
@@ -10403,6 +10413,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             }
             try {
                 sourceMemberDispatchActive = true;sourceMemberDispatchSlot = slot;
+                sourceMemberDispatchAlternating = message.value() == 8;
                 for (int member = 0; member < nodes.size(); member++) {
                     sourceMemberDispatchPose = null;
                     boolean sourceNodeAbsent = false;
@@ -10453,7 +10464,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 }
             } finally {
                 sourceMemberDispatchActive = false;sourceMemberDispatchSlot = null;sourceMemberDispatchOrigin = null;
-                sourceMemberDispatchPose = null;sourceMemberDispatchVisualOnly = false;sourceMemberDispatchIndex = -1;
+                sourceMemberDispatchPose = null;sourceMemberDispatchVisualOnly = false;sourceMemberDispatchAlternating = false;sourceMemberDispatchIndex = -1;
             }
         }
 
@@ -12764,8 +12775,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 target!=null?target.getId():-1,snapshot!=null);
     }
 
-    /** Normal A7C9A0 supplies three false flags:6AD680 is an independent
-     * muzzle volume/list query even when weapon SpeedRate is positive. */
+    /** Normal A7C9A0 / 006B1550 -> 6AD680 geometry/list/feedback, never a Missile factory. */
     private void runSourceScriptMulti(WeaponSlot slot,dev.capsulearena.combat.SourceRangedScriptSession.FactoryRequest request) {
         var profile=dev.capsulearena.combat.SourceRangedMultiRuntime.require(slot.getSourceWeaponId());
         double units=ArenaMovementSpatialAdapter.SOURCE_WORLD_UNITS_PER_MINECRAFT_BLOCK;
@@ -12773,17 +12783,72 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         var rayDirection=dev.capsulearena.combat.SourceRangedScriptSceneAdapter.direction(request.ray().direction());
         Vec3 camera=position().add(rayPosition.x(),rayPosition.y(),rayPosition.z());
         Vec3 forward=new Vec3(rayDirection.x(),rayDirection.y(),rayDirection.z()).normalize();
-        Vec3 muzzle=sourceMuzzleOrigin(slot);float range=getSourceEffectiveWeaponRange(slot);
-        sourceMultiFactoryCount++;sourceMultiLastTargets.clear();sourceMultiLastPackets.clear();
         if(forward.lengthSqr()<1e-12)return; // No invented direction for a singular original ray.
+        Vec3 muzzle=sourceMuzzleOrigin(slot);
         var pick=traceCombatRay(slot,camera,forward,sourceScriptDispatchFar,muzzle,true);
         var selected=dev.capsulearena.combat.SourceRangedMultiRuntime.cameraPoint(sourceAimVector(muzzle),
                 sourceAimVector(pick.endpoint()),sourceAimVector(camera),sourceAimVector(forward),sourceScriptDispatchFar);
         Vec3 direction=new Vec3(selected.x(),selected.y(),selected.z()).subtract(muzzle).normalize();
+        executeSourceMultiVolume(slot,profile,muzzle,direction,false,false,request.node());
+    }
+
+    private boolean usesDirectVolumeBeam(WeaponSlot slot, boolean scopedManualShot) {
+        var profile = slot.getSourceProfile();
+        return slot.getDeliveryKind() != WeaponDeliveryKind.FUNNEL
+                && slot.getDeliveryKind() != WeaponDeliveryKind.MELEE
+                && slot.getDeliveryKind() != WeaponDeliveryKind.REMOTE_MELEE
+                && slot.getHitType().getSourceRaw() != 2
+                && profile.pierce() != 0
+                && (profile.collisionWidthRaw() > 0.0f || profile.collisionHeightRaw() > 0.0f)
+                && !(scopedManualShot && sourceMemberDispatchActive && sourceMemberDispatchAlternating);
+    }
+
+    private void runSourceDirectMulti(WeaponSlot slot, boolean scopedManualShot) {
+        var src = slot.getSourceProfile();
+        var profile = dev.capsulearena.combat.SourceRangedMultiRuntime.fromWeaponFields(
+                slot.getSourceWeaponId(), src.collisionWidthRaw(), src.collisionHeightRaw(),
+                src.pierce(), src.pierceRate(), src.projectileScaleRaw(), src.impactEffectPath());
+        Vec3 muzzle = sourceMuzzleOrigin(slot);
+        float sourceRange = getSourceEffectiveWeaponRange(slot);
+        int passengerId = getControllingPassenger() != null ? getControllingPassenger().getId() : -1;
+        boolean hasBotOverride = !level().isClientSide && practiceBotController != null && sourceScriptDispatchRequest == null;
+        Vec3 direction = null;
+        if (!hasBotOverride && cameraAimPosition != null && cameraAimPassengerId == passengerId
+                && tickCount - cameraAimTick <= dev.capsulearena.combat.SourceRangedAimRuntime.SNAPSHOT_MAX_AGE_TICKS) {
+            var pick = traceCombatRay(slot, cameraAimPosition, cameraAimDirection, cameraAimFar, muzzle, true);
+            var selected = dev.capsulearena.combat.SourceRangedMultiRuntime.cameraPoint(
+                    sourceAimVector(muzzle), sourceAimVector(pick.endpoint()),
+                    sourceAimVector(cameraAimPosition), sourceAimVector(cameraAimDirection), cameraAimFar);
+            Vec3 delta = new Vec3(selected.x(), selected.y(), selected.z()).subtract(muzzle);
+            if (delta.lengthSqr() > 1.0e-12) {
+                direction = delta.normalize();
+                cameraAimConvergenceCount++;
+                if (Boolean.getBoolean("capsulearena.tests.enabled")) {
+                    CapsuleArena.LOGGER.info("[Arena camera aim] owner={} weapon={} camera={} forward={} selected={} muzzle={} direction={} range={}",
+                            getId(), slot.getSourceWeaponId(), cameraAimPosition, cameraAimDirection,
+                            new Vec3(selected.x(), selected.y(), selected.z()), muzzle, direction, sourceRange);
+                }
+            }
+        }
+        if (direction == null) {
+            direction = sourceCameraMuzzleAimDirection(slot, muzzle, sourceRange);
+        }
+        boolean halveScopedBeam = scopedManualShot && slot.getHitType() == WeaponHitType.BEAM_ENERGY;
+        executeSourceMultiVolume(slot, profile, muzzle, direction, scopedManualShot, halveScopedBeam, "");
+    }
+
+    private void executeSourceMultiVolume(WeaponSlot slot, dev.capsulearena.combat.SourceRangedMultiRuntime.Profile profile,
+                                          Vec3 muzzle, Vec3 direction, boolean scopedManualShot,
+                                          boolean halveScopedBeam, String debugNode) {
+        double units=ArenaMovementSpatialAdapter.SOURCE_WORLD_UNITS_PER_MINECRAFT_BLOCK;
+        float range=getSourceEffectiveWeaponRange(slot);
+        sourceMultiFactoryCount++;sourceMultiLastTargets.clear();sourceMultiLastPackets.clear();
+        if(direction.lengthSqr()<1e-12)return;
+        direction=direction.normalize();
         Vec3 far=muzzle.add(direction.scale(range));
         var block=SourceLoadedTerrainClip.clip(level(),new ClipContext(muzzle,far,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,this));
         Vec3 end=block.getType()==HitResult.Type.MISS?far:block.getLocation();
-        var volume=dev.capsulearena.combat.SourceRangedMultiRuntime.volume(profile,sourceAimVector(muzzle),sourceAimVector(end));
+        var volume=dev.capsulearena.combat.SourceRangedMultiRuntime.volume(profile,sourceAimVector(muzzle),sourceAimVector(end),halveScopedBeam);
         var targets=sourceVolumeTargets(volume);
         // Native scene enumeration is unavailable. Declare deterministic MC
         // id order BEFORE the source12 cap/distance sort, never closest-first
@@ -12799,8 +12864,8 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         long carry=0;
         for(int id:selectedIds) {
             var target=byId.get(id);sourceMultiLastTargets.add(id);sourceMultiVictimCount++;
-            var reaction=SourceHitReactionProfile.fromRangedSlot(slot,false);
-            var packet=calculateSourceMultiPacket(slot,target,carry);carry=packet.carryAfter();sourceMultiLastPackets.add(packet);
+            var reaction=SourceHitReactionProfile.fromRangedSlot(slot,scopedManualShot);
+            var packet=calculateSourceMultiPacket(slot,target,carry,scopedManualShot);carry=packet.carryAfter();sourceMultiLastPackets.add(packet);
             rollSourceCustomCriticalRearm(target);
             var contact=multiRelease==null?null:new dev.capsulearena.combat.OrdinaryContactKey(multiRelease,hits.size()+1L,target.getUUID());
             hits.add(new CombatHit(target,ArenaStatAdapter.toMinecraftDamage(packet.reportedRaw()),direction,
@@ -12827,6 +12892,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         var trace=ModEntities.PROJECTILE.get().create(level());
         if(trace!=null){trace.configureSourceMultiBeam(this,slot,muzzle,end,
                 selectedIds.isEmpty()&&block.getType()!=HitResult.Type.MISS,profile.impactScaleRaw());
+            trace.setSourceManualSniperShot(scopedManualShot);
             trace.setSourceAttackMember(sourceMemberDispatchIndex,false);trace.setOrdinaryShotKey(multiRelease);
             // Nonpiercing Multi owns its one living endpoint on the common
             // trace; piercing Multi has separate per-recipient impact carriers.
@@ -12834,11 +12900,15 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             level().addFreshEntity(trace);}
         if(Boolean.getBoolean("capsulearena.tests.enabled"))CapsuleArena.LOGGER.info(
                 "[Arena Multi] owner={} weapon={} factory={} message={} node={} start={} end={} victims={} pierce={} scale={} confirmation=false",
-                getId(),slot.getSourceWeaponId(),sourceMultiFactoryCount,sourceScriptInvocationCount,request.node(),muzzle,end,
+                getId(),slot.getSourceWeaponId(),sourceMultiFactoryCount,sourceScriptInvocationCount,debugNode,muzzle,end,
                 sourceMultiLastTargets,profile.pierce(),profile.impactScaleRaw());
     }
 
     private dev.capsulearena.combat.SourceRangedMultiPacket.Delivery calculateSourceMultiPacket(WeaponSlot slot,LivingEntity target,long carry) {
+        return calculateSourceMultiPacket(slot,target,carry,false);
+    }
+
+    private dev.capsulearena.combat.SourceRangedMultiPacket.Delivery calculateSourceMultiPacket(WeaponSlot slot,LivingEntity target,long carry,boolean scopedManualShot) {
         var own=dev.capsulearena.combat.SourceMultiDamageInputs.resolve(getSourceCustomMovementSkillIds());
         var victim=target instanceof UnitEntity g?g:null;
         var resistance=victim!=null?victim.getSourceUnitSkillResistance():SourceUnitSkillModifier.resolveSelected(List.of());
@@ -12853,7 +12923,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         var rand=SourceEquipmentSkillRegistry.resolveAttackBasePacketDamage(getSourceEquipmentSkillId(),getHealth(),getMaxHealth(),Math.max(0,(int)targetValue),roll.rawValue());
         float scalar=isSourceAttackMaximizerActive()?1.15f:rand.appliedScalar();
         int direction=victim!=null?sourceAttackDirectionClass(victim):0;
-        var back=SourceEquipmentSkillRegistry.resolveSniperManualPacketDamage(getSourceEquipmentSkillId(),getHealth(),getMaxHealth(),0,false,victim!=null,direction);
+        var back=SourceEquipmentSkillRegistry.resolveSniperManualPacketDamage(scopedManualShot&&hasSourceSniperFeature(),0,scopedManualShot,victim!=null,direction);
         // The Multi chain (0x6AD680 -> 0x6952F0 -> 0x693F00) never reads the equipment Feature16
         // chance (+0xCC8/+0xCCC); only 6B2680's melee path does. 0x693F00's critical is the custom
         // feature 1 one-shot factor.
@@ -12864,8 +12934,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         boolean guard=false;int type=0,rate=0,modifier=0;
         if(victim!=null&&victim.getAttackFSM()!=null) {
             var g=victim.getAttackFSM().getGuardSystem();var p=g.getSourceProfile();type=p.shieldTypeRaw();rate=p.shieldRateRaw();
-            guard=g.isGuarding()?dev.capsulearena.combat.SourceShieldHitResolver.activeGuardAccepts(p,direction,slot.getHitType())
-                    :dev.capsulearena.combat.SourceShieldHitResolver.passiveShieldAccepts(p,victim.getWeaponSlot(),direction,slot.getHitType());
+            guard=g.acceptsSourceShieldHit(victim.getWeaponSlot(),direction,slot.getHitType());
             modifier=dev.capsulearena.combat.SourceMultiDamageInputs.resolve(victim.getSourceCustomMovementSkillIds()).shieldModifier();
         }
         int reported=dev.capsulearena.combat.SourceRangedMultiPacket.reported(predicted,guard,type,rate,modifier,slot.getSourceProfile().pierceRate());
@@ -12890,6 +12959,12 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         boolean scopedManualShot = attackFSM != null
                 && attackFSM.getCurrentState() == AttackState.SNIPER_ATTACK;
         boolean movingDelivery = usesMovingRangedDelivery(slot, scopedManualShot);
+        if (!movingDelivery && sourceScriptDispatchRequest == null
+                && !(sourceMemberDispatchActive && sourceMemberDispatchVisualOnly)
+                && usesDirectVolumeBeam(slot, scopedManualShot)) {
+            runSourceDirectMulti(slot, scopedManualShot);
+            return;
+        }
         // 006A7B30 computes camera point-minus-muzzle as the birth direction,
         // then passes the independent +200 target handle to SpawnProjectile.
         // A lock must not rotate that direction toward the actor's center.
@@ -13572,9 +13647,8 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             entityData.set(EQUIPMENT_CRITICAL_SEQUENCE,entityData.get(EQUIPMENT_CRITICAL_SEQUENCE)+1);
         }
         boolean guard=false;
-        if(victim!=null&&victim.getAttackFSM()!=null){var g=victim.getAttackFSM().getGuardSystem();var profile=g.getSourceProfile();
-            guard=g.isGuarding()?dev.capsulearena.combat.SourceShieldHitResolver.activeGuardAccepts(profile,direction,slot.getHitType())
-                    :dev.capsulearena.combat.SourceShieldHitResolver.passiveShieldAccepts(profile,victim.getWeaponSlot(),direction,slot.getHitType());}
+        if(victim!=null&&victim.getAttackFSM()!=null){var g=victim.getAttackFSM().getGuardSystem();
+            guard=g.acceptsSourceShieldHit(victim.getWeaponSlot(),direction,slot.getHitType());}
         return new dev.capsulearena.combat.SourceNormalDamagePacket.Delivery(predicted,reported,guard,basis,calculated,targetInteger,
                 roll.rawValue(),scalar,manual.modeRaw(),slot.getSourceProfile().pierceRate(),pierce);
     }
@@ -14285,11 +14359,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         var guard = victim.getAttackFSM().getGuardSystem();
         int direction = SourceFunnelLinkedTargetRuntime.resolveDirectionClass(
                 sourceAttackDirectionClass(victim), victim.isSourceFunnelLinkedTarget());
-        return guard.isGuarding()
-                ? dev.capsulearena.combat.SourceShieldHitResolver.activeGuardAccepts(
-                        guard.getSourceProfile(), direction, slot.getHitType())
-                : dev.capsulearena.combat.SourceShieldHitResolver.passiveShieldAccepts(
-                        guard.getSourceProfile(), victim.getAttackFSM().getActiveSlot(), direction, slot.getHitType());
+        return guard.acceptsSourceShieldHit(victim.getAttackFSM().getActiveSlot(), direction, slot.getHitType());
     }
 
     /** 6958E0/696BF0/698080: nonempty Weapon+120, local creator type9,
@@ -14618,9 +14688,8 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         int raw=dev.capsulearena.combat.SourceNormalDamagePacket.finish(integer,scalar,1,mode,critical,false,
                 dev.capsulearena.combat.SourceNormalDamagePacket.Precision.D3D24);
         recordAttackPacketTelemetry(new SourceCombatItemWeaponRuntime.PacketDamage(Math.max(0,integer),raw,roll.rawValue(),base.ordinaryScalar(),scalar,max));
-        boolean guard=false;if(victim!=null&&victim.getAttackFSM()!=null){var g=victim.getAttackFSM().getGuardSystem();var profile=g.getSourceProfile();
-            guard=g.isGuarding()?dev.capsulearena.combat.SourceShieldHitResolver.activeGuardAccepts(profile,direction,slot.getHitType())
-                    :dev.capsulearena.combat.SourceShieldHitResolver.passiveShieldAccepts(profile,victim.getWeaponSlot(),direction,slot.getHitType());}
+        boolean guard=false;if(victim!=null&&victim.getAttackFSM()!=null){var g=victim.getAttackFSM().getGuardSystem();
+            guard=g.acceptsSourceShieldHit(victim.getWeaponSlot(),direction,slot.getHitType());}
         var packet=new dev.capsulearena.combat.SourceActorDamagePacket.Delivery(raw,raw,guard,direction,mode,getId(),creditedOwner.getId(),
                 actorId,origin.bankIndex(),origin.slot(),origin.weaponId(),basis,calculated,integer,roll.rawValue(),scalar,pierce,victim==null?1:getSourceDamageAffinity(victim),contactKey);
         if(observeActor)dev.capsulearena.test.ArenaActorPacketClientTrace.computed(this,target,slot,packet,actorPosition,actorFacing,
