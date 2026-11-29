@@ -3,6 +3,7 @@ package dev.capsulearena.client;
 import dev.capsulearena.CapsuleArena;
 import dev.capsulearena.ModItems;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.model.ModelBakery;
 import net.minecraft.client.resources.model.ModelResourceLocation;
 import net.minecraft.resources.FileToIdConverter;
@@ -32,12 +33,24 @@ public final class MechSpawnItemModels {
                 java.util.stream.Stream.of(ModItems.UNIT_SPAWNER.getId()),
                 ModItems.PACKAGED_MECH_ITEMS.values().stream().map(item -> item.getId()));
         itemIds.forEach(itemId -> {
-            var source = ModelResourceLocation.standalone(
-                    ResourceLocation.fromNamespaceAndPath(itemId.getNamespace(), HEAD_MODEL_PATH + itemId.getPath()));
+            var source = headModel(itemId);
             var head = models.get(source);
             if (head != null && head != missing) {
                 models.put(ModelResourceLocation.inventory(itemId), head);
             }
         });
+    }
+
+    /** The same baked head sprite that the mech's inventory item uses. */
+    public static TextureAtlasSprite headSprite(String unitId) {
+        var manager = Minecraft.getInstance().getModelManager();
+        var itemId = ResourceLocation.fromNamespaceAndPath(CapsuleArena.MODID, "mech_" + unitId);
+        var head = manager.getModel(headModel(itemId));
+        return head == manager.getMissingModel() ? null : head.getParticleIcon();
+    }
+
+    private static ModelResourceLocation headModel(ResourceLocation itemId) {
+        return ModelResourceLocation.standalone(
+                ResourceLocation.fromNamespaceAndPath(itemId.getNamespace(), HEAD_MODEL_PATH + itemId.getPath()));
     }
 }

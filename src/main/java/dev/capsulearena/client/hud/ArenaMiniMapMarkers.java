@@ -5,16 +5,17 @@ import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import dev.capsulearena.client.MechSpawnItemModels;
 import dev.capsulearena.entity.UnitEntity;
 import dev.capsulearena.hud.ArenaBattleHudRenderPlan.MiniMapTerrainCommand;
 import dev.capsulearena.hud.ArenaBattleHudRenderPlan.RadarContactCommand;
 import dev.capsulearena.hud.ArenaMiniMapTerrainPlan;
 import dev.capsulearena.hud.ArenaRadarProjection;
-import dev.capsulearena.hud.SourceUnitCatalog;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -30,11 +31,11 @@ import java.util.UUID;
 final class ArenaMiniMapMarkers {
     private static final int PILOT_FILL = 0xFFF4FFFA;
     private static final int PILOT_OUTLINE = 0xFF18362E;
-    private static final int CONTACT_OUTLINE = 0xFF242321;
     private static final int ALLY_FRAME = 0xFF63ECB6;
     private static final int ENEMY_FRAME = 0xFFFF5757;
     private static final int LOCK_FRAME = 0xFFFFCB62;
     private static final int ICON_SIZE = 17;
+    private static final int MECH_HEAD_SIZE = 20;
     private static final int PORTRAIT_UPDATE_TICKS = 20;
 
     private static UnitEntity pilot;
@@ -52,7 +53,7 @@ final class ArenaMiniMapMarkers {
     private static List<LivingEntity> contacts = List.of();
     private static final Map<Integer, UUID> eligible = new HashMap<>();
     private static final Map<Integer, JourneyMapIcon> journeyMapIcons = new HashMap<>();
-    private static final Map<String, Optional<Portrait>> unitPortraits = new HashMap<>();
+    private static final Map<String, Optional<TextureAtlasSprite>> unitHeadSprites = new HashMap<>();
 
     private ArenaMiniMapMarkers() {}
 
@@ -133,7 +134,7 @@ final class ArenaMiniMapMarkers {
         contacts = List.of();
         eligible.clear();
         journeyMapIcons.clear();
-        unitPortraits.clear();
+        unitHeadSprites.clear();
     }
 
     static void drawPilot(GuiGraphics graphics, MiniMapTerrainCommand terrain, UnitEntity owner) {
@@ -163,36 +164,38 @@ final class ArenaMiniMapMarkers {
     }
 
     private static boolean drawPortrait(GuiGraphics graphics, Entity entity, int x, int y, int frame) {
-        var minecraft = Minecraft.getInstance();
-        Portrait portrait = null;
-        DynamicTexture borrowed = null;
         if (entity instanceof UnitEntity unit) {
-            portrait = unitPortraits.computeIfAbsent(unit.getUnitId(), ArenaMiniMapMarkers::unitPortrait).orElse(null);
-        } else {
-            var icon = journeyMapPortrait(entity);
-            if (icon == null) return false;
-            borrowed = icon.borrowed();
-            if (borrowed != null && borrowed.getPixels() == null) return false;
-            if (borrowed == null) {
-                ResourceLocation resource = icon.resource();
-                if (minecraft.getTextureManager().getTexture(resource, null) == null
-                        && minecraft.getResourceManager().getResource(resource).isEmpty()) return false;
-                portrait = new Portrait(resource, 0, 0, ICON_SIZE, ICON_SIZE, ICON_SIZE, ICON_SIZE);
-            }
+            var head = unitHeadSprites.computeIfAbsent(unit.getUnitId(),
+                    id -> Optional.ofNullable(MechSpawnItemModels.headSprite(id))).orElse(null);
+            if (head == null) return false;
+            int left = x - MECH_HEAD_SIZE / 2;
+            int top = y - MECH_HEAD_SIZE / 2;
+            graphics.blit(left, top, 0, MECH_HEAD_SIZE, MECH_HEAD_SIZE, head);
+            drawAccent(graphics, x, top + MECH_HEAD_SIZE, frame);
+            return true;
         }
-        if (portrait == null && borrowed == null) return false;
 
+        var icon = journeyMapPortrait(entity);
+        if (icon == null) return false;
         int left = x - ICON_SIZE / 2;
         int top = y - ICON_SIZE / 2;
-        graphics.fill(left - 2, top - 2, left + ICON_SIZE + 2, top + ICON_SIZE + 2, CONTACT_OUTLINE);
-        graphics.fill(left - 1, top - 1, left + ICON_SIZE + 1, top + ICON_SIZE + 1, frame);
-        if (borrowed != null) {
-            blitBorrowed(graphics, borrowed, left, top);
+        if (icon.borrowed() != null) {
+            if (icon.borrowed().getPixels() == null) return false;
+            blitBorrowed(graphics, icon.borrowed(), left, top);
         } else {
-            graphics.blit(portrait.texture(), left, top, ICON_SIZE, ICON_SIZE, portrait.u(), portrait.v(),
-                    portrait.width(), portrait.height(), portrait.textureWidth(), portrait.textureHeight());
+            var minecraft = Minecraft.getInstance();
+            ResourceLocation resource = icon.resource();
+            if (minecraft.getTextureManager().getTexture(resource, null) == null
+                    && minecraft.getResourceManager().getResource(resource).isEmpty()) return false;
+            graphics.blit(resource, left, top, 0, 0, ICON_SIZE, ICON_SIZE, ICON_SIZE, ICON_SIZE);
         }
+        drawAccent(graphics, x, top + ICON_SIZE, frame);
         return true;
+    }
+
+    private static void drawAccent(GuiGraphics graphics, int centerX, int y, int color) {
+        graphics.fill(centerX - 5, y, centerX + 6, y + 3, PILOT_OUTLINE);
+        graphics.fill(centerX - 4, y + 1, centerX + 5, y + 2, color);
     }
 
     private static void blitBorrowed(GuiGraphics graphics, DynamicTexture borrowed, int left, int top) {
@@ -215,26 +218,6 @@ final class ArenaMiniMapMarkers {
         }
     }
 
-    private static Optional<Portrait> unitPortrait(String unitId) {
-        var catalogue = SourceUnitCatalog.world();
-        var entry = catalogue.entry(Integer.parseInt(unitId));
-        if (entry == null) return Optional.empty();
-        var frame = catalogue.library().sprite(entry.nonzeroNodeFlagSprite()).frames().getFirst();
-        var texture = catalogue.library().texture(frame.texturePath());
-        if (texture == null) return Optional.empty();
-        var location = ResourceLocation.parse(texture.resource());
-        if (Minecraft.getInstance().getResourceManager().getResource(location).isEmpty()) return Optional.empty();
-        int width = Math.round(Math.abs(frame.u1() - frame.u0()) * texture.width());
-        int height = Math.round(Math.abs(frame.v1() - frame.v0()) * texture.height());
-        if (width == 0 || height == 0) return Optional.empty();
-        return Optional.of(new Portrait(location,
-                Math.min(frame.u0(), frame.u1()) * texture.width(),
-                Math.min(frame.v0(), frame.v1()) * texture.height(),
-                width, height, texture.width(), texture.height()));
-    }
-
     private record JourneyMapIcon(UUID entityId, ResourceLocation resource, DynamicTexture borrowed) {}
 
-    private record Portrait(ResourceLocation texture, float u, float v, int width, int height,
-                            int textureWidth, int textureHeight) {}
 }
