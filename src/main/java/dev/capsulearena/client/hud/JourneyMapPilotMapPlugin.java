@@ -6,6 +6,7 @@ import journeymap.api.v2.client.IClientAPI;
 import journeymap.api.v2.client.IClientPlugin;
 import journeymap.api.v2.client.display.Context;
 import journeymap.api.v2.common.JourneyMapPlugin;
+import journeymap.api.v2.common.event.ClientEventRegistry;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
@@ -23,6 +24,11 @@ public final class JourneyMapPilotMapPlugin implements IClientPlugin {
 
     @Override
     public void initialize(IClientAPI api) {
+        ClientEventRegistry.ENTITY_RADAR_UPDATE_EVENT.subscribe(getModId(), event -> {
+            var wrapped = event.getWrappedEntity();
+            var entity = wrapped.getEntityRef().get();
+            if (entity != null) ArenaMiniMapMarkers.observeJourneyMapIcon(entity, wrapped.getEntityIconLocation());
+        });
         ArenaPilotMapTiles.install(new ArenaPilotMapTiles.Provider() {
             @Override
             public List<ArenaPilotMapTiles.Region> partition(ArenaPilotMapTiles.Region bounds) {

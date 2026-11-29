@@ -1,4 +1,8 @@
 {
+  "capsulearena.configuration.minimap.mechs": "Show Capsule Arena mechs",
+  "capsulearena.configuration.minimap.hostileMobs": "Show hostile mobs",
+  "capsulearena.configuration.minimap.players": "Show players on foot",
+  "capsulearena.configuration.minimap.otherMobs": "Show other creatures",
   "itemGroup.capsulearena.arena": "Capsule Arena",
   "capsulearena.figure.instructions": "Right click to rotate. Sneak and right click to collect.",
   "capsulearena.figure.pose_fallback": "Displayed in the final idle pose.",

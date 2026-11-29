@@ -17,6 +17,7 @@ import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import dev.capsulearena.client.ClientSetup;
 import dev.capsulearena.client.ArenaShaders;
+import dev.capsulearena.client.hud.ArenaMiniMapSettings;
 import dev.capsulearena.command.ArenaCommands;
 import dev.capsulearena.data.UnitDataReloadListener;
 import dev.capsulearena.entity.UnitEntity;
@@ -84,6 +85,7 @@ public class CapsuleArena {
 
         // Register client-side renderers and reload listeners (only on physical client)
         if (FMLEnvironment.dist == Dist.CLIENT) {
+            ArenaMiniMapSettings.register(modContainer);
             modEventBus.addListener(ClientSetup::onRegisterRenderers);
             modEventBus.addListener(dev.capsulearena.client.collectible.FigureRenderer::register);
             modEventBus.addListener(dev.capsulearena.client.collectible.FigureRenderer::reload);

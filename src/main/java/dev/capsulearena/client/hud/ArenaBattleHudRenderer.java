@@ -143,10 +143,7 @@ public final class ArenaBattleHudRenderer {
     private static void renderSourceHud(
             GuiGraphics graphics, UnitEntity entity, float partialTick) {
         Minecraft minecraft = Minecraft.getInstance();
-        ArenaBattleHudState state = minecraft.level != null
-                ? ArenaBattleHudState.capture(
-                        entity, minecraft.level.entitiesForRendering())
-                : ArenaBattleHudState.capture(entity);
+        ArenaBattleHudState state = ArenaBattleHudState.capture(entity, ArenaMiniMapMarkers.contacts(entity));
         ArenaBattleHudLayout.Viewport viewport = ArenaBattleHudLayout.fit(
                 (float) (minecraft.getWindow().getWidth() / minecraft.getWindow().getGuiScale()),
                 (float) (minecraft.getWindow().getHeight() / minecraft.getWindow().getGuiScale()),
@@ -201,12 +198,13 @@ public final class ArenaBattleHudRenderer {
         }
         for (ArenaBattleHudRenderPlan.RadarContactCommand command
                 : plan.radarContacts()) {
-            blitRadarContactAnchored(graphics, viewport, command);
+            blitRadarContactAnchored(graphics, viewport, command,
+                    minecraft.level == null ? null : minecraft.level.getEntity(command.entityId()));
         }
         if (plan.miniMapTerrain().mode() == ArenaBattleHudRenderPlan.MiniMapMode.NORMAL) {
             pushSourceTransform(graphics.pose(), viewport, ArenaBattleHudLayout.Anchor.TOP_RIGHT);
             try {
-                ArenaMiniMapMarkers.drawPilot(graphics, plan.miniMapTerrain(), state.worldX(), state.worldZ());
+                ArenaMiniMapMarkers.drawPilot(graphics, plan.miniMapTerrain(), entity);
             } finally {
                 graphics.pose().popPose();
             }
@@ -226,10 +224,12 @@ public final class ArenaBattleHudRenderer {
 
     public static void reloadTerrainSamples() {
         MINI_MAP_TERRAIN.clearSamples();
+        ArenaMiniMapMarkers.clear();
     }
 
     public static void releasePilotMap() {
         MINI_MAP_TERRAIN.close();
+        ArenaMiniMapMarkers.clear();
     }
 
     public static boolean hasPilotMapResources() {
@@ -499,11 +499,13 @@ public final class ArenaBattleHudRenderer {
 
     private static void blitRadarContactAnchored(
             GuiGraphics graphics, ArenaBattleHudLayout.Viewport viewport,
-            ArenaBattleHudRenderPlan.RadarContactCommand command) {
+            ArenaBattleHudRenderPlan.RadarContactCommand command, net.minecraft.world.entity.Entity entity) {
         pushSourceTransform(graphics.pose(), viewport,
                 ArenaBattleHudLayout.Anchor.TOP_RIGHT);
         try {
-            blitRadarContact(graphics, command);
+            if (!ArenaMiniMapMarkers.drawContactPortrait(graphics, entity, command)) {
+                blitRadarContact(graphics, command);
+            }
         } finally {
             graphics.pose().popPose();
         }
