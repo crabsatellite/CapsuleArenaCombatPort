@@ -150,8 +150,11 @@ public final class ArenaBareMetalInputLifecycleTest {
         if(state==AttackState.SPECIAL_MAP_WEAPON_COMBO) {
             if(g.getSourceCameraInputScale()!=18)return fail("map combo lost its native scale18");
             if(g.getSourceMapAttackPointCount()==0 && !g.isSourceCameraInputEnabled()) {
-                float yaw=Minecraft.getInstance().player.getYRot();inject(17);
-                if(Minecraft.getInstance().player.getYRot()!=yaw)return fail("map startup accepted disabled mouse input");
+                boolean pilotEnabled = g.isPilotCameraInputEnabled();
+                float yaw = Minecraft.getInstance().player.getYRot();
+                inject(17);
+                boolean turned = Minecraft.getInstance().player.getYRot() != yaw;
+                if (turned != pilotEnabled) return fail("map startup mouse input disagreed with the pilot camera gate");
             }
             if(g.getSourceMapAttackPointCount()>0) {
                 if(!g.isSourceCameraInputEnabled())return fail("map first attack point did not enable input");

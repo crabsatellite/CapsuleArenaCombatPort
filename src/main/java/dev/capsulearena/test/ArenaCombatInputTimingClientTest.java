@@ -34,6 +34,7 @@ public final class ArenaCombatInputTimingClientTest {
     public static final String SCENARIO = "runtime_input_local_combat_timing";
     public static final String TARGET_LOST = "runtime_input_local_combat_target_lost";
     public static final String MAP_CAMERA = "runtime_input_local_combat_map_camera";
+    public static final String RANGED_SPECIAL_CAMERA = "runtime_input_local_ranged_special_camera";
     public static final String SCOPE_CAMERA = "runtime_input_local_scope_camera";
     public static final String SCOPE_EXIT = "runtime_input_local_scope_exit";
     public static final String SCOPE_DENIED = "runtime_input_local_scope_denied";
@@ -42,10 +43,10 @@ public final class ArenaCombatInputTimingClientTest {
     private static CountDownLatch releaseServer;
     private static boolean predictedAttack, initialCameraInputEnabled;
     private static long pressedAt;
-    private static boolean mapWeapon, scope, scopeExit, scopeDenied, preparedScope;
+    private static boolean mapWeapon, rangedSpecial, scope, scopeExit, scopeDenied, preparedScope;
     private static int scopeSequenceBefore;
     private static float initialScopeFov;
-    private static int mapAttackFrame;
+    private static int mapAttackFrame, rangedAttackUpdate, disableSequenceBefore;
     private static CameraPacketGate cameraGate;
     private static int cameraHeldTicks;
     private static Vec3 beforeMeleePosition;
@@ -60,7 +61,8 @@ public final class ArenaCombatInputTimingClientTest {
 
     public static boolean handles(String scenario) {
         return SCENARIO.equals(scenario) || TARGET_LOST.equals(scenario) || MAP_CAMERA.equals(scenario)
-                || SCOPE_CAMERA.equals(scenario) || SCOPE_EXIT.equals(scenario) || SCOPE_DENIED.equals(scenario);
+                || RANGED_SPECIAL_CAMERA.equals(scenario) || SCOPE_CAMERA.equals(scenario)
+                || SCOPE_EXIT.equals(scenario) || SCOPE_DENIED.equals(scenario);
     }
 
     public static void resetForBatch(String scenario) {
@@ -72,6 +74,7 @@ public final class ArenaCombatInputTimingClientTest {
         initialCameraInputEnabled = false;
         pressedAt = 0;
         mapWeapon = MAP_CAMERA.equals(scenario) || Boolean.getBoolean("capsulearena.tests.localCombatMapTiming");
+        rangedSpecial = RANGED_SPECIAL_CAMERA.equals(scenario);
         scopeExit = SCOPE_EXIT.equals(scenario);
         scopeDenied = SCOPE_DENIED.equals(scenario);
         scope = SCOPE_CAMERA.equals(scenario) || scopeExit || scopeDenied;
@@ -100,9 +103,11 @@ public final class ArenaCombatInputTimingClientTest {
                     generation = request.generation();
                     PacketDistributor.sendToServer(request);
                 } else {
-                    var request = mapWeapon
-                            ? new BareMetalCombatFixturePayload("10005", "special_map_weapon")
-                            : new BareMetalCombatFixturePayload("10001", "normal_melee_side");
+                    var request = rangedSpecial
+                            ? new BareMetalCombatFixturePayload(System.getProperty("capsulearena.tests.rangedSpecialUnit", "10002"),
+                                    "special_ranged")
+                            : mapWeapon ? new BareMetalCombatFixturePayload("10005", "special_map_weapon")
+                                        : new BareMetalCombatFixturePayload("10001", "normal_melee_side");
                     generation = request.generation();
                     PacketDistributor.sendToServer(request);
                 }
@@ -132,12 +137,23 @@ public final class ArenaCombatInputTimingClientTest {
                 }
                 scopeSequenceBefore = owner.getSourceCameraScopeSequence();
                 initialCameraInputEnabled = owner.isSourceCameraInputEnabled();
-                if (mapWeapon) {
+                if (rangedSpecial) {
+                    if (!initialCameraInputEnabled || owner.getSourceSp() < 30000) return null;
+                    var timing = owner.getAttackFSM().getWeaponSlot(inputSlot()).getSourceRangedPreparationTiming("sp_ranged_combo", 1);
+                    if (timing == null) return fail("ranged special has no authored preparation clock");
+                    rangedAttackUpdate = timing.messages().stream().filter(message -> message.value() == 1)
+                            .mapToInt(message -> message.sourceUpdate()).findFirst().orElse(-1);
+                    if (rangedAttackUpdate < 1) return fail("ranged special has no authored attack point");
+                    disableSequenceBefore = owner.getSourceCameraDisableSequence();
+                    cameraGate = installCameraGate(mc, owner, false);
+                    if (cameraGate == null) return fail("could not hook the isolated client's camera packet");
+                    ArenaRuntimeTests.pressPrimaryAttack(10);
+                } else if (mapWeapon) {
                     var slot = owner.getAttackFSM().getWeaponSlot(3);
                     var timing = SourceMapWeaponTiming.find(owner.getUnitId(), slot);
                     if (timing == null) return fail("map weapon has no source attack-point data");
                     mapAttackFrame = timing.attackPointFrames().getFirst();
-                    cameraGate = installCameraGate(mc, owner);
+                    cameraGate = installCameraGate(mc, owner, true);
                     if (cameraGate == null) return fail("could not hook the isolated client's camera packet");
                     ArenaRuntimeTests.pressPrimaryAttack(10);
                 } else {
@@ -146,6 +162,7 @@ public final class ArenaCombatInputTimingClientTest {
                 advance();
             }
             case 3 -> {
+                if (rangedSpecial) return observeLocalRangedSpecial(owner);
                 if (mapWeapon) return waitForMapAttackPoint(owner);
                 if (!serverWaiting || owner == null) return null;
                 pressedAt = System.nanoTime();
@@ -161,6 +178,7 @@ public final class ArenaCombatInputTimingClientTest {
                 advance();
             }
             case 4 -> {
+                if (rangedSpecial) return observeServerRangedSpecial(owner);
                 if (mapWeapon) return observeLocalMapPlayback(owner);
                 if (scope) return observeScopeBeforeConfirmation(owner);
                 if (!serverWaiting || owner == null) return fail("server resumed before local observation");
@@ -230,7 +248,7 @@ public final class ArenaCombatInputTimingClientTest {
     }
 
     private static int inputSlot() {
-        return scope ? 2 : mapWeapon ? 3 : 0;
+        return scope ? 2 : mapWeapon || rangedSpecial ? 3 : 0;
     }
 
     private static Integer observeScopeBeforeConfirmation(UnitEntity owner) {
@@ -338,6 +356,32 @@ public final class ArenaCombatInputTimingClientTest {
         return 0;
     }
 
+    private static Integer observeLocalRangedSpecial(UnitEntity owner) {
+        if (owner == null || !cameraGate.held || owner.getSourceCameraDisableSequence() == disableSequenceBefore)
+            return null;
+        var clock = UnitMeshRenderer.rangedPreparationClock(owner);
+        if (clock == null || clock.drawSourceUpdates() < rangedAttackUpdate) return null;
+        if (!owner.isSourceCameraInputEnabled()) return fail("authoritative camera disable escaped the delay fixture");
+        boolean localEnabled = owner.isPilotCameraInputEnabled();
+        float rate = sampleMouseYawRate();
+        if (localEnabled != (Math.abs(rate) > 0.0001f)) return fail("mouse disagreed with the local camera gate");
+        predictedAttack = !localEnabled;
+        ArenaEvidenceCapture.still("ranged-special-before-disable-packet");
+        CapsuleArena.LOGGER.info("[Arena combat input timing] ranged special before camera packet: update={} attackPointUpdate={} state={} localEnabled={} yawRate={}",
+                clock.drawSourceUpdates(), rangedAttackUpdate, owner.getSyncedAttackFsmState(), localEnabled, rate);
+        cameraGate.replay();
+        advance();
+        return null;
+    }
+
+    private static Integer observeServerRangedSpecial(UnitEntity owner) {
+        if (owner == null || cameraGate.held || owner.isSourceCameraInputEnabled()) return null;
+        if (Math.abs(sampleMouseYawRate()) > 0.0001f) return fail("confirmed camera disable accepted mouse motion");
+        ArenaEvidenceCapture.still("ranged-special-after-disable-packet");
+        clearInput();
+        return predictedAttack ? 0 : fail("ranged special camera waited for the server camera-disable packet");
+    }
+
     private static Integer waitForMapAttackPoint(UnitEntity owner) {
         if (owner == null || !cameraGate.held || owner.getSourceMapAttackPointCount() == 0)
             return null;
@@ -413,7 +457,7 @@ public final class ArenaCombatInputTimingClientTest {
         ArenaRuntimeTests.releasePrimaryAttack();
     }
 
-    private static CameraPacketGate installCameraGate(Minecraft mc, UnitEntity owner) {
+    private static CameraPacketGate installCameraGate(Minecraft mc, UnitEntity owner, boolean holdEnabled) {
         if (mc.getSingleplayerServer() == null || mc.getConnection() == null) return null;
         try {
             var field = UnitEntity.class.getDeclaredField("CAMERA_INPUT_ENABLED");
@@ -423,7 +467,7 @@ public final class ArenaCombatInputTimingClientTest {
             Channel channel = connection.channel();
             var ctx = channel.pipeline().context(connection);
             if (ctx == null) return null;
-            var gate = new CameraPacketGate(channel, owner.getId(), cameraDataId);
+            var gate = new CameraPacketGate(channel, owner.getId(), cameraDataId, holdEnabled);
             channel.pipeline().addBefore(ctx.name(), "arena_test_camera_data_delay", gate);
             return gate;
         } catch (ReflectiveOperationException error) {
@@ -432,18 +476,20 @@ public final class ArenaCombatInputTimingClientTest {
         }
     }
 
-    /** Delays only the test pilot's view-input enable field. The session and renderer keep running. */
+    /** Delays only the chosen view-input field. The session and renderer keep running. */
     private static final class CameraPacketGate extends ChannelInboundHandlerAdapter {
         private final Channel channel;
         private final int entityId, fieldId;
+        private final boolean holdEnabled;
         private boolean sawDisabled;
         private final List<ClientboundSetEntityDataPacket> delayed = new ArrayList<>();
         private volatile boolean held;
 
-        CameraPacketGate(Channel channel, int entityId, int fieldId) {
+        CameraPacketGate(Channel channel, int entityId, int fieldId, boolean holdEnabled) {
             this.channel = channel;
             this.entityId = entityId;
             this.fieldId = fieldId;
+            this.holdEnabled = holdEnabled;
         }
 
         @Override
@@ -453,10 +499,11 @@ public final class ArenaCombatInputTimingClientTest {
                 return;
             }
             var all = packet.packedItems();
-            var enabled = all.stream().filter(item -> item.id() == fieldId && Boolean.TRUE.equals(item.value())).toList();
-            if (sawDisabled && !enabled.isEmpty()) {
+            var selected = all.stream().filter(item -> item.id() == fieldId
+                    && Boolean.valueOf(holdEnabled).equals(item.value())).toList();
+            if ((!holdEnabled || sawDisabled) && !selected.isEmpty()) {
                 var remaining = all.stream().filter(item -> item.id() != fieldId).toList();
-                delayed.add(new ClientboundSetEntityDataPacket(entityId, enabled));
+                delayed.add(new ClientboundSetEntityDataPacket(entityId, selected));
                 held = true;
                 if (!remaining.isEmpty()) context.fireChannelRead(new ClientboundSetEntityDataPacket(entityId, remaining));
                 return;

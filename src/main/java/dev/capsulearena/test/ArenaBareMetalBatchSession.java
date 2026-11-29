@@ -941,7 +941,7 @@ public final class ArenaBareMetalBatchSession {
             case ArenaReleasedBoostJumpClientTest.SCENARIO -> ArenaReleasedBoostJumpClientTest.tick();
             case ArenaOrdinaryJumpMovementClientTest.SCENARIO -> ArenaOrdinaryJumpMovementClientTest.tick();
             case ArenaCombatInputTimingClientTest.SCENARIO, ArenaCombatInputTimingClientTest.TARGET_LOST,
-                    ArenaCombatInputTimingClientTest.MAP_CAMERA,
+                    ArenaCombatInputTimingClientTest.MAP_CAMERA, ArenaCombatInputTimingClientTest.RANGED_SPECIAL_CAMERA,
                     ArenaCombatInputTimingClientTest.SCOPE_CAMERA, ArenaCombatInputTimingClientTest.SCOPE_EXIT,
                     ArenaCombatInputTimingClientTest.SCOPE_DENIED -> ArenaCombatInputTimingClientTest.tick();
             case ArenaBareMetalHudRenderTest.SKILL_PROGRESS_SCENARIO -> ArenaBareMetalHudRenderTest.tick();

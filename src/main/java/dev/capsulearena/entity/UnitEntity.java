@@ -2193,6 +2193,9 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
 
     private record LocalMapCameraResume(int rider, String form, int playback, int disableSequence, int resumeTick) {}
     private LocalMapCameraResume localMapCameraResume;
+    private record LocalRangedCameraPoint(int rider, String form, int playback, int slot,
+                                          int firstSourceUpdate, int observedClientTick, int attackPoint) {}
+    private LocalRangedCameraPoint localRangedCameraPoint;
 
     /**
      * Map combo's first authored attack point re-enables input (6C73B0).
@@ -2218,7 +2221,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     }
 
     public boolean isPilotCameraInputEnabled() {
-        if (isSourceCameraInputEnabled()) return true;
+        if (isSourceCameraInputEnabled()) return !passedLocalRangedCameraPoint();
         var resume = localMapCameraResume;
         var pilot = getRiderPlayer();
         return level().isClientSide && resume != null && isControlledByLocalInstance()
@@ -2229,6 +2232,45 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 && resume.playback() == getCombatPlaybackSequence()
                 && resume.disableSequence() == getSourceCameraDisableSequence()
                 && tickCount >= resume.resumeTick();
+    }
+
+    /** The admitted ranged preparation's first ATTACK_POINT closes pilot view input (6BFC60). */
+    private boolean passedLocalRangedCameraPoint() {
+        var pilot = getRiderPlayer();
+        if (!level().isClientSide || !isControlledByLocalInstance() || pilot == null || !isAlive()
+                || !isSourceMatchCombatActive() || isSourceReactionMovementLocked() || isSourceRespawning()
+                || getSyncedAttackFsmState() != AttackState.SPECIAL_RANGED_ATTACK
+                || !"sp_ranged_combo".equals(getCombatAnimationToken()) || attackFSM == null) {
+            localRangedCameraPoint = null;
+            return false;
+        }
+        int observedUpdate = getReplicatedCombatAnimationSourceUpdates();
+        if (observedUpdate < 0) return false;
+        int slotIndex = getCombatActiveSlot();
+        int playback = getCombatPlaybackSequence();
+        String form = getUnitId();
+        float partialTick = net.minecraft.client.Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false);
+        double clientTick = tickCount + (double) partialTick;
+        var point = localRangedCameraPoint;
+        if (point == null || point.rider() != pilot.getId() || !point.form().equals(form)
+                || point.playback() != playback || point.slot() != slotIndex) {
+            var slot = attackFSM.getWeaponSlot(slotIndex);
+            String token = getCombatAnimationToken();
+            if (slot == null || getCombatAnimationId() == null
+                    || !getCombatAnimationId().equals(slot.getAnimationId(token))) return false;
+            var timing = slot.getSourceRangedPreparationTiming(token, getSourceCombatAnimationPlaybackRate());
+            if (timing == null) return false;
+            int attackPoint = timing.messages().stream().filter(message -> message.value() == 1)
+                    .mapToInt(SourceActionTiming.Message::sourceUpdate).findFirst().orElse(-1);
+            if (attackPoint < 0) return false;
+            point = new LocalRangedCameraPoint(pilot.getId(), form, playback, slotIndex, observedUpdate, tickCount, attackPoint);
+            localRangedCameraPoint = point;
+        }
+        double localUpdate = point.firstSourceUpdate()
+                + (clientTick - point.observedClientTick()) * ArenaTimebase.SOURCE_UPDATES_PER_SECOND
+                    / ArenaTimebase.MINECRAFT_TICKS_PER_SECOND;
+        return Math.max(localUpdate, SourceActionTiming.clientDrawSourceUpdates(observedUpdate, partialTick))
+                >= point.attackPoint();
     }
 
     public float getSourceCameraInputScale() {return entityData.get(CAMERA_INPUT_SCALE);}
