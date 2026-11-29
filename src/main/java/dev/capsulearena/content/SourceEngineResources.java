@@ -30,9 +30,26 @@ import java.util.Map;
 public final class SourceEngineResources {
     public record Size(int width, int height) {}
 
+    public record MobContactEffect(String impactEffectPath, float impactScaleRaw) {
+        public MobContactEffect {
+            if (impactEffectPath == null || impactEffectPath.isBlank()
+                    || !Float.isFinite(impactScaleRaw) || impactScaleRaw < 0) {
+                throw new IllegalArgumentException("invalid Minecraft mob contact effect");
+            }
+        }
+    }
+
     public record Table(Map<String, String> sounds, Map<String, String> effects, Map<String, String> models,
                         Map<String, String> textures, Map<String, String> panels, Map<String, Size> textureSizes,
-                        int skillActivationAlternateFirst, int skillActivationAlternateLast) {
+                        int skillActivationAlternateFirst, int skillActivationAlternateLast,
+                        MobContactEffect mobContactEffect) {
+        public Table(Map<String, String> sounds, Map<String, String> effects, Map<String, String> models,
+                     Map<String, String> textures, Map<String, String> panels, Map<String, Size> textureSizes,
+                     int skillActivationAlternateFirst, int skillActivationAlternateLast) {
+            this(sounds, effects, models, textures, panels, textureSizes,
+                    skillActivationAlternateFirst, skillActivationAlternateLast, null);
+        }
+
         public String sound(String role) { return required(sounds, "sound", role); }
         public String effect(String role) { return required(effects, "effect", role); }
         public String model(String role) { return required(models, "model", role); }
@@ -62,10 +79,22 @@ public final class SourceEngineResources {
     private SourceEngineResources() {}
 
     public static synchronized Table get() {
+        Table resources = loadIfPresent();
+        if (resources == null) throw new IllegalStateException("missing engine resources table");
+        return resources;
+    }
+
+    /** Content may opt into an authored impact carrier for attacks by external mobs. */
+    public static synchronized MobContactEffect mobContactEffect() {
+        Table resources = loadIfPresent();
+        return resources == null ? null : resources.mobContactEffect();
+    }
+
+    private static Table loadIfPresent() {
         if (table != null) return table;
         String path = "assets/" + ContentIdentity.namespace() + "/" + ContentIdentity.root() + "/runtime/engine_resources.json";
         try (var stream = PrivateContentStreams.open(path)) {
-            if (stream == null) throw new IllegalStateException("missing engine resources table");
+            if (stream == null) return null;
             table = parse(JsonParser.parseString(new String(stream.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject());
             return table;
         } catch (Exception error) {
@@ -100,8 +129,14 @@ public final class SourceEngineResources {
         for (var entry : textures.entrySet())
             if (!sizes.containsKey(entry.getValue()))
                 throw new IllegalStateException("engine resource texture " + entry.getKey() + " has no size");
+        MobContactEffect mobContactEffect = null;
+        if (root.has("mobContactEffect")) {
+            var mobContact = root.getAsJsonObject("mobContactEffect");
+            mobContactEffect = new MobContactEffect(mobContact.get("impactEffectPath").getAsString(),
+                    mobContact.get("impactScaleRaw").getAsFloat());
+        }
         return new Table(group(root, "sounds"), group(root, "effects"), group(root, "models"), textures,
-                group(root, "panels"), Map.copyOf(sizes), range.get(0).getAsInt(), range.get(1).getAsInt());
+                group(root, "panels"), Map.copyOf(sizes), range.get(0).getAsInt(), range.get(1).getAsInt(), mobContactEffect);
     }
 
     private static Map<String, String> group(JsonObject root, String name) {

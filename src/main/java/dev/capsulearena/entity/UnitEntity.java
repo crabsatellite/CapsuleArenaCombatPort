@@ -3053,7 +3053,27 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         // and already-admitted source generic/cinematic HP writes separate.
         if (!level().isClientSide && source.getEntity() != null
                 && getSourceServerHurtStateRaw() != 1) return false;
-        return super.hurt(source, amount);
+        float beforeHealth = getHealth();
+        boolean admitted = super.hurt(source, amount);
+        if (admitted && !level().isClientSide && getHealth() < beforeHealth
+                && source.getEntity() instanceof Mob attacker && !(attacker instanceof UnitEntity)) {
+            presentMobHit(attacker);
+        }
+        return admitted;
+    }
+
+    private void presentMobHit(Mob attacker) {
+        if (attackFSM == null || movementFSM == null) return;
+        var clock = dev.capsulearena.combat.SourceReactionTimeline.get(getUnitId(), "hurt_melee");
+        if (clock == null || !clock.supportedClock()
+                || !attackFSM.requestMobHitReaction(position().subtract(attacker.position()))) return;
+        var effect = dev.capsulearena.content.SourceEngineResources.mobContactEffect();
+        var reaction = SourceHitReactionProfile.fromMinecraftMobHit(effect == null ? "" : effect.impactEffectPath());
+        recordSourceHitReaction(reaction);
+        if (effect != null) {
+            spawnCombatImpact(attacker, this, reaction, getBoundingBox().getCenter(),
+                    effect.impactScaleRaw(), null, true);
+        }
     }
 
     /**
@@ -13634,8 +13654,6 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     private void spawnImpactEnvelope(LivingEntity target,SourceHitReactionProfile reaction,Vec3 contactPoint,
             @Nullable WeaponSlot sourceSlot,@Nullable dev.capsulearena.combat.OrdinaryContactKey contactKey) {
         if (level().isClientSide) return;
-        ArenaProjectileEntity impact = ModEntities.PROJECTILE.get().create(level());
-        if (impact == null) return;
         // 698080 reads current weapon+11C literally, including zero. The old
         // name projectileScaleRaw also carries this independent effect field.
         float sourceScale = sourceSlot == null ? 1.0f : sourceSlot.getSourceProfile().projectileScaleRaw();
@@ -13649,11 +13667,21 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 && (reaction.claimStatus().startsWith("client-NTF-rush-damage-")
                     || reaction.claimStatus().startsWith("client-rush-terminal-")))
             sourceScale = rush.clientPresentation().effectScaleRaw();
-        impact.configureImpact(this, reaction, contactPoint, target.getId(), sourceScale);
+        boolean meleeBasis = sourceSlot != null && sourceSlot.weaponType.isMelee()
+                && sourceSlot.getSpecialAttackFamily() == SpecialAttackFamily.NONE;
+        spawnCombatImpact(this, target, reaction, contactPoint, sourceScale, contactKey, meleeBasis);
+    }
+
+    private static void spawnCombatImpact(LivingEntity attacker, LivingEntity target,
+            SourceHitReactionProfile reaction, Vec3 contactPoint, float scale,
+            @Nullable dev.capsulearena.combat.OrdinaryContactKey contactKey, boolean meleeBasis) {
+        var level = attacker.level();
+        ArenaProjectileEntity impact = ModEntities.PROJECTILE.get().create(level);
+        if (impact == null) return;
+        impact.configureImpact(attacker, reaction, contactPoint, target.getId(), scale);
         if(contactKey!=null)impact.setOrdinaryContactKey(contactKey,target);
-        if(sourceSlot!=null&&sourceSlot.weaponType.isMelee()&&sourceSlot.getSpecialAttackFamily()==SpecialAttackFamily.NONE)
-            impact.publishFixedSourceMeleeImpactBasis();
-        level().addFreshEntity(impact);
+        if (meleeBasis) impact.publishFixedSourceMeleeImpactBasis();
+        level.addFreshEntity(impact);
     }
 
     private boolean deployFunnelActor(WeaponSlot slot, int slotIndex, int currentTick) {
@@ -14962,15 +14990,6 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     @Override
     protected SoundEvent getHurtSound(DamageSource source) {
         return null;
-    }
-
-    @Override
-    public void handleDamageEvent(DamageSource source) {
-        super.handleDamageEvent(source);
-        if (level().isClientSide && source.getEntity() instanceof Mob attacker
-                && !(attacker instanceof UnitEntity)) {
-            dev.capsulearena.client.audio.SourceReactionOnsetAudio.playMobHit(this);
-        }
     }
 
     @Override

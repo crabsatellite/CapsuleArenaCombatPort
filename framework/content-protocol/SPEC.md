@@ -2130,6 +2130,12 @@ name without folder or extension. Roles:
 - panels: `respawnPanel`, `unitCatalogPanel` (also the room's ship picker),
   `roomSetupPanel`, `roomLobbyPanel`.
 
+The optional `mobContactEffect` object has an `impactEffectPath` string and a
+finite, nonnegative `impactScaleRaw` number. It selects the authored contact
+effect for an accepted hit by a host mob. The normal contact renderer consumes
+the path and scale. The damaged unit uses its authored ordinary hurt action
+and that action's sound. The host damage path owns the health change.
+
 A blank name, a texture without its size or another schema fails the load; a
 role the reader asks for and the table lacks throws at use. A distribution
 builds this table from what its exporter reads from the player's own original

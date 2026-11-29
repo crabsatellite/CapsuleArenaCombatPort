@@ -1666,10 +1666,22 @@ public class AttackFSM {
             sourceKnockdownBackSelected = false;
             return HitResolution.accepted(true, shieldHitValid, healthDamage);
         }
-        boolean isKnockdown = resolvedHurtState.isKnockdown();
+        requestMovementReaction(knockbackDir, knockbackSpeed, resolvedHurtState.isKnockdown());
+        return HitResolution.accepted(true, shieldHitValid, healthDamage);
+    }
+
+    /** An accepted Minecraft mob hit has already applied health damage and its impulse. */
+    public boolean requestMobHitReaction(Vec3 direction) {
+        if (!owner.isAlive() || specialAuthorizedAgainstHits()) return false;
+        runtimeBridge.admittedVictimCommandInput(owner, direction, 0, SourceUnitHurtState.NORMAL.getSourceRaw());
+        requestMovementReaction(direction, 0, false);
+        return true;
+    }
+
+    private void requestMovementReaction(Vec3 knockbackDir, float knockbackSpeed, boolean isKnockdown) {
         if(runtimeBridge.deferredMovementReactionEntry()){
             knockbackHandler.apply(knockbackDir,knockbackSpeed,isKnockdown);
-            return HitResolution.accepted(true,shieldHitValid,healthDamage);
+            return;
         }
         sourceKnockdownBackSelected = isKnockdown
                 && KnockbackCalculator.isHitFromBehind(owner.getLookAngle(), knockbackDir);
@@ -1686,7 +1698,6 @@ public class AttackFSM {
 
         // Force-transition into hit reaction (bypasses normal transition rules)
         forceEnterState(hitState, owner.tickCount);
-        return HitResolution.accepted(true, shieldHitValid, healthDamage);
     }
 
     // -------------------------------------------------------------------------
