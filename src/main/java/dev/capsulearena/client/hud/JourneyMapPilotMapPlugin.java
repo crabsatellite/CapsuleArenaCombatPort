@@ -29,6 +29,7 @@ public final class JourneyMapPilotMapPlugin implements IClientPlugin {
             var entity = wrapped.getEntityRef().get();
             if (entity != null) ArenaMiniMapMarkers.observeJourneyMapIcon(entity, wrapped.getEntityIconLocation());
         });
+        JourneyMapRadarCompatibility.install();
         ArenaPilotMapTiles.install(new ArenaPilotMapTiles.Provider() {
             @Override
             public List<ArenaPilotMapTiles.Region> partition(ArenaPilotMapTiles.Region bounds) {

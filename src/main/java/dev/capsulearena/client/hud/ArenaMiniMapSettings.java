@@ -43,7 +43,11 @@ public final class ArenaMiniMapSettings {
     static boolean shows(LivingEntity entity) {
         if (entity instanceof UnitEntity) return MECHS.get();
         if (entity instanceof Player) return PLAYERS.get() && !(entity.getVehicle() instanceof UnitEntity);
-        if (entity instanceof Enemy || entity.getType().getCategory() == MobCategory.MONSTER) return HOSTILES.get();
+        if (isHostile(entity)) return HOSTILES.get();
         return entity instanceof Mob && OTHER_MOBS.get();
+    }
+
+    static boolean isHostile(LivingEntity entity) {
+        return entity instanceof Enemy || entity.getType().getCategory() == MobCategory.MONSTER;
     }
 }

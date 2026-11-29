@@ -143,7 +143,9 @@ public final class ArenaBattleHudRenderer {
     private static void renderSourceHud(
             GuiGraphics graphics, UnitEntity entity, float partialTick) {
         Minecraft minecraft = Minecraft.getInstance();
-        ArenaBattleHudState state = ArenaBattleHudState.capture(entity, ArenaMiniMapMarkers.contacts(entity));
+        var contacts = ArenaMiniMapMarkers.contacts(entity);
+        ArenaMiniMapMarkers.refreshPortraits(entity, contacts);
+        ArenaBattleHudState state = ArenaBattleHudState.capture(entity, contacts);
         ArenaBattleHudLayout.Viewport viewport = ArenaBattleHudLayout.fit(
                 (float) (minecraft.getWindow().getWidth() / minecraft.getWindow().getGuiScale()),
                 (float) (minecraft.getWindow().getHeight() / minecraft.getWindow().getGuiScale()),
