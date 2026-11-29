@@ -3,7 +3,7 @@ package dev.capsulearena.content;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import dev.capsulearena.combat.SourceFormDeployment;
+import dev.capsulearena.data.CreativeFormVisibility;
 import dev.capsulearena.collectible.FigureItem;
 import dev.capsulearena.collectible.FigurineEntity;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -228,7 +228,7 @@ public final class CollectiblePacks {
 
     public static void forEachCreativeItem(Consumer<Item> accept) {
         for (Item item : figureItems()) {
-            if (item instanceof FigureItem figure && !SourceFormDeployment.alternateAtDeployment(Integer.toString(figure.figure().unit())))
+            if (item instanceof FigureItem figure && !CreativeFormVisibility.hidden(Integer.toString(figure.figure().unit())))
                 accept.accept(item);
         }
         DISCS.forEach((id, disc) -> {

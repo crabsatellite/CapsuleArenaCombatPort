@@ -11,7 +11,9 @@ import com.google.gson.JsonParser;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Deferred registration of all items for Capsule Arena.
@@ -39,26 +41,33 @@ public final class ModItems {
                     )
             );
 
-    /**
-     * One searchable creative item per packaged world-catalog unit.  These
-     * entries are data-driven from the same 1111-row catalog used by the
-     * survival assembly path; no hand-maintained allow-list can drift.
-     */
-    public static final Map<String, DeferredItem<MechSpawnItem>> PACKAGED_MECH_ITEMS =
-            registerPackagedMechItems();
+    private record PackagedItems(Map<String, DeferredItem<MechSpawnItem>> items, Set<String> initialForms) {}
+    private static final PackagedItems PACKAGED = registerPackagedMechItems();
 
-    private static Map<String, DeferredItem<MechSpawnItem>> registerPackagedMechItems() {
+    /** A registered item for each packaged world-catalog unit. */
+    public static final Map<String, DeferredItem<MechSpawnItem>> PACKAGED_MECH_ITEMS =
+            PACKAGED.items();
+
+    public static Set<String> catalogInitialForms() {
+        return PACKAGED.initialForms();
+    }
+
+    private static PackagedItems registerPackagedMechItems() {
         try (var stream = dev.capsulearena.content.PrivateContentStreams.open(
                 ("/assets/"+ContentIdentity.namespace()+"/"+ContentIdentity.root()+"/world-catalog.json"))) {
             if (stream == null) throw new IllegalStateException("missing full world catalog");
             var root = JsonParser.parseReader(
                     new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonObject();
             var result = new LinkedHashMap<String, DeferredItem<MechSpawnItem>>();
+            var initialForms = new HashSet<String>();
             var roomOnly=dev.capsulearena.battle.SourceRoomUnitBanks.roomOnlyUnitIds();
             for (var element : root.getAsJsonArray("entries")) {
                 var entry = element.getAsJsonObject();
                 String unitId = Integer.toString(entry.get("unitId").getAsInt());
                 if (roomOnly.contains(unitId)) throw new IllegalStateException("room-only unit appears in the world catalogue "+unitId);
+                if (entry.has("catalogEnabledByte5") && entry.get("catalogEnabledByte5").getAsInt() != 0) {
+                    initialForms.add(unitId);
+                }
                 String registryName = "mech_" + unitId;
                 String displayName = entry.has("displayedName")
                         ? entry.get("displayedName").getAsString() : entry.get("name").getAsString();
@@ -71,7 +80,7 @@ public final class ModItems {
                     || result.size() != dev.capsulearena.data.SourceUnitCount.worldCatalogCount()) {
                 throw new IllegalStateException("packaged unit item count drift: " + result.size());
             }
-            return java.util.Collections.unmodifiableMap(result);
+            return new PackagedItems(java.util.Collections.unmodifiableMap(result), Set.copyOf(initialForms));
         } catch (Exception exception) {
             throw new IllegalStateException("failed to register packaged mech items", exception);
         }

@@ -155,13 +155,22 @@ public final class ArenaCreativeMechPlacementClientTest {
                         var ids=new TreeSet<String>();for(var stack:items)if(stack.getItem() instanceof MechSpawnItem item)require(ids.add(item.unitId()),"duplicate creative result "+item.unitId());
                         var alternates = SourceFormDeployment.alternateOrigins();
                         var initialIds = new TreeSet<>(ModItems.PACKAGED_MECH_ITEMS.keySet());
-                        initialIds.removeAll(alternates.keySet());
+                        initialIds.removeIf(dev.capsulearena.data.CreativeFormVisibility::hidden);
                         require(ids.equals(initialIds),"arena tab differs from initial-form catalogue");
                         require(ids.contains("10021") && !ids.contains("10043") && "10021".equals(alternates.get("10043")),
                                 "known transform pair does not display exactly its initial form");
                         var alternate = ModItems.PACKAGED_MECH_ITEMS.get("10043").get().getDefaultInstance();
                         require(CreativeModeTabs.searchTab().getDisplayItems().stream().noneMatch(stack -> stack.is(alternate.getItem())),
                                 "alternate form still in global creative search");
+                        String additionalPair = System.getProperty("capsulearena.tests.creativeCataloguePair", "");
+                        if (!additionalPair.isBlank()) {
+                            var pair = additionalPair.split(",", -1);
+                            require(pair.length == 2 && ids.contains(pair[0]) && !ids.contains(pair[1]),
+                                    "catalogue-listed initial form and its stage must appear once: " + additionalPair);
+                            var hiddenStage = ModItems.PACKAGED_MECH_ITEMS.get(pair[1]).get();
+                            require(CreativeModeTabs.searchTab().getDisplayItems().stream().noneMatch(stack -> stack.is(hiddenStage)),
+                                    "catalogue-hidden stage still appears in global creative search: " + pair[1]);
+                        }
                         searchCount=ids.size();
                         require(items.stream().anyMatch(stack -> stack.is(ModItems.MECH_ASSEMBLY_KIT.get())), "arena tab omitted assembly kit");
                         var kitModel = net.minecraft.client.resources.model.ModelResourceLocation.inventory(ModItems.MECH_ASSEMBLY_KIT.getId());

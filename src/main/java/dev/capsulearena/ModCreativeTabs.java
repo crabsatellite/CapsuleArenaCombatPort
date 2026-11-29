@@ -1,7 +1,8 @@
 package dev.capsulearena;
 
-import dev.capsulearena.combat.SourceFormDeployment;
+import dev.capsulearena.collectible.FigureItem;
 import dev.capsulearena.content.CollectiblePacks;
+import dev.capsulearena.data.CreativeFormVisibility;
 import dev.capsulearena.item.MechSpawnItem;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -39,7 +40,7 @@ public final class ModCreativeTabs {
                         output.accept(ModItems.MECH_ASSEMBLY_KIT.get());
                         output.accept(ModItems.UNIT_SPAWNER.get());
                         ModItems.PACKAGED_MECH_ITEMS.forEach((unitId, item) -> {
-                            if (!SourceFormDeployment.alternateAtDeployment(unitId)) output.accept(item.get());
+                            if (!CreativeFormVisibility.hidden(unitId)) output.accept(item.get());
                         });
                         CollectiblePacks.forEachCreativeItem(output::accept);
                     })
@@ -77,7 +78,9 @@ public final class ModCreativeTabs {
 
     private static boolean isHidden(ItemStack stack) {
         return stack.is(HIDDEN_ITEMS) || stack.getItem() instanceof MechSpawnItem item
-                && SourceFormDeployment.alternateAtDeployment(item.unitId());
+                && CreativeFormVisibility.hidden(item.unitId())
+                || stack.getItem() instanceof FigureItem figure
+                && CreativeFormVisibility.hidden(Integer.toString(figure.figure().unit()));
     }
 
     private ModCreativeTabs() {}
