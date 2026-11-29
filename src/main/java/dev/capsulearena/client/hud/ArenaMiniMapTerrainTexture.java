@@ -53,7 +53,8 @@ final class ArenaMiniMapTerrainTexture implements AutoCloseable {
     private ResourceLocation textureLocation;
     private int lastCenterX = Integer.MIN_VALUE;
     private int lastCenterZ = Integer.MIN_VALUE;
-    private long lastUpdateGameTime = Long.MIN_VALUE;
+    private long lastPollGameTime = Long.MIN_VALUE;
+    private long lastUploadGameTime = Long.MIN_VALUE;
     private boolean pendingSamples;
     private boolean externalTileDrawn;
 
@@ -105,17 +106,20 @@ final class ArenaMiniMapTerrainTexture implements AutoCloseable {
             ClientLevel level,
             ArenaBattleHudRenderPlan.MiniMapTerrainCommand command) {
         long gameTime = level.getGameTime();
-        if (lastLevel != level || gameTime < lastUpdateGameTime) {
+        if (lastLevel != level || gameTime < lastPollGameTime) {
             clearSamples();
             lastLevel = level;
         }
-        if (gameTime == lastUpdateGameTime) return;
+        // A poll does not always lead to a texture upload. Keep the refresh
+        // deadline separate from the once-per-tick poll.
+        if (gameTime == lastPollGameTime) return;
+        lastPollGameTime = gameTime;
         int firstX = command.centerBlockX() - SIZE / 2;
         int firstZ = command.centerBlockZ() - SIZE / 2;
         boolean externalChanged = external.update(level.dimension(), firstX, firstZ, SIZE, gameTime);
         boolean sameCenter = command.centerBlockX() == lastCenterX && command.centerBlockZ() == lastCenterZ;
-        if (sameCenter && !pendingSamples && !externalChanged && lastUpdateGameTime != Long.MIN_VALUE
-                && gameTime - lastUpdateGameTime < REFRESH_TICKS) return;
+        if (sameCenter && !pendingSamples && !externalChanged && lastUploadGameTime != Long.MIN_VALUE
+                && gameTime - lastUploadGameTime < REFRESH_TICKS) return;
 
         NativeImage pixels = texture.getPixels();
         if (pixels == null) return;
@@ -131,7 +135,7 @@ final class ArenaMiniMapTerrainTexture implements AutoCloseable {
         texture.upload();
         lastCenterX = command.centerBlockX();
         lastCenterZ = command.centerBlockZ();
-        lastUpdateGameTime = gameTime;
+        lastUploadGameTime = gameTime;
     }
 
     private static boolean applyExternalTile(NativeImage pixels, ArenaPilotMapTiles.Tile tile, int firstX, int firstZ) {
@@ -305,7 +309,8 @@ final class ArenaMiniMapTerrainTexture implements AutoCloseable {
         tiles.clear();
         materials.clear();
         external.close();
-        lastUpdateGameTime = Long.MIN_VALUE;
+        lastPollGameTime = Long.MIN_VALUE;
+        lastUploadGameTime = Long.MIN_VALUE;
         pendingSamples = false;
         externalTileDrawn = false;
     }
