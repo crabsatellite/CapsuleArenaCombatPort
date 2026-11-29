@@ -16,19 +16,24 @@ final class ArenaMiniMapTerrainPlanTest {
 
     @Test
     void zeroYawKeepsMinecraftPositiveZAtTheTopOfTheMap() {
-        var center = ArenaMiniMapTerrainPlan.blockSample(100, 200, 0.0f, 32, 31);
-        var ahead = ArenaMiniMapTerrainPlan.blockSample(100, 200, 0.0f, 32, 30);
-        var right = ArenaMiniMapTerrainPlan.blockSample(100, 200, 0.0f, 33, 31);
+        var center = ArenaMiniMapTerrainPlan.blockSample(100, 200, 0.0f, 32, 32);
+        var ahead = ArenaMiniMapTerrainPlan.blockSample(100, 200, 0.0f, 32, 31);
+        var right = ArenaMiniMapTerrainPlan.blockSample(100, 200, 0.0f, 33, 32);
         assertEquals(new ArenaMiniMapTerrainPlan.BlockSample(100, 200), center);
         assertTrue(ahead.blockZ() > center.blockZ());
-        assertTrue(right.blockX() > center.blockX());
+        assertTrue(right.blockX() < center.blockX());
     }
 
     @Test
-    void yawBucketingMakesTerrainRefreshDeterministic() {
-        assertEquals(0.0f, ArenaMiniMapTerrainPlan.bucketYaw(2.49f));
-        assertEquals(5.0f, ArenaMiniMapTerrainPlan.bucketYaw(2.51f));
-        assertEquals(-90.0f, ArenaMiniMapTerrainPlan.bucketYaw(-91.0f));
+    void rotatingTerrainMatchesTheRadarAtCardinalAndDiagonalHeadings() {
+        for (float yaw : new float[]{0.0f, 45.0f, 90.0f, 180.0f, -90.0f}) {
+            double angle = Math.toRadians(ArenaMiniMapTerrainPlan.terrainRotationDegrees(yaw));
+            var heading = ArenaMiniMapTerrainPlan.heading(yaw);
+            assertEquals(Math.cos(angle), heading.right(1, 0), 1e-6);
+            assertEquals(Math.sin(angle), -heading.forward(1, 0), 1e-6);
+            assertEquals(-Math.sin(angle), heading.right(0, 1), 1e-6);
+            assertEquals(Math.cos(angle), -heading.forward(0, 1), 1e-6);
+        }
     }
 
     @Test

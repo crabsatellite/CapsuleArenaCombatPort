@@ -42,6 +42,7 @@ public final class ArenaResourceReloadListener extends SimplePreparableReloadLis
         dev.capsulearena.combat.SourceActionControlRegistry.clearAnimationFrameCache();
         ArenaTextureManager.clearCache();
         dev.capsulearena.client.hud.ArenaScopeOverlayRenderer.reload();
+        dev.capsulearena.client.hud.ArenaBattleHudRenderer.reloadTerrainSamples();
         MechSpawnItemColors.clearCache();
         dev.capsulearena.vfx.ArenaEffectManager.getInstance().invalidateDefinitions();
         ArenaEffectRenderer.clearCaches();

@@ -2,6 +2,7 @@ package dev.capsulearena.test;
 
 import dev.capsulearena.CapsuleArena;
 import dev.capsulearena.client.ClientSetup;
+import dev.capsulearena.client.hud.ArenaBattleHudRenderer;
 import dev.capsulearena.entity.UnitEntity;
 import dev.capsulearena.network.BareMetalTestControlPayload;
 import java.util.LinkedHashMap;
@@ -58,9 +59,17 @@ public final class ArenaMinimapClientTest {
             case 2 -> {
                 if (!(mc.player.getVehicle() instanceof UnitEntity unit)
                         || unit.getTestFixtureGeneration() != generation || ticks < 45) return null;
+                if (!ArenaBattleHudRenderer.hasPilotMapResources()) {
+                    restoreTerrain();
+                    CapsuleArena.LOGGER.error("[Arena minimap capture] the piloted HUD has no terrain resources");
+                    return 1;
+                }
                 ArenaEvidenceCapture.still("piloting-minimaps");
-                ArenaKeyboardFixture.key(ClientSetup.DISMOUNT_KEY.getKey().getValue(), GLFW.GLFW_PRESS);
-                advance(3);
+                if (Boolean.getBoolean("capsulearena.tests.minimapReferenceScene")) {
+                    advance(5);
+                } else {
+                    dismount();
+                }
             }
             case 3 -> {
                 if (mc.player.getVehicle() != null || ticks < 24) return null;
@@ -71,9 +80,26 @@ public final class ArenaMinimapClientTest {
             }
             case 4 -> {
                 if (!restored) return null;
-                CapsuleArena.LOGGER.info("[Arena minimap capture] walk, ride, walk and terrain restore complete");
+                if (ArenaBattleHudRenderer.hasPilotMapResources()) {
+                    CapsuleArena.LOGGER.error("[Arena minimap capture] terrain resources remained after dismount");
+                    return 1;
+                }
+                CapsuleArena.LOGGER.info("[Arena minimap capture] walk, ride, walk and terrain restore complete, map resources released");
                 return 0;
             }
+            case 5 -> {
+                if (!(mc.player.getVehicle() instanceof UnitEntity unit)) return null;
+                if (ticks == 1) {
+                    float yaw = unit.getYRot() + 90;
+                    mc.player.setYRot(yaw);
+                    unit.setYRot(yaw);
+                    return null;
+                }
+                if (ticks < 8) return null;
+                ArenaEvidenceCapture.still("piloting-map-turned");
+                advance(6);
+            }
+            case 6 -> dismount();
             default -> throw new IllegalStateException("unknown minimap fixture stage");
         }
         return null;
@@ -92,7 +118,30 @@ public final class ArenaMinimapClientTest {
                 }
             }
         }
+        if (Boolean.getBoolean("capsulearena.tests.minimapReferenceScene")) {
+            placePool(level, origin.offset(-20, 0, 8), original);
+        }
         fixture = new Fixture(level, original);
+    }
+
+    private static void placePool(ServerLevel level, BlockPos origin, Map<BlockPos, BlockState> original) {
+        for (int z = 0; z < 9; z++) {
+            for (int x = 0; x < 13; x++) {
+                boolean wall = x == 0 || x == 12 || z == 0 || z == 8;
+                int floor = x < 6 ? 3 : 0;
+                for (int y = 0; y <= 4; y++) {
+                    var pos = origin.offset(x, y, z);
+                    original.putIfAbsent(pos, level.getBlockState(pos));
+                    var block = wall || y <= floor ? Blocks.SMOOTH_SANDSTONE : Blocks.WATER;
+                    level.setBlockAndUpdate(pos, block.defaultBlockState());
+                }
+            }
+        }
+    }
+
+    private static void dismount() {
+        ArenaKeyboardFixture.key(ClientSetup.DISMOUNT_KEY.getKey().getValue(), GLFW.GLFW_PRESS);
+        advance(3);
     }
 
     private static void restoreTerrain() {

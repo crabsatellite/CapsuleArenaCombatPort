@@ -193,7 +193,7 @@ public record ArenaBattleHudRenderPlan(
         MiniMapTerrainCommand miniMapTerrain = new MiniMapTerrainCommand(
                 (int) Math.floor(state.worldX()),
                 (int) Math.floor(state.worldZ()),
-                ArenaMiniMapTerrainPlan.bucketYaw(state.ownerYawDegrees()),
+                state.ownerYawDegrees(),
                 miniMapDestinationX,
                 miniMapDestinationY,
                 ArenaMiniMapTerrainPlan.TEXTURE_SIZE,

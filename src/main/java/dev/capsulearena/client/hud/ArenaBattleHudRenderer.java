@@ -216,8 +216,20 @@ public final class ArenaBattleHudRenderer {
         return lastRenderedCombatItemFlashAlpha;
     }
 
-    public static void closeDynamicResources() {
+    public static void reloadTerrainSamples() {
+        MINI_MAP_TERRAIN.clearSamples();
+    }
+
+    public static void releasePilotMap() {
         MINI_MAP_TERRAIN.close();
+    }
+
+    public static boolean hasPilotMapResources() {
+        return MINI_MAP_TERRAIN.hasResources();
+    }
+
+    public static void closeDynamicResources() {
+        releasePilotMap();
         COMBAT_ITEM_FLASH.clear();
         ArenaWeaponCursorRenderer.clear();
         ArenaScopeOverlayRenderer.reset();

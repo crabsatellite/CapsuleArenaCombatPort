@@ -16,11 +16,9 @@ public final class ArenaRadarProjection {
     private ArenaRadarProjection() {}
 
     public static ProjectedContact project(ArenaBattleHudState.RadarContact contact) {
-        double yaw = Math.toRadians(contact.ownerYawDegrees());
-        double right = contact.relativeX() * Math.cos(yaw)
-                + contact.relativeZ() * Math.sin(yaw);
-        double forward = -contact.relativeX() * Math.sin(yaw)
-                + contact.relativeZ() * Math.cos(yaw);
+        var heading = ArenaMiniMapTerrainPlan.heading(contact.ownerYawDegrees());
+        double right = heading.right(contact.relativeX(), contact.relativeZ());
+        double forward = heading.forward(contact.relativeX(), contact.relativeZ());
         float pixelRight = (float) right * PIXELS_PER_BLOCK;
         float pixelForward = (float) forward * PIXELS_PER_BLOCK;
         float radialPixels = (float) Math.sqrt(pixelRight * pixelRight

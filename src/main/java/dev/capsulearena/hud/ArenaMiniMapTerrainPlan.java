@@ -11,13 +11,10 @@ public final class ArenaMiniMapTerrainPlan {
             TEXTURE_SIZE / SAMPLE_DIAMETER_BLOCKS;
     public static final int DESTINATION_X = 744;
     public static final int DESTINATION_Y = 36;
-    public static final float YAW_BUCKET_DEGREES = 5.0f;
-
     private ArenaMiniMapTerrainPlan() {}
 
-    public static float bucketYaw(float yawDegrees) {
-        return Math.round(yawDegrees / YAW_BUCKET_DEGREES)
-                * YAW_BUCKET_DEGREES;
+    public static float terrainRotationDegrees(float yawDegrees) {
+        return 180.0f - yawDegrees;
     }
 
     /** Maps a source-map sample cell to the nearest Minecraft surface column. */
@@ -28,11 +25,23 @@ public final class ArenaMiniMapTerrainPlan {
     }
 
     public static Projection projection(int centerBlockX, int centerBlockZ, float pilotYawDegrees) {
-        double yaw = Math.toRadians(bucketYaw(pilotYawDegrees));
-        return new Projection(centerBlockX, centerBlockZ, Math.sin(yaw), Math.cos(yaw));
+        return new Projection(centerBlockX, centerBlockZ, heading(pilotYawDegrees));
     }
 
-    public record Projection(int centerBlockX, int centerBlockZ, double sin, double cos) {
+    static Heading heading(float yawDegrees) {
+        double yaw = Math.toRadians(yawDegrees);
+        return new Heading(Math.sin(yaw), Math.cos(yaw));
+    }
+
+    // Minecraft looks along +Z at zero yaw. The pilot's right is then -X.
+    record Heading(double sin, double cos) {
+        double right(double x, double z) { return -x * cos - z * sin; }
+        double forward(double x, double z) { return -x * sin + z * cos; }
+        double worldX(double right, double forward) { return -right * cos - forward * sin; }
+        double worldZ(double right, double forward) { return -right * sin + forward * cos; }
+    }
+
+    public record Projection(int centerBlockX, int centerBlockZ, Heading heading) {
         public BlockSample sample(int sampleX, int sampleY) {
             if (sampleX < 0 || sampleX >= SAMPLE_DIAMETER_BLOCKS
                     || sampleY < 0 || sampleY >= SAMPLE_DIAMETER_BLOCKS) {
@@ -40,8 +49,8 @@ public final class ArenaMiniMapTerrainPlan {
             }
             double right = sampleX - SAMPLE_DIAMETER_BLOCKS / 2.0 + 0.5;
             double forward = SAMPLE_DIAMETER_BLOCKS / 2.0 - sampleY - 0.5;
-            double worldX = centerBlockX + right * cos - forward * sin;
-            double worldZ = centerBlockZ + right * sin + forward * cos;
+            double worldX = centerBlockX + 0.5 + heading.worldX(right, forward);
+            double worldZ = centerBlockZ + 0.5 + heading.worldZ(right, forward);
             return new BlockSample((int) Math.floor(worldX), (int) Math.floor(worldZ));
         }
     }

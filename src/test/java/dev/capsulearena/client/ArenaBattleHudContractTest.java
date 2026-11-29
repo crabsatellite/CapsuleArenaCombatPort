@@ -424,7 +424,7 @@ final class ArenaBattleHudContractTest {
         assertTrue(ahead.inside());
 
         var right = ArenaRadarProjection.project(new ArenaBattleHudState.RadarContact(
-                11, 5.0, 0.0, 0.0f, 0.0f,
+                11, -5.0, 0.0, 0.0f, 0.0f,
                 ArenaRadarProjection.ContactType.ENEMY));
         assertTrue(right.centerX() > ArenaRadarProjection.CENTER_X);
         assertEquals(ArenaRadarProjection.CENTER_Y, right.centerY(), 0.0001f);
@@ -454,7 +454,7 @@ final class ArenaBattleHudContractTest {
 
         var outsideRight = ArenaRadarProjection.project(
                 new ArenaBattleHudState.RadarContact(
-                        14, 160.0, 0.0, 0.0f, 0.0f,
+                        14, -160.0, 0.0, 0.0f, 0.0f,
                         ArenaRadarProjection.ContactType.ALLY));
         assertFalse(outsideRight.inside());
         assertEquals(ArenaRadarProjection.ContactType.OUTSIDE_ALLY,
