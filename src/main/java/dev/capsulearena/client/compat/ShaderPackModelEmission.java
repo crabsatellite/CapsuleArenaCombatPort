@@ -52,9 +52,16 @@ public final class ShaderPackModelEmission {
         int oldDepth = GL11.glGetInteger(GL11.GL_DEPTH_FUNC);
         boolean oldDepthTest = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
         boolean oldCull = GL11.glIsEnabled(GL11.GL_CULL_FACE);
+        boolean oldOffset = GL11.glIsEnabled(GL11.GL_POLYGON_OFFSET_FILL);
+        float oldOffsetFactor = GL11.glGetFloat(GL11.GL_POLYGON_OFFSET_FACTOR);
+        float oldOffsetUnits = GL11.glGetFloat(GL11.GL_POLYGON_OFFSET_UNITS);
         try {
             RenderSystem.enableDepthTest();
             RenderSystem.depthFunc(GL11.GL_LEQUAL);
+            // The pack can jitter the base projection for temporal sampling.
+            // Use the standard co-planar overlay bias while keeping scene depth.
+            RenderSystem.polygonOffset(-1, -1);
+            RenderSystem.enablePolygonOffset();
             RenderSystem.setShaderColor(1, 1, 1, 1);
             RenderSystem.setShader(() -> shader);
             shader.safeGetUniform("AlphaRef").set(SourceModelMaterialAlpha.ALPHA_REFERENCE / 255.0f);
@@ -80,6 +87,8 @@ public final class ShaderPackModelEmission {
             RenderSystem.setShader(() -> oldShader);
             RenderSystem.setShaderColor(oldColor[0], oldColor[1], oldColor[2], oldColor[3]);
             RenderSystem.setShaderTexture(0, oldTexture);
+            RenderSystem.polygonOffset(oldOffsetFactor, oldOffsetUnits);
+            if (!oldOffset) RenderSystem.disablePolygonOffset();
             RenderSystem.depthFunc(oldDepth);
             if (!oldDepthTest) RenderSystem.disableDepthTest();
             if (oldCull) RenderSystem.enableCull();
