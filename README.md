@@ -32,6 +32,11 @@ for multiplayer. A Minecraft media resource pack can be enabled separately
 from `resourcepacks/`; it supplies textures and sounds. It can also provide an animated
 sniper frame through the scoped camera overlay definition.
 
+The Capsule Arena creative tab lists the initial forms identified by the unit
+catalogue. A host can hide additional stage items by listing their item IDs
+in the `capsulearena:hidden_creative_items` item tag in a data pack. This also
+hides those items in creative search.
+
 The content protocol, combat kernel, runtime and glTF converter are in
 `framework/`. See the [framework design](docs/framework/DESIGN_TARGET.md)
 and [AI guide](docs/framework/AI.md). For local SDGO media conversion, see [SDGO to Capsule Arena Exporter](https://github.com/crabsatellite/SDGO-to-CapsuleArena-Exporter).

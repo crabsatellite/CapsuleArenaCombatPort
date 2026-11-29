@@ -1,5 +1,6 @@
 package dev.capsulearena.test;
 
+import dev.capsulearena.ModCreativeTabs;
 import dev.capsulearena.collectible.FigureItem;
 import dev.capsulearena.collectible.FigurineEntity;
 import dev.capsulearena.content.CollectiblePacks;
@@ -37,7 +38,7 @@ final class CollectiblePackProbe {
     }
 
     static int client(Minecraft mc, CreativeModeTab tab) {
-        var items = items();
+        var items = items().stream().filter(item -> !item.getDefaultInstance().is(ModCreativeTabs.HIDDEN_ITEMS)).toList();
         for (var item : items) {
             var stack = item.getDefaultInstance();
             require(tab.contains(stack), "missing collectible in creative tab " + item);

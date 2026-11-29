@@ -64,6 +64,8 @@ public final class ModCreativeTabs {
                     }));
         } else if (event.getTab().getType() == CreativeModeTab.Type.CATEGORY) {
             removeItems(event, stack -> stack.is(ARENA_ITEMS) || isHidden(stack));
+        } else if (event.getTab().getType() == CreativeModeTab.Type.SEARCH) {
+            removeItems(event, ModCreativeTabs::isHidden);
         }
     }
 
@@ -77,10 +79,14 @@ public final class ModCreativeTabs {
     }
 
     private static boolean isHidden(ItemStack stack) {
-        return stack.is(HIDDEN_ITEMS) || stack.getItem() instanceof MechSpawnItem item
-                && CreativeFormVisibility.hidden(item.unitId())
-                || stack.getItem() instanceof FigureItem figure
-                && CreativeFormVisibility.hidden(Integer.toString(figure.figure().unit()));
+        if (stack.is(HIDDEN_ITEMS)) return true;
+        if (stack.getItem() instanceof MechSpawnItem item) {
+            return CreativeFormVisibility.hidden(item.unitId());
+        }
+        if (stack.getItem() instanceof FigureItem figure) {
+            return CreativeFormVisibility.hidden(Integer.toString(figure.figure().unit()));
+        }
+        return false;
     }
 
     private ModCreativeTabs() {}

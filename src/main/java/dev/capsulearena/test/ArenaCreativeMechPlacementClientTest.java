@@ -1,6 +1,9 @@
 package dev.capsulearena.test;
 
+import dev.capsulearena.collectible.FigureItem;
+import dev.capsulearena.content.CollectiblePacks;
 import dev.capsulearena.content.ContentIdentity;
+import dev.capsulearena.data.CreativeFormVisibility;
 
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
@@ -41,6 +44,7 @@ import java.util.function.Consumer;
  * -> use-on/C2S -> replicated rider -> physical W -> actual model/world frame. */
 public final class ArenaCreativeMechPlacementClientTest {
     public static final String SCENARIO="runtime_input_creative_mech_placement";
+    private static final int CAPTURE_FORM_SEARCH = 20;
     private static final List<String> CASES=List.of("10001","10021","24795");
     private static final List<JsonObject> ARTIFACTS=new ArrayList<>(),PHASES=new ArrayList<>(),FRAMES=new ArrayList<>();
     private static int meshDraws,opaqueFrames;
@@ -63,6 +67,10 @@ public final class ArenaCreativeMechPlacementClientTest {
         if(done||screen==null||event.getScreen()!=screen)return;
         try {
             if(stage==2&&!allSearchCaptured){capture("arena-tab");allSearchCaptured=true;}
+            if (stage == CAPTURE_FORM_SEARCH && !unitSearchCaptured) {
+                capture("initial-form-search");
+                unitSearchCaptured = true;
+            }
             if(stage==3&&!unitSearchCaptured){capture("search-"+CASES.get(index));unitSearchCaptured=true;}
         }catch(Exception e){error="creative framebuffer: "+e;}
     };
@@ -122,6 +130,14 @@ public final class ArenaCreativeMechPlacementClientTest {
                 ArenaKeyboardFixture.key(mc.options.keyInventory.getKey().getValue(),GLFW.GLFW_RELEASE);
                 next(index==0&&!allSearchCaptured?2:3);screen=null;unitSearchCaptured=false;return null;
             }
+            if (stage == CAPTURE_FORM_SEARCH) {
+                if (unitSearchCaptured) {
+                    next(3);
+                    screen = null;
+                    unitSearchCaptured = false;
+                }
+                return null;
+            }
             if(stage==2||stage==3){
                 if(!(mc.screen instanceof CreativeModeInventoryScreen current))return null;
                 if (screen == null && stage == 2 && Boolean.getBoolean("capsulearena.tests.arenaTabFirstPageRequired")) {
@@ -155,21 +171,40 @@ public final class ArenaCreativeMechPlacementClientTest {
                         var ids=new TreeSet<String>();for(var stack:items)if(stack.getItem() instanceof MechSpawnItem item)require(ids.add(item.unitId()),"duplicate creative result "+item.unitId());
                         var alternates = SourceFormDeployment.alternateOrigins();
                         var initialIds = new TreeSet<>(ModItems.PACKAGED_MECH_ITEMS.keySet());
-                        initialIds.removeIf(dev.capsulearena.data.CreativeFormVisibility::hidden);
+                        initialIds.removeIf(id -> CreativeFormVisibility.hidden(id)
+                                || ModItems.PACKAGED_MECH_ITEMS.get(id).get().getDefaultInstance()
+                                        .is(ModCreativeTabs.HIDDEN_ITEMS));
                         require(ids.equals(initialIds),"arena tab differs from initial-form catalogue");
                         require(ids.contains("10021") && !ids.contains("10043") && "10021".equals(alternates.get("10043")),
                                 "known transform pair does not display exactly its initial form");
                         var alternate = ModItems.PACKAGED_MECH_ITEMS.get("10043").get().getDefaultInstance();
                         require(CreativeModeTabs.searchTab().getDisplayItems().stream().noneMatch(stack -> stack.is(alternate.getItem())),
                                 "alternate form still in global creative search");
-                        String additionalPair = System.getProperty("capsulearena.tests.creativeCataloguePair", "");
-                        if (!additionalPair.isBlank()) {
-                            var pair = additionalPair.split(",", -1);
+                        var globalIds = new TreeSet<String>();
+                        for (var stack : CreativeModeTabs.searchTab().getDisplayItems()) {
+                            if (stack.getItem() instanceof MechSpawnItem mech) globalIds.add(mech.unitId());
+                        }
+                        require(globalIds.equals(ids), "global search and arena tab have different mech items");
+                        String pairs = System.getProperty("capsulearena.tests.creativeCataloguePairs", "");
+                        for (String declaration : pairs.isBlank() ? List.<String>of() : List.of(pairs.split(";"))) {
+                            var pair = declaration.split(",", -1);
                             require(pair.length == 2 && ids.contains(pair[0]) && !ids.contains(pair[1]),
-                                    "catalogue-listed initial form and its stage must appear once: " + additionalPair);
+                                    "initial form and its stage must appear once: " + declaration);
+                            var searchItems = CreativeModeTabs.searchTab().getDisplayItems();
+                            var initialForm = ModItems.PACKAGED_MECH_ITEMS.get(pair[0]).get();
                             var hiddenStage = ModItems.PACKAGED_MECH_ITEMS.get(pair[1]).get();
-                            require(CreativeModeTabs.searchTab().getDisplayItems().stream().noneMatch(stack -> stack.is(hiddenStage)),
-                                    "catalogue-hidden stage still appears in global creative search: " + pair[1]);
+                            require(searchItems.stream().anyMatch(stack -> stack.is(initialForm)),
+                                    "initial form missing from global creative search: " + pair[0]);
+                            require(searchItems.stream().noneMatch(stack -> stack.is(hiddenStage)),
+                                    "alternate form still appears in global creative search: " + pair[1]);
+                            for (var figureItem : CollectiblePacks.figureItems()) {
+                                if (figureItem instanceof FigureItem figure
+                                        && Integer.toString(figure.figure().unit()).equals(pair[1])) {
+                                    require(searchItems.stream().noneMatch(stack -> stack.is(figureItem))
+                                                    && items.stream().noneMatch(stack -> stack.is(figureItem)),
+                                            "alternate figure still appears in creative inventory: " + pair[1]);
+                                }
+                            }
                         }
                         searchCount=ids.size();
                         require(items.stream().anyMatch(stack -> stack.is(ModItems.MECH_ASSEMBLY_KIT.get())), "arena tab omitted assembly kit");
@@ -186,7 +221,12 @@ public final class ArenaCreativeMechPlacementClientTest {
                         var tagged = BuiltInRegistries.ITEM.getTag(ModCreativeTabs.ARENA_ITEMS);
                         tagged.ifPresent(entries -> entries.forEach(item -> {
                             var stack = item.value().getDefaultInstance();
-                            if (stack.is(ModCreativeTabs.HIDDEN_ITEMS)) return;
+                            if (stack.is(ModCreativeTabs.HIDDEN_ITEMS)
+                                    || stack.getItem() instanceof MechSpawnItem mech
+                                            && CreativeFormVisibility.hidden(mech.unitId())
+                                    || stack.getItem() instanceof FigureItem figure
+                                            && CreativeFormVisibility.hidden(
+                                                    Integer.toString(figure.figure().unit()))) return;
                             require(ModCreativeTabs.ARENA.get().contains(stack), "tagged item is missing from arena tab: " + stack);
                             require(CreativeModeTabs.allTabs().stream()
                                     .filter(tab -> tab != ModCreativeTabs.ARENA.get()
@@ -208,7 +248,21 @@ public final class ArenaCreativeMechPlacementClientTest {
                     }
                     return null;
                 }
-                if(stage==2){if(!allSearchCaptured)return null;next(3);screen=null;return null;}
+                if (stage == 2) {
+                    if (!allSearchCaptured) return null;
+                    String frameUnit = System.getProperty("capsulearena.tests.creativeFormScreenshotUnit", "");
+                    if (!frameUnit.isBlank()) {
+                        search(ModItems.PACKAGED_MECH_ITEMS.get(frameUnit).get().getDefaultInstance().getHoverName().getString());
+                        require(screen.getMenu().items.stream().anyMatch(stack ->
+                                stack.getItem() instanceof MechSpawnItem mech && mech.unitId().equals(frameUnit)),
+                                "initial form missing from typed arena search: " + frameUnit);
+                        next(CAPTURE_FORM_SEARCH);
+                    } else {
+                        next(3);
+                        screen = null;
+                    }
+                    return null;
+                }
                 if(!unitSearchCaptured)return null;
                 var slot=screen.getMenu().slots.stream().limit(45)
                         .filter(candidate -> candidate.getItem().getItem() instanceof MechSpawnItem item
