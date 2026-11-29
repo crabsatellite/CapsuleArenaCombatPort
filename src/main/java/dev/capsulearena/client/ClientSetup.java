@@ -1,5 +1,6 @@
 package dev.capsulearena.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Camera;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
@@ -14,6 +15,7 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.event.RenderPlayerEvent;
+import net.neoforged.neoforge.client.settings.IKeyConflictContext;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import dev.capsulearena.ModEntities;
 import dev.capsulearena.CapsuleArena;
@@ -76,6 +78,25 @@ public final class ClientSetup {
     public static final KeyMapping CAMERA_DOWN_KEY = cameraKey("down");
     public static final KeyMapping CAMERA_LEFT_KEY = cameraKey("left");
     public static final KeyMapping CAMERA_RIGHT_KEY = cameraKey("right");
+
+    private static final IKeyConflictContext PILOT_CAMERA_CONTEXT = new IKeyConflictContext() {
+        @Override
+        public boolean isActive() {
+            var minecraft = Minecraft.getInstance();
+            return minecraft.screen == null && minecraft.player != null
+                    && minecraft.player.getVehicle() instanceof UnitEntity;
+        }
+
+        @Override
+        public boolean conflicts(IKeyConflictContext other) {
+            return other == this;
+        }
+    };
+
+    /** Source held action 12 defaults to the middle mouse button. */
+    public static final KeyMapping FRONT_VIEW_KEY = new KeyMapping("key.capsulearena.camera_front",
+            PILOT_CAMERA_CONTEXT, InputConstants.Type.MOUSE, GLFW.GLFW_MOUSE_BUTTON_MIDDLE,
+            "key.categories.capsulearena");
 
     private static KeyMapping cameraKey(String direction) {
         return new KeyMapping("key.capsulearena.camera_" + direction,
@@ -291,6 +312,7 @@ public final class ClientSetup {
         event.register(CAMERA_DOWN_KEY);
         event.register(CAMERA_LEFT_KEY);
         event.register(CAMERA_RIGHT_KEY);
+        event.register(FRONT_VIEW_KEY);
     }
 
     /** Hide the player model when piloting a mech. */
@@ -647,8 +669,10 @@ public final class ClientSetup {
             boolean sampledPress = sampledPrimaryPress == machine;
             boolean latePress = ((dev.capsulearena.mixin.PilotKeyMappingClicks) mc.options.keyAttack)
                     .capsulearena$getQueuedClickCount() > 0;
-            boolean primaryAttackHeld = mc.options.keyAttack.isDown() && (sampledPress || !latePress);
-            boolean primaryAttackPressed = sampledPress || primaryAttackHeld && !lastPrimaryAttackHeld;
+            // The source front-camera branch clears the pending ordinary attack input.
+            boolean primaryAimSuppressed = dev.capsulearena.client.camera.ArenaCameraController.suppressesPrimaryAim(machine);
+            boolean primaryAttackHeld = !primaryAimSuppressed && mc.options.keyAttack.isDown() && (sampledPress || !latePress);
+            boolean primaryAttackPressed = !primaryAimSuppressed && (sampledPress || primaryAttackHeld && !lastPrimaryAttackHeld);
             if (primaryAttackHeld && !machine.isSourceKnockdownAttackBlocked())
                 dev.capsulearena.client.renderer.UnitMeshRenderer.predictScopedFire(machine);
             int primaryAttackSlot = dev.capsulearena.combat.SourceWeaponSelection.pilotInputSlot(
@@ -671,7 +695,7 @@ public final class ClientSetup {
             // not a parallel ray translated to the muzzle. Refresh during windup
             // and after button release too, since OBS can release a later shot.
             Camera aimCamera = mc.gameRenderer.getMainCamera();
-            boolean hasCameraRay = aimCamera.isInitialized() && aimCamera.getEntity() == mc.player;
+            boolean hasCameraRay = !primaryAimSuppressed && aimCamera.isInitialized() && aimCamera.getEntity() == mc.player;
             var cameraPosition = aimCamera.getPosition();
             var cameraDirection = aimCamera.getLookVector();
             if (primaryAttackPressed && hasCameraRay && !guardHeld && !sniperHeld) {
@@ -794,6 +818,7 @@ public final class ClientSetup {
         while(mc.options.keyDrop.consumeClick()) suppressedDropClicks++;
         while(mc.options.keyInventory.consumeClick()) suppressedInventoryClicks++;
         while(mc.options.keyPickItem.consumeClick()) {}
+        while(FRONT_VIEW_KEY.consumeClick()) {}
     }
 
     public static void onInteractionInput(net.neoforged.neoforge.client.event.InputEvent.InteractionKeyMappingTriggered event) {

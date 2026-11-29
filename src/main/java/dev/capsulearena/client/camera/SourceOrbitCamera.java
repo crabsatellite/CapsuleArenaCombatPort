@@ -32,6 +32,9 @@ public final class SourceOrbitCamera {
     public record Pose(Vector position, Vector direction, Vector focus) {}
 
     public record Angles(float yaw, float pitch) {
+        /** 493420 writes the float half-turn consumed by the ordinary view at 4942DF. */
+        public Angles frontView() { return new Angles(yaw + Float.intBitsToFloat(0x40490FDB), pitch); }
+
         public Angles interpolate(Angles next, float fraction) {
             return new Angles(yaw + shortestYaw(yaw, next.yaw) * fraction,
                     lerp(pitch, next.pitch, fraction));

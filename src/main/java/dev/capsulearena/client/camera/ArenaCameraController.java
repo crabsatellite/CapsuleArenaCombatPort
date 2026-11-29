@@ -7,6 +7,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import dev.capsulearena.client.ClientSetup;
 import dev.capsulearena.combat.AttackState;
 import dev.capsulearena.entity.UnitEntity;
 import dev.capsulearena.movement.MovementState;
@@ -22,6 +23,8 @@ public final class ArenaCameraController {
     private static float scale;
     private static int scopeSequence;
     private static boolean cameraScoped, cameraScopeProjected;
+    private static boolean frontView;
+    private static boolean renderedFrontView;
     private static final SourceOrbitCamera.Snapshot[] history=new SourceOrbitCamera.Snapshot[4];
     private static final SourceOrbitCamera.Angles[] angleHistory=new SourceOrbitCamera.Angles[4];
     private static SourceOrbitCamera.LockFollow lockFollow;
@@ -53,6 +56,7 @@ public final class ArenaCameraController {
         UnitEntity g = mountedUnit(mc);
         if (g == null) {
             owner=null;controller=null;lockFollow=null;filteredView=false;
+            frontView = false;
             meleeLockOwner = null;
             lastViewObservation=null;renderedOrbitOwner=null;return;
         }
@@ -85,6 +89,8 @@ public final class ArenaCameraController {
         // A melee start enters the source camera lock (697600). Idle and
         // Sniping return it to acquisition, which resumes its normal view.
         AttackState attack = g.getSyncedAttackFsmState();
+        frontView = ClientSetup.FRONT_VIEW_KEY.isDown() && !scoped && !ArenaSpecialCameraController.active()
+                && fsm != null && fsm.isEffectiveState(MovementState.WAIT) && ordinaryFrontViewAllowed(attack);
         if (meleeLockOwner != g || attack == AttackState.IDLE || attack == AttackState.SNIPING)
             meleeLockOwner = null;
         boolean held = ArenaMouseInputController.autoLockHeld(mc, g) || meleeLockOwner == g
@@ -98,7 +104,7 @@ public final class ArenaCameraController {
             var s=controller.snapshot();
             var base=new SourceOrbitCamera.Snapshot(s.height(),s.orbitZ(),s.focus(),s.radius(),0,s.boostPhase());
             angleHistory[i]=lockFollow.update(command, held);
-            var angles=angleHistory[i];
+            var angles = presentationAngles(angleHistory[i]);
             var p=SourceOrbitCamera.pose(base,angles.yaw(),angles.pitch(),new SourceOrbitCamera.Vector(0,0,0));
             Vec3 origin=g.position();
             Vec3 desired=origin.add(toMinecraft(p.position())),focus=origin.add(toMinecraft(p.focus()));
@@ -107,6 +113,23 @@ public final class ArenaCameraController {
             controller.updateObstruction(contact.pushRaw());
             history[i]=controller.snapshot();
         }
+    }
+
+    public static boolean suppressesPrimaryAim(UnitEntity unit) {
+        // The ordinary rear ray becomes available again on the next rendered frame.
+        return unit == owner && (frontView || renderedOrbitOwner == unit && renderedFrontView);
+    }
+
+    /** Ordinary states represented by the source camera's held-action branch. */
+    private static boolean ordinaryFrontViewAllowed(AttackState attack) {
+        return switch (attack) {
+            case IDLE, LOCK_ON, RANGE_ATTACK, RANGE_RECOVERY, MELEE_TRACKING, MELEE_ATTACK, MELEE_RECOVERY -> true;
+            default -> false;
+        };
+    }
+
+    private static SourceOrbitCamera.Angles presentationAngles(SourceOrbitCamera.Angles angles) {
+        return frontView ? angles.frontView() : angles;
     }
 
     public static void enterMeleeLockMode(UnitEntity unit) {
@@ -137,6 +160,7 @@ public final class ArenaCameraController {
             filteredView = false;
             scopeSequence = -1;
             cameraScoped = cameraScopeProjected = false;
+            frontView = renderedFrontView = false;
             var initial = controller.snapshot();
             for (int i = 0; i < history.length; i++) {
                 history[i] = initial;
@@ -157,6 +181,7 @@ public final class ArenaCameraController {
 
     public static View view(Camera camera,float partial) {
         renderedOrbitOwner=null;
+        renderedFrontView = false;
         var special=ArenaSpecialCameraController.view(camera,partial);
         if(special!=null){
             lastViewObservation=null;
@@ -181,6 +206,8 @@ public final class ArenaCameraController {
         observedYaw=angles.yaw();
         observedPitch=angles.pitch();
         observedMouseOwned=ArenaMouseInputController.ownsOrientation(owner);
+        renderedFrontView = frontView && ClientSetup.FRONT_VIEW_KEY.isDown();
+        if (renderedFrontView) angles = angles.frontView();
         var p=SourceOrbitCamera.pose(state,angles.yaw(),angles.pitch(),new SourceOrbitCamera.Vector(0,0,0));
         Vec3 origin=new Vec3(Mth.lerp(partial,owner.xo,owner.getX()),
                 Mth.lerp(partial,owner.yo,owner.getY()),Mth.lerp(partial,owner.zo,owner.getZ()));
@@ -196,7 +223,7 @@ public final class ArenaCameraController {
         lastPosition=position;lastDirection=direction;appliedFrames++;
         renderedOrbitOwner=owner;
         if(observe)lastViewObservation=new ViewObservation(owner.getUUID().toString(),mc.level.getGameTime(),partial,
-                origin,state,observedYaw,observedPitch,observedMouseOwned,
+                origin,state,angles.yaw(),angles.pitch(),observedMouseOwned,
                 observedMoveCurrent,observedMovePending,observedBoostDirection,observedZoomRequest,desiredPosition,position,direction);
         return new View(position,yaw,pitch,direction);
     }

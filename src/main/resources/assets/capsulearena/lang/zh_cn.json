@@ -1,4 +1,5 @@
 {
+  "key.capsulearena.camera_front": "查看机体正面",
   "capsulearena.configuration.minimap.mechs": "显示胶囊竞技场机体",
   "capsulearena.configuration.minimap.hostileMobs": "显示敌对生物",
   "capsulearena.configuration.minimap.players": "显示步行玩家",

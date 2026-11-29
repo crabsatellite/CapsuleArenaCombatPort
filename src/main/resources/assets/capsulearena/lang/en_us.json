@@ -1,4 +1,5 @@
 {
+  "key.capsulearena.camera_front": "Look at the front of the mech",
   "capsulearena.configuration.minimap.mechs": "Show Capsule Arena mechs",
   "capsulearena.configuration.minimap.hostileMobs": "Show hostile mobs",
   "capsulearena.configuration.minimap.players": "Show players on foot",
