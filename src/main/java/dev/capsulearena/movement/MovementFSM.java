@@ -322,6 +322,8 @@ public class MovementFSM {
      * Used for hit-direction determination in knockback/knockdown.
      */
     private Vec3 facingDirection = new Vec3(0, 0, 1);
+    private Vec3 flightMovementView;
+    private boolean flightRunUsesView;
 
     /** Whether the entity is currently on the ground (set by caller each tick). */
     private boolean isOnGround = true;
@@ -714,15 +716,15 @@ public class MovementFSM {
             // Assembly proof: fadd [esi] at 0x006d7b15 — ADDS to 0.6-damped velocity.
             // Prior momentum is preserved at 60%, creating inertial steering.
             velocity = velocity.scale(0.6);
-            float[] desiredDir = getMovementDirectionFromInput(input);
-            // Backward directions use 0.8x speed multiplier (original constant at 0xe2ed68)
-            float speedMul = (input.forward < -0.05f) ? 0.8f : 1.0f;
-            float effectiveSpeed = maxRunSpeed * speedMul;
-            velocity = new Vec3(
-                    velocity.x + desiredDir[0] * effectiveSpeed,
-                    velocity.y,
-                    velocity.z + desiredDir[1] * effectiveSpeed
-            );
+            if (flightMovementView != null && flightRunUsesView) {
+                velocity = velocity.add(cameraMovementImpulse(input.dashDirection, maxRunSpeed));
+            } else {
+                float[] desiredDir = getMovementDirectionFromInput(input);
+                // Backward directions use 0.8x speed multiplier (original constant at 0xe2ed68)
+                float speedMul = (input.forward < -0.05f) ? 0.8f : 1.0f;
+                float effectiveSpeed = maxRunSpeed * speedMul;
+                velocity = velocity.add(desiredDir[0] * effectiveSpeed, 0, desiredDir[1] * effectiveSpeed);
+            }
         } else {
             // FUN_006d79f0 with direction == 0: apply terrain friction only
             velocity = FrictionModel.applyFriction(velocity, terrainFriction);
@@ -855,9 +857,10 @@ public class MovementFSM {
 
     }
 
-    /** Native active ground path: live facing + latched relative direction. */
+    /** The active boost keeps its relative input and reads the current movement basis. */
     private void integrateActiveBoostHeading() {
-        Vec3 activeDirection = computeBoostDirection(boostDirection);
+        Vec3 activeDirection = flightMovementView == null
+                ? computeBoostDirection(boostDirection) : cameraMovementImpulse(boostDirection, boostDashSpeed);
         velocity = velocity.scale(0.6).add(activeDirection);
     }
 
@@ -2027,6 +2030,32 @@ public class MovementFSM {
         // 006D79F0's backward branches (2,6,8) multiply input by 0.8.
         float multiplier = direction == 2 || direction == 6 || direction == 8 ? 0.8f : 1.0f;
         return computeMovementDirection(direction, boostDashSpeed * multiplier);
+    }
+
+    public void setFlightMovementView(Vec3 direction, boolean runUsesView) {
+        flightMovementView = direction;
+        flightRunUsesView = runUsesView;
+    }
+
+    public boolean hasFlightMovementView() {
+        return flightMovementView != null;
+    }
+
+    private Vec3 cameraMovementImpulse(int direction, float speed) {
+        Vec3 forward = flightMovementView;
+        Vec3 right = new Vec3(-forward.z, 0, forward.x);
+        Vec3 input = switch (direction) {
+            case 1 -> forward;
+            case 2 -> forward.reverse();
+            case 3 -> right;
+            case 4 -> right.reverse();
+            case 5 -> forward.add(right).normalize();
+            case 6 -> right.subtract(forward).normalize();
+            case 7 -> forward.subtract(right).normalize();
+            case 8 -> forward.add(right).reverse().normalize();
+            default -> Vec3.ZERO;
+        };
+        return input.scale(direction == 2 || direction == 6 || direction == 8 ? speed * 0.8 : speed);
     }
 
     private Vec3 computeMovementDirection(int direction, float speed) {

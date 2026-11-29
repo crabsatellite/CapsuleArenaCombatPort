@@ -238,6 +238,11 @@ public final class ArenaCameraController {
     public static long appliedFrames() { return appliedFrames; }
     public static Vec3 lastPosition() { return lastPosition; }
     public static Vec3 lastDirection() { return lastDirection; }
+
+    /** The last ordinary three-axis view of this pilot, separate from cinematic cameras. */
+    public static Vec3 movementView(UnitEntity unit) {
+        return renderedOrbitOwner == unit ? lastDirection : null;
+    }
     public static SourceOrbitCamera.Snapshot snapshot() { return controller==null?null:controller.snapshot(); }
     public static void observeProjection(org.joml.Matrix4f projection,float far) {
         lastProjectionNative=active();lastProjectionM32=projection.m32();lastProjectionM11=projection.m11();

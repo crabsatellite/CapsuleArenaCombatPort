@@ -808,6 +808,8 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     /** Attack FSM — state authority for combat (server-side). */
     private AttackFSM attackFSM;
 
+    private double pendingCameraMoveY;
+
     /** Client-side: previous tick's space bar state for edge detection. */
     private boolean prevClientJump = false;
     private boolean clientSourceJumpInputHeld;
@@ -6464,6 +6466,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
 
         // Client-side jump/hover/flight — directly read key state
         if (this.level().isClientSide) {
+            pendingCameraMoveY = 0;
             clientCombatTravelOrigin = position();
             clientTickMovement(player);
             clientTickMeleeTracking();
@@ -8400,6 +8403,12 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         movementFSM.setOnGround(this.onGround());
         movementFSM.setSourceTerrainCoast(sourceTerrainCoast());
         movementFSM.setFacingDirection(movementFacingFromYaw());
+        Vec3 flightView = level().isClientSide && isControlledByLocalInstance() && getRiderPlayer() != null
+                && SourceTerrainFlags.has(sourceTerrainFlags(), SourceTerrainFlags.FLIGHT)
+                ? dev.capsulearena.client.camera.ArenaCameraController.movementView(this) : null;
+        boolean runUsesView = flightView != null
+                && !dev.capsulearena.movement.SourceObjectContact.at(level(), getBoundingBox());
+        movementFSM.setFlightMovementView(flightView, runUsesView);
         movementFSM.setSourceActionStop(isSourceSelectionMoveStopped());
         applySourceAttackStop();
         return true;
@@ -8491,6 +8500,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         Vec3 current = this.getDeltaMovement();
         // Jump state 7 (0x6D4980) owns the drag's vertical step.
         boolean drag = movementFSM.getCurrentState() == MovementState.SUPER_BOOST;
+        if (!drag && movementFSM.hasFlightMovementView()) pendingCameraMoveY = fsmVelocity.y;
         this.setDeltaMovement(fsmVelocity.x, drag ? fsmVelocity.y : current.y, fsmVelocity.z);
         this.hasImpulse = true;
     }
@@ -14681,6 +14691,8 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 && movementFSM != null && !clientCombatTravelQueued;
         Vec3 sourceTravelStart = position();
         Vec3 sourceTravelPlan = getDeltaMovement();
+        double cameraMoveY = pendingCameraMoveY;
+        pendingCameraMoveY = 0;
         AttackState traceState = getSyncedAttackFsmState();
         boolean traceMelee = isVehicle() && Boolean.getBoolean("capsulearena.tests.enabled")
                 && (traceState == AttackState.LOCK_ON || traceState == AttackState.MELEE_TRACKING
@@ -14691,15 +14703,23 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         // double-integrates acceleration and destroys the source per-form speed
         // relationship. Keep Minecraft collision/gravity application, but feed
         // it zero additional axes while a rider controls the mech.
+        Vec3 flightMove = null;
+        if (sourceLocomotion && cameraMoveY != 0) {
+            // Consume Move's world displacement once. The host still applies Jump and
+            // environmental vertical motion separately, without carrying Move Y into it.
+            move(MoverType.SELF, new Vec3(sourceTravelPlan.x, cameraMoveY, sourceTravelPlan.z));
+            flightMove = position().subtract(sourceTravelStart);
+            setDeltaMovement(0, sourceTravelPlan.y, 0);
+        }
         super.travel(isVehicle() || practiceBotController != null ? Vec3.ZERO : movementInput);
         if (sourceLocomotion) {
-            Vec3 actual = position().subtract(sourceTravelStart);
+            Vec3 actual = flightMove != null ? flightMove : position().subtract(sourceTravelStart);
             Vec3 endpoint = movementFSM.getVelocity();
             // Keep collision and vertical gravity, not vanilla's extra
             // 0.546 ground / 0.91 air drag. Blocked axes lose momentum.
             endpoint = new Vec3(
                     Math.abs(actual.x - sourceTravelPlan.x) > 1.0e-5 ? 0.0 : endpoint.x,
-                    endpoint.y,
+                    flightMove != null && Math.abs(actual.y - cameraMoveY) > 1.0e-5 ? 0.0 : endpoint.y,
                     Math.abs(actual.z - sourceTravelPlan.z) > 1.0e-5 ? 0.0 : endpoint.z);
             movementFSM.setVelocity(endpoint);
             setDeltaMovement(endpoint.x, getDeltaMovement().y, endpoint.z);
