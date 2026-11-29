@@ -584,7 +584,7 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
     public static boolean predictScopedFire(UnitEntity entity) {
         var mc=Minecraft.getInstance();
         if(mc.player==null || mc.player.getVehicle()!=entity || entity.getSyncedAttackFsmState()!=AttackState.SNIPING
-                || !entity.isSourceCameraInputEnabled())return false;
+                || !entity.isSyncedSniperPrepared() || !entity.isSourceCameraInputEnabled())return false;
         int slot=entity.getCombatActiveSlot();
         if(!entity.isSyncedWeaponHudSlotEnabled(slot) || entity.getSyncedWeaponHudCooldownCurrent(slot)>0
                 || (entity.getSyncedWeaponHudAmmoMax(slot)>0 && entity.getSyncedWeaponHudAmmoCurrent(slot)<1))return false;

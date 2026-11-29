@@ -35,7 +35,7 @@ public final class ArenaNetwork {
     // A Feature 33 drag adds its vertical step and presentation ids to unit data,
     // and its command for the dragged pilot's client.
     // The stopped-terrain effect adds its code to unit data.
-    private static final String PROTOCOL_VERSION = "58";
+    private static final String PROTOCOL_VERSION = "59";
 
     private ArenaNetwork() {}
 

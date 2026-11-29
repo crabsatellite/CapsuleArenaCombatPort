@@ -475,8 +475,10 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> ATTACK_OWNER_AXIS_SOURCE_UPDATE =
             SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Boolean> ATTACK_RAW_CLOCK_OWNED =
-            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Byte> ATTACK_RUNTIME_FLAGS =
+            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.BYTE);
+    private static final int ATTACK_RAW_CLOCK_OWNED = 1;
+    private static final int SNIPER_PREPARED = 1 << 1;
     /** Entity-lifetime movement identity: survives FSM/profile reconstruction. */
     private static final EntityDataAccessor<Integer> OWNER_AXIS_MOTION_GENERATION =
             SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
@@ -1628,7 +1630,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         builder.define(ATTACK_PLAYBACK_FRAME_BITS, Float.floatToRawIntBits(0.0f));
         builder.define(ATTACK_PLAYBACK_WRITER_SERIAL, 0);
         builder.define(ATTACK_OWNER_AXIS_SOURCE_UPDATE,-1);
-        builder.define(ATTACK_RAW_CLOCK_OWNED,false);
+        builder.define(ATTACK_RUNTIME_FLAGS, (byte) 0);
         builder.define(OWNER_AXIS_MOTION_GENERATION, 0);
         builder.define(RANGED_INIT_MOVEMENT_STATE,MovementState.WAIT.getStateId());
         builder.define(RANGED_INIT_DIRECTION,0);
@@ -12444,7 +12446,9 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         entityData.set(ATTACK_PLAYBACK_WRITER_SERIAL,
                 attackFSM.getRawPlaybackWriterSerial());
         entityData.set(ATTACK_OWNER_AXIS_SOURCE_UPDATE,attackFSM.getOwnerAxisActionSourceUpdate());
-        entityData.set(ATTACK_RAW_CLOCK_OWNED,attackFSM.ownsRawActionClock());
+        int attackFlags = attackFSM.ownsRawActionClock() ? ATTACK_RAW_CLOCK_OWNED : 0;
+        if (attackFSM.isSniperPrepared()) attackFlags |= SNIPER_PREPARED;
+        entityData.set(ATTACK_RUNTIME_FLAGS, (byte) attackFlags);
         entityData.set(MELEE_TARGET_ID, attackFSM.getMeleeTargetId());
         syncWeaponHudSnapshot();
         entityData.set(ATTACK_MELEE_CONTINUATION_TICKS,
@@ -15642,7 +15646,12 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         return Float.isFinite(rate) && rate > 0.0f ? rate : 1.0f;
     }
     public boolean isSourceRawActionClockOwned(){
-        return !level().isClientSide&&attackFSM!=null?attackFSM.ownsRawActionClock():entityData.get(ATTACK_RAW_CLOCK_OWNED);
+        return !level().isClientSide && attackFSM != null ? attackFSM.ownsRawActionClock()
+                : (entityData.get(ATTACK_RUNTIME_FLAGS) & ATTACK_RAW_CLOCK_OWNED) != 0;
+    }
+
+    public boolean isSyncedSniperPrepared() {
+        return (entityData.get(ATTACK_RUNTIME_FLAGS) & SNIPER_PREPARED) != 0;
     }
     public float getSourceCombatPlaybackCachedRate() {
         float rate = !level().isClientSide && attackFSM != null
