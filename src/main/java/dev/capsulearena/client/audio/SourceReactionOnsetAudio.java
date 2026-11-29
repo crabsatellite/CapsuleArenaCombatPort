@@ -1,5 +1,6 @@
 package dev.capsulearena.client.audio;
 
+import dev.capsulearena.CapsuleArena;
 import dev.capsulearena.animation.obs.AnimEventType;
 import dev.capsulearena.animation.obs.ObsEventProcessor;
 import dev.capsulearena.client.animation.ArenaAnimationManager;
@@ -12,6 +13,7 @@ import dev.capsulearena.combat.SourceReactionJournalCursor;
 import dev.capsulearena.combat.SourceReactionModelJournal.Window;
 import dev.capsulearena.combat.SourceReactionRenderCapture;
 import dev.capsulearena.combat.SourceReactionTimeline;
+import dev.capsulearena.data.AnimationSlot;
 import dev.capsulearena.data.SourceAssetNamespace;
 import dev.capsulearena.data.UnitRegistry;
 import dev.capsulearena.entity.UnitEntity;
@@ -83,6 +85,38 @@ public final class SourceReactionOnsetAudio {
             } catch (IllegalArgumentException | IllegalStateException unowned) {
                 observe(actor, window, "owner-rejected:" + unowned.getMessage(), 0);
             }
+        }
+    }
+
+    /** Play the normal authored hurt onset for a Minecraft mob's damage notification. */
+    public static void playMobHit(UnitEntity actor) {
+        var unit = actor.getUnitDefinition();
+        if (unit == null || !ArenaModelManager.isCached(unit.getModelLocation())) return;
+        var model = ArenaModelManager.getModel(unit.getModelLocation());
+        if (model == null) return;
+        var store = model.getObsDataStore();
+        String actionName = AnimationSlot.HURT_MELEE.getId();
+        var action = store.getAnimations().get(actionName);
+        if (action == null || !store.hasCompleteCommonActionTable()) return;
+
+        String ownerKey = SourceSoundResources.unitFormKey(unit.getUnitId());
+        var rows = action.getEventsAtFrame(0);
+        for (int ordinal = 0; ordinal < rows.size(); ordinal++) {
+            var row = rows.get(ordinal);
+            if (row.resolvedType() != AnimEventType.SOUND) continue;
+            SourceObsSoundInstance.PreparedSoundPlay prepared;
+            try {
+                prepared = ObsEventProcessor.preflightPreparedSound(actor.getId(), ownerKey, store, action,
+                        row.resourceSlotIndex());
+            } catch (IllegalArgumentException | IllegalStateException unavailable) {
+                CapsuleArena.LOGGER.debug("Cannot play authored hurt cue for {}: {}", actor.getUnitId(), unavailable.getMessage());
+                continue;
+            }
+            var event = new SourceObsSoundInstance.SourceEvent(actor.getId(), ownerKey, "mob-hurt-obs",
+                    actionName, action.getAnimationPath(), 0, ordinal, 0, 0,
+                    actor.level().getGameTime(), System.nanoTime(), actor.getCombatActionSequence(),
+                    actor.getHitReactionSequence(), actor.getX(), actor.getY(), actor.getZ(), null);
+            SourceObsSoundInstance.playPreparedResource(prepared, event.x(), event.y(), event.z(), event);
         }
     }
 

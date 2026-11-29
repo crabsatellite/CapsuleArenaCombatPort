@@ -14965,6 +14965,15 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     }
 
     @Override
+    public void handleDamageEvent(DamageSource source) {
+        super.handleDamageEvent(source);
+        if (level().isClientSide && source.getEntity() instanceof Mob attacker
+                && !(attacker instanceof UnitEntity)) {
+            dev.capsulearena.client.audio.SourceReactionOnsetAudio.playMobHit(this);
+        }
+    }
+
+    @Override
     protected SoundEvent getDeathSound() {
         return null;
     }
