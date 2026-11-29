@@ -236,6 +236,7 @@ public final class ArenaBareMetalBatchSession {
         ArenaFlightViewClientTest.cleanup();
         ArenaCombinedBoostGaugeClientTest.cleanup();
         ArenaReleasedBoostJumpClientTest.cleanup();
+        ArenaOrdinaryJumpMovementClientTest.cleanup();
         ArenaContactStatusPresentationClientTest.cleanup();
         ArenaChainPullClientTest.cleanup();
         ArenaRangedInitClientTest.cleanup();
@@ -668,6 +669,7 @@ public final class ArenaBareMetalBatchSession {
         if (ArenaFlightViewClientTest.handles(scenario)) ArenaFlightViewClientTest.resetForBatch(scenario);
         if (scenario.equals(ArenaCombinedBoostGaugeClientTest.SCENARIO)) ArenaCombinedBoostGaugeClientTest.resetForBatch();
         if (scenario.equals(ArenaReleasedBoostJumpClientTest.SCENARIO)) ArenaReleasedBoostJumpClientTest.resetForBatch();
+        if (scenario.equals(ArenaOrdinaryJumpMovementClientTest.SCENARIO)) ArenaOrdinaryJumpMovementClientTest.resetForBatch();
         if (ArenaCombatInputTimingClientTest.handles(scenario)) ArenaCombatInputTimingClientTest.resetForBatch(scenario);
         if(scenario.equals("runtime_input_transform"))ArenaBareMetalTransformTest.resetForBatch();
         if(scenario.equals(ArenaBareMetalTransformCorpusTest.SCENARIO))ArenaBareMetalTransformCorpusTest.resetForBatch();
@@ -937,6 +939,7 @@ public final class ArenaBareMetalBatchSession {
             case ArenaFlightViewClientTest.SCENARIO, ArenaFlightViewClientTest.DESCENT -> ArenaFlightViewClientTest.tick();
             case ArenaCombinedBoostGaugeClientTest.SCENARIO -> ArenaCombinedBoostGaugeClientTest.tick();
             case ArenaReleasedBoostJumpClientTest.SCENARIO -> ArenaReleasedBoostJumpClientTest.tick();
+            case ArenaOrdinaryJumpMovementClientTest.SCENARIO -> ArenaOrdinaryJumpMovementClientTest.tick();
             case ArenaCombatInputTimingClientTest.SCENARIO, ArenaCombatInputTimingClientTest.TARGET_LOST,
                     ArenaCombatInputTimingClientTest.MAP_CAMERA,
                     ArenaCombatInputTimingClientTest.SCOPE_CAMERA, ArenaCombatInputTimingClientTest.SCOPE_EXIT,

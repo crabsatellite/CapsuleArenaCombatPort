@@ -55,6 +55,8 @@ public class MovementFSM {
         /** Known boost C571F0 site, but no inferred raw-slot control from a
          * legacy name/loop. Owners must lose unmodeled membership provenance. */
         default void sourceBoostAnimationRequest(MovementState state,int sourceStep) {}
+        default int jumpMovementState() { return SourceJumpActionRuntime.UNKNOWN; }
+
         /** Retained-model WAIT/RUN requests require the actual source-step
          * controller/contact snapshot. Unknown is not onGround/neutral. */
         default SourceMovementAnimationWriter.Gates movementAnimationGates(SourceMovementAnimationWriter.Site site) {
@@ -640,6 +642,9 @@ public class MovementFSM {
      * @param input current-tick input snapshot
      */
     public void waitUpdate(InputState input) {
+        int jump = runtimeBridge.jumpMovementState();
+        if (jump == SourceJumpActionRuntime.START || jump == SourceJumpActionRuntime.LANDING)
+            input = InputState.NEUTRAL;
         // original (FUN_006de3e0, chunk_014.c:4018-4114): input dispatch does NOT return early.
         // Friction is applied UNCONDITIONALLY every frame, even on the transition frame.
         // original command dispatch is mutually exclusive if-else on command type:
@@ -702,9 +707,16 @@ public class MovementFSM {
      * @param input current-tick input snapshot
      */
     public void runUpdate(InputState input) {
-        // This patch recovers the animation-request producer only. The bridge
-        // snapshot does not silently replace the existing MC physics adapter
-        // with unimplemented native early-Jump/controller movement branches.
+        int jump = runtimeBridge.jumpMovementState();
+        if (jump == SourceJumpActionRuntime.START) {
+            zeroVelocity();
+            return;
+        }
+        if (jump == SourceJumpActionRuntime.LANDING) {
+            velocity = FrictionModel.applyFriction(velocity, terrainFriction);
+            sourceStepHorizontalOnly = true;
+            return;
+        }
         var site=SourceMovementAnimationWriter.Site.RUN_UPDATE;
         var gate=runtimeBridge.movementAnimationGates(site);
         if (input.isMoving()) {

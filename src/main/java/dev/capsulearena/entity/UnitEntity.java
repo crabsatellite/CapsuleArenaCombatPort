@@ -7431,18 +7431,12 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         //   3. FLIGHT   — hover held past FLIGHT_ENTRY_TICKS threshold
         //   4. HOVER    — hover held after the initial jump phase
         //   5. AIRBORNE — falling without hover/flight
-        //   6. LANDING  — brief ground recovery (cancellable by any input)
+        //   6. LANDING  — ground recovery until the bound animation's receipt
         //   7. WALK     — grounded + directional input
         //   8. IDLE     — grounded + no input
-        //
-        // Landing is cancellable: any movement/jump/attack input overrides it,
-        // matching the original's responsive feel where players can immediately act after
-        // touching down.
         // ============================================================
-        boolean hasInput = input.isMoving() || input.jump;
-        if (hasInput) {
-            clientLandingTicks = 0; // cancel landing recovery on any input
-        }
+        if (!sourceJumpAction.snapshot().available() && (input.isMoving() || input.jump))
+            clientLandingTicks = 0;
 
         // Dash requires both the dash flag AND active directional input.
         // Releasing all direction keys while clientDashing is true will show
@@ -8536,7 +8530,9 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         Vec3 horizontal=total.subtract(clientOrdinaryJumpPreviousMove);
         clientOrdinaryJumpPreviousMove=total;
         int terrain=sourceTerrainFlags();
-        if (clientOrdinaryJumpHeld) {
+        int dispatchedJump = sourceJumpAction.lastExecutedState();
+        boolean startBody = dispatchedJump == dev.capsulearena.movement.SourceJumpActionRuntime.START;
+        if (clientOrdinaryJumpHeld && !startBody) {
             if (!clientOrdinaryJumpDefersEntry || index > 1)
                 clientOrdinaryJumpVertical = SourceJumpCurve.sourceVerticalStep(++clientOrdinaryJumpFrame,
                         false, getSourceJumpScale());
@@ -8544,6 +8540,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             clientOrdinaryJumpVertical = SourceJumpCurve.sourceReleasedVerticalStep(clientOrdinaryJumpVertical,
                     clientReleasedGravityContext(sourceEffectiveMoveStateId(), terrain));
         }
+        clientSourceJumpFrames = Math.min(clientOrdinaryJumpFrame, SourceJumpCurve.SOURCE_FRAME_COUNT);
         Vec3 requested=new Vec3(horizontal.x,
                 (double) clientOrdinaryJumpVertical / SourceJumpCurve.SOURCE_WORLD_UNITS_PER_MINECRAFT_BLOCK,horizontal.z);
         var sweep=getBoundingBox().expandTowards(requested).inflate(1.0e-6);
@@ -8556,20 +8553,24 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         movementFSM.setVelocity(new Vec3(Math.abs(applied.x-requested.x)>1.0e-5?0:endpoint.x,
                 endpoint.y,Math.abs(applied.z-requested.z)>1.0e-5?0:endpoint.z));
         movementFSM.setPosition(position());movementFSM.setOnGround(onGround());
-        boolean landed=requested.y<0&&verticalCollision&&onGround();
+        boolean floorContact=requested.y<0&&verticalCollision&&onGround();
         if(verticalCollision)clientOrdinaryJumpVertical=0;
         clientSourceVerticalStep=clientOrdinaryJumpVertical;
         if(sourceJumpAction.snapshot().available()&&!sourceJumpAction.landed()){
             var jump=sourceJumpAction.snapshot();
             if(!complete||(terrain&0x1500)!=0||sourceEnvironment.inWater()||isInLava())
                 sourceJumpAction.loseStartMembershipProvenance("ordinary-contact-outside-loaded-free-jump-domain");
-            else if(landed&&jump.current()==dev.capsulearena.movement.SourceJumpActionRuntime.JUMP&&jump.pending()==0){
+            else if(floorContact&&jump.current()==dev.capsulearena.movement.SourceJumpActionRuntime.JUMP&&jump.pending()==0){
                 // The airborne state's contact: STAY keeps the ordinary tail; a landing request ends it.
                 if(applySourceJumpContact(sourceJumpKeyHeld(),"minecraft-ordinary-jump-ground-contact")
                         &&!sourceJumpAction.landed())
                     sourceJumpAction.finishOrdinaryContact(clientOrdinaryJumpEpoch,clientOrdinaryJumpFirstStep+index-1,false);
             }
-            else sourceJumpAction.finishOrdinaryContact(clientOrdinaryJumpEpoch,clientOrdinaryJumpFirstStep+index-1,landed);
+            else {
+                // While Start plays, its gravity can press the unit against the
+                // floor. Only the airborne member can turn contact into a landing.
+                sourceJumpAction.finishOrdinaryContact(clientOrdinaryJumpEpoch,clientOrdinaryJumpFirstStep+index-1,false);
+            }
         }
         recordSourceControllerPhase(index,"CLIENT_CONTACT");
     }
@@ -9414,6 +9415,20 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                         sourceAttackControllerGeneration,0x84,custom.ba0(),custom.ba4(),d39,attackFSM.sourceBc8(),context,result));
             }
         }
+        @Override
+        public int jumpMovementState() {
+            var jump = sourceJumpAction.snapshot();
+            if (sourceWorldMovementTick && sourceJumpAction.sourceUpdateOpen()) {
+                if (jump.effectiveState() == dev.capsulearena.movement.SourceJumpActionRuntime.LANDING
+                        && sourceJumpAction.landed())
+                    return dev.capsulearena.movement.SourceJumpActionRuntime.LANDING;
+                if (jump.effectiveState() == dev.capsulearena.movement.SourceJumpActionRuntime.START
+                        && sourceJump48BeforeMove() == SourceGaugeRuntime.Truth.NO)
+                    return dev.capsulearena.movement.SourceJumpActionRuntime.START;
+            }
+            return dev.capsulearena.movement.SourceJumpActionRuntime.UNKNOWN;
+        }
+
         @Override public dev.capsulearena.movement.SourceMovementAnimationWriter.Gates movementAnimationGates(
                 dev.capsulearena.movement.SourceMovementAnimationWriter.Site site){
             return getSourceMovementAnimationGates();
