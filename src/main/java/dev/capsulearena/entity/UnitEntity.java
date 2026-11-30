@@ -23,11 +23,14 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.entity.MoverType;
+import net.minecraft.world.entity.NeutralMob;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.PlayerRideableJumping;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
@@ -6409,7 +6412,8 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         // NoAi disables vanilla goals, but also makes Mob.isEffectiveAi false.
         // Explicit owned bots still need LivingEntity.travel on the SERVER;
         // remote clients must only interpolate authoritative position packets.
-        if (!level().isClientSide && practiceBotController != null && isSourceMatchCombatActive()) return true;
+        if (!level().isClientSide && ((practiceBotController != null && isSourceMatchCombatActive())
+                || isServerPullTravelActive())) return true;
         Entity passenger = this.getControllingPassenger();
         if (passenger instanceof Player player) {
             return player.isLocalPlayer();
@@ -6615,10 +6619,11 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         String animation = weapon.getAnimationId("lock_on");
         if (animation == null || animation.isBlank()) return;
 
-        double range = meleeAcquisitionRange();
+        double range = lockHeld ? meleeAcquisitionRange() : unlockedMeleeAcquisitionRange(weapon);
         if (!(range > 0)) return;
         LivingEntity target = heldForwardMeleeTarget(lockHeld);
-        if (target == null) target = bestCameraTarget(cameraAttackCandidates(range), eye, direction);
+        if (target == null) target = bestCameraTarget(
+                cameraAttackCandidates(range), eye, direction, MIN_CAMERA_ACQUISITION_DOT);
         if (target == null || !allowsOrdinaryMeleeTracking(target)) return;
         Vec3 offset = target.position().subtract(position());
         if (offset.horizontalDistanceSqr() < 1.0E-12) return;
@@ -10181,21 +10186,26 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             double acquisitionRange = meleeAcquisitionRange();
             if (!(acquisitionRange > 0.0)) return -1;
             var rider = getRiderPlayer();
+            double effectiveRange;
             if (rider == null) {
-                LivingEntity unpilotedLock = resolveLockedTarget(acquisitionRange);
+                effectiveRange = acquisitionRange;
+                LivingEntity unpilotedLock = resolveLockedTarget(effectiveRange);
                 if (isSourceAcquisitionTarget(unpilotedLock)) return unpilotedLock.getId();
             } else {
                 LivingEntity locked = heldForwardMeleeTarget(pilotAutoLockHeld);
                 if (locked != null) return locked.getId();
+                effectiveRange = unlockedMeleeAcquisitionRange(slot);
+                if (!(effectiveRange > 0.0)) return -1;
             }
             LivingEntity current = resolveLivingEntity(currentTargetId);
             Vec3 bodyForward = movementFacingFromYaw();
             if (isSourceAcquisitionTarget(current)
+                    && hasSourceCombatLineOfSight(current)
                     && current.position().subtract(position()).dot(bodyForward) >= 0
-                    && distanceToSqr(current) <= acquisitionRange * acquisitionRange) {
+                    && distanceToSqr(current) <= effectiveRange * effectiveRange) {
                 return currentTargetId;
             }
-            LivingEntity acquired = acquireCameraAttackCandidate(acquisitionRange, rider);
+            LivingEntity acquired = acquireCameraAttackCandidate(effectiveRange, rider);
             return acquired != null ? acquired.getId() : -1;
         }
 
@@ -12169,14 +12179,23 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         return bestCameraTarget(sourceLockCandidates(range), origin, view);
     }
 
+    public static final double MIN_CAMERA_ACQUISITION_DOT = 0.78;
+
     @Nullable
     private static LivingEntity bestCameraTarget(List<LivingEntity> candidates, Vec3 origin, Vec3 view) {
+        return bestCameraTarget(candidates, origin, view, -Double.MAX_VALUE);
+    }
+
+    @Nullable
+    private static LivingEntity bestCameraTarget(
+            List<LivingEntity> candidates, Vec3 origin, Vec3 view, double minDot) {
         LivingEntity best = null;
         double bestDot = -Double.MAX_VALUE;
         for (LivingEntity target : candidates) {
             Vec3 offset = target.position().subtract(origin);
             if (offset.lengthSqr() < 1.0E-12) continue;
             double dot = offset.normalize().dot(view);
+            if (dot < minDot) continue;
             if (dot > bestDot) {
                 bestDot = dot;
                 best = target;
@@ -12227,13 +12246,30 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         boolean freshCamera = rider != null && cameraAimPosition != null && cameraAimPassengerId == rider.getId()
                 && tickCount - cameraAimTick <= dev.capsulearena.combat.SourceRangedAimRuntime.SNAPSHOT_MAX_AGE_TICKS;
         return bestCameraTarget(candidates, freshCamera ? cameraAimPosition : unitOrigin,
-                freshCamera ? cameraAimDirection : getViewVector(1.0f));
+                freshCamera ? cameraAimDirection : getViewVector(1.0f),
+                freshCamera ? MIN_CAMERA_ACQUISITION_DOT : -Double.MAX_VALUE);
     }
 
     private double meleeAcquisitionRange() {
         UnitDefinition definition = getUnitDefinition();
         return definition == null ? 0 : SourceMeleeTrackingRuntime.acquisitionRangeBlocks(
                 definition.getSourceSightRaw(), getSourceSightRangeAdditionRaw());
+    }
+
+    private double unlockedMeleeAcquisitionRange(@Nullable WeaponSlot slot) {
+        double sightRange = meleeAcquisitionRange();
+        if (slot == null || !(sightRange > 0.0)) return 0.0;
+        float rawLimit = slot.getSourceProfile().rangeRaw()
+                * sourceCustomMovementLoadout.meleeTrackingRangeMultiplier();
+        double trackingReach = rawLimit > 0.0f
+                ? rawLimit / ArenaCombatSpatialAdapter.SOURCE_RANGE_UNITS_PER_BLOCK
+                : 20.0;
+        return Math.min(sightRange, trackingReach);
+    }
+
+    public int resolveMeleeTrackingTargetForTest(@Nullable WeaponSlot slot, int currentTargetId) {
+        return attackFSM == null ? -1 : new UnitAttackRuntimeBridge(attackFSM)
+                .resolveMeleeTrackingTarget(this, slot, currentTargetId);
     }
 
     @Nullable private LivingEntity heldForwardMeleeTarget(boolean held) {
@@ -12246,14 +12282,17 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         Vec3 forward = movementFacingFromYaw();
         Vec3 origin = position();
         var candidates = level().getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(range),
-                target -> isSourceAcquisitionTarget(target) && target.position().subtract(origin).dot(forward) >= 0
-                        && distanceToSqr(target) <= range * range);
+                target -> isSourceAcquisitionTarget(target)
+                        && target.position().subtract(origin).dot(forward) >= 0
+                        && distanceToSqr(target) <= range * range
+                        && hasSourceCombatLineOfSight(target));
         candidates.sort(Comparator.comparingInt(Entity::getId));
         return candidates;
     }
 
     private boolean isForwardAcquisitionCandidate(@Nullable LivingEntity target) {
         return isSourceAcquisitionTarget(target)
+                && hasSourceCombatLineOfSight(target)
                 && target.position().subtract(position()).dot(movementFacingFromYaw()) >= 0;
     }
 
@@ -12928,9 +12967,26 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         // chance (+0xCC8/+0xCCC); only 6B2680's melee path does. 0x693F00's critical is the custom
         // feature 1 one-shot factor.
         float critical=sourceCustomCriticalFactor(slot,target);
-        int predicted=dev.capsulearena.combat.SourceRangedMultiPacket.finish(targetValue,scalar,back.multiplier(),critical);
-        recordAttackPacketTelemetry(new SourceCombatItemWeaponRuntime.PacketDamage(Math.max(0,(int)targetValue),predicted,roll.rawValue(),rand.ordinaryScalar(),scalar,
-                isSourceAttackMaximizerActive()||rand.maximized()));
+        int targetInteger = Math.max(0, (int) targetValue);
+        int predicted = scopedManualShot
+                ? dev.capsulearena.combat.SourceNormalDamagePacket.finish(
+                        targetInteger, scalar, 1, back.modeRaw(), critical, false,
+                        dev.capsulearena.combat.SourceNormalDamagePacket.Precision.D3D24)
+                : dev.capsulearena.combat.SourceRangedMultiPacket.finish(targetValue, scalar, back.multiplier(), critical);
+        int sampled = scopedManualShot
+                ? dev.capsulearena.combat.SourceNormalDamagePacket.finish(
+                        targetInteger, scalar, 1, 0, 1, false,
+                        dev.capsulearena.combat.SourceNormalDamagePacket.Precision.D3D24)
+                : predicted;
+        recordAttackPacketTelemetry(new SourceCombatItemWeaponRuntime.PacketDamage(targetInteger, sampled, roll.rawValue(), rand.ordinaryScalar(), scalar,
+                isSourceAttackMaximizerActive() || rand.maximized()));
+        entityData.set(LAST_SNIPER_MANUAL_MODE_RAW, back.modeRaw());
+        entityData.set(LAST_SNIPER_MANUAL_MULTIPLIER_BITS, Float.floatToRawIntBits(back.multiplier()));
+        entityData.set(LAST_SNIPER_PACKET_DAMAGE_BEFORE, targetInteger);
+        entityData.set(LAST_SNIPER_PACKET_DAMAGE_AFTER, predicted);
+        entityData.set(LAST_SNIPER_DIRECTION_CLASS_RAW, direction);
+        entityData.set(LAST_SNIPER_MANUAL_FEATURE_ACTIVE, back.featureActive());
+        if (back.modeRaw() != 0) entityData.set(SNIPER_MANUAL_SEQUENCE, entityData.get(SNIPER_MANUAL_SEQUENCE) + 1);
         boolean guard=false;int type=0,rate=0,modifier=0;
         if(victim!=null&&victim.getAttackFSM()!=null) {
             var g=victim.getAttackFSM().getGuardSystem();var p=g.getSourceProfile();type=p.shieldTypeRaw();rate=p.shieldRateRaw();
@@ -13297,10 +13353,30 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         return true;
     }
 
+    private boolean isDefaultAutoLockTarget(@Nullable LivingEntity target) {
+        if (target == null) return false;
+        if (target instanceof UnitEntity || target instanceof Player) return true;
+        if (target instanceof Enemy || target.getType().getCategory() == MobCategory.MONSTER) return true;
+        if (target instanceof NeutralMob neutral && neutral.isAngry()) return true;
+        if (target instanceof Mob mob && mob.getTarget() != null) {
+            LivingEntity angerTarget = mob.getTarget();
+            return angerTarget == this || angerTarget == getControllingPassenger();
+        }
+        return false;
+    }
+
     private boolean isSourceAutoLockTarget(@Nullable LivingEntity target) {
         return isValidCombatTarget(target)
+                && isDefaultAutoLockTarget(target)
                 && (!(target instanceof UnitEntity machine)
                         || !machine.getSourceStealthState().blocksAutoLock());
+    }
+
+    private boolean isServerPullTravelActive() {
+        if (getControllingPassenger() != null || !isAlive() || !isSourceMatchCombatActive()) return false;
+        if (getSourcePullAttackerId() >= 0) return true;
+        return movementFSM != null && (movementFSM.getCurrentState() == MovementState.SUPER_BOOST
+                || movementFSM.getPendingSourceState() == MovementState.SUPER_BOOST);
     }
 
     private boolean isSourceOrdinaryAutoLockTarget(@Nullable LivingEntity target) {

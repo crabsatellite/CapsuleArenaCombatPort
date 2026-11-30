@@ -71,7 +71,11 @@ public final class ArenaTargetReticleRenderer {
             }
         }
         lastDraw = null;
-        if (targetId < 0) return;
+        if (targetId >= 0 && !hasAllocatedTargetBracket(owner)) {
+            dev.capsulearena.test.ArenaBareMetalLockOnTest.observeSuppressedPlayerReticle(owner, state.mode());
+            return;
+        }
+        if (targetId < 0 || !hasAllocatedTargetBracket(owner)) return;
         float horizontalExtent=(float) sourcePivotOffset(target);
         if(target instanceof UnitEntity targetUnit){
             // Native Unit+8 is the C5A9F0 model: its vtable+14 is BF1E00,
@@ -218,6 +222,11 @@ public final class ArenaTargetReticleRenderer {
         STATE.clear();
         lastDraw = null;
         soundRequests = 0;
+    }
+
+    public static boolean hasAllocatedTargetBracket(UnitEntity owner) {
+        // Native 0x00ABF610 checks [reticle+8]!=0 before drawing; player FSMs never call 0x00ABF640.
+        return false;
     }
 
     public static ArenaTargetReticlePlan.Plan lastDraw() { return lastDraw; }

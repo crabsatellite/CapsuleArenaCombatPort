@@ -19,6 +19,8 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Cow;
+import net.minecraft.world.entity.monster.Husk;
+import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -6473,12 +6475,12 @@ public final class ArenaCombatGameTests {
         assertTrue(entity.setSourceSpForTest(15_000),
                 "GameTest server must author the source SP carrier");
         entity.setWeaponSlot(1);
-        Cow lockTarget = spawnDurableCow(helper, new BlockPos(1, 1, 6));
+        Husk lockTarget = spawnDurableHostile(helper, new BlockPos(1, 1, 6));
         assertTrue(entity.toggleSourceLockOn()
                         && entity.getLockedTargetId() == lockTarget.getId(),
                 "source HUD reticle carrier must use the live lock-on target");
-        Cow rightTarget = spawnDurableCow(helper, new BlockPos(6, 1, 1));
-        Cow farTarget = spawnDurableCow(helper, new BlockPos(1, 1, 140));
+        Husk rightTarget = spawnDurableHostile(helper, new BlockPos(6, 1, 1));
+        Husk farTarget = spawnDurableHostile(helper, new BlockPos(1, 1, 140));
 
         ArenaBattleHudState before = ArenaBattleHudState.capture(
                 entity, List.of(entity, lockTarget, rightTarget, farTarget));
@@ -11725,7 +11727,7 @@ public final class ArenaCombatGameTests {
     public static void feature_eight_item_weapon_contact_damages_vanilla_mob(
             GameTestHelper helper) {
         UnitEntity attacker = spawn(helper, new BlockPos(2, 2, 2), "10001");
-        Cow target = spawnDurableCow(helper, new BlockPos(2, 2, 5));
+        Husk target = spawnDurableHostile(helper, new BlockPos(2, 2, 5));
         attacker.setYRot(0.0f);
         assertTrue(attacker.toggleSourceLockOn()
                         && attacker.getLockedTargetId() == target.getId(),
@@ -11936,7 +11938,7 @@ public final class ArenaCombatGameTests {
     public static void feature_fifty_one_runs_active_client_split_missile_profile(
             GameTestHelper helper) {
         UnitEntity attacker = spawn(helper, new BlockPos(2, 2, 2), "10001");
-        Cow target = spawnDurableCow(helper, new BlockPos(2, 2, 8));
+        Husk target = spawnDurableHostile(helper, new BlockPos(2, 2, 8));
         attacker.setYRot(0.0f);
         assertTrue(attacker.toggleSourceLockOn()
                         && attacker.getLockedTargetId() == target.getId(),
@@ -13420,7 +13422,7 @@ public final class ArenaCombatGameTests {
     public static void source_melee_lock_has_no_positive_dot_threshold_and_turns_15_degrees_per_update(
             GameTestHelper helper) {
         UnitEntity attacker = spawn(helper, new BlockPos(2, 2, 2), "10001");
-        Cow sideTarget = spawnDurableCow(helper, new BlockPos(10, 2, 2));
+        Husk sideTarget = spawnDurableHostile(helper, new BlockPos(10, 2, 2));
         attacker.setNoGravity(true);
         sideTarget.setNoGravity(true);
         attacker.setYRot(0.0f);
@@ -13455,8 +13457,8 @@ public final class ArenaCombatGameTests {
     public static void source_melee_lock_prefers_best_dot_then_uses_point_six_velocity_recurrence(
             GameTestHelper helper) {
         UnitEntity attacker = spawn(helper, new BlockPos(2, 2, 2), "10001");
-        Cow nearDiagonal = spawnDurableCow(helper, new BlockPos(5, 2, 6));
-        Cow farAligned = spawnDurableCow(helper, new BlockPos(2, 2, 14));
+        Husk nearDiagonal = spawnDurableHostile(helper, new BlockPos(5, 2, 6));
+        Husk farAligned = spawnDurableHostile(helper, new BlockPos(2, 2, 14));
         attacker.setNoGravity(true);
         nearDiagonal.setNoGravity(true);
         farAligned.setNoGravity(true);
@@ -13518,12 +13520,12 @@ public final class ArenaCombatGameTests {
     public static void custom_sight_option_extends_live_source_lock_range(
             GameTestHelper helper) {
         UnitEntity attacker = spawn(helper, new BlockPos(2, 2, 2), "10068");
-        Cow target = spawnDurableCow(helper, new BlockPos(2, 2, 34));
+        Husk target = spawnDurableHostile(helper, new BlockPos(2, 2, 34));
         attacker.setNoGravity(true);
         target.setNoGravity(true);
         attacker.setYRot(0.0f);
 
-        assertTrue(helper.getLevel().getEntitiesOfClass(Cow.class,
+        assertTrue(helper.getLevel().getEntitiesOfClass(Husk.class,
                         attacker.getBoundingBox().inflate(43.0)).contains(target),
                 "Sight fixture target must be indexed in a loaded entity section before lock queries");
         assertTrue(attacker.hasLineOfSight(target),
@@ -13544,7 +13546,7 @@ public final class ArenaCombatGameTests {
     @GameTest(template = EMPTY_TEMPLATE, batch = "arenaMeleeSight", timeoutTicks = 25)
     public static void firing_outside_weapon_range_keeps_a_target_inside_sight(GameTestHelper helper) throws Exception {
         UnitEntity owner = spawn(helper, new BlockPos(2, 2, 2), "10001");
-        Cow target = spawnDurableCow(helper, new BlockPos(2, 2, 38));
+        Husk target = spawnDurableHostile(helper, new BlockPos(2, 2, 38));
         owner.setNoGravity(true);
         target.setNoGravity(true);
         target.setNoAi(true);
@@ -13589,8 +13591,8 @@ public final class ArenaCombatGameTests {
     public static void source_lock_sight_extension_is_not_capped_by_vanilla_ai_visibility(
             GameTestHelper helper) {
         UnitEntity attacker = spawn(helper, new BlockPos(2, 2, 2), "11020");
-        Cow target = spawnDurableCow(helper, new BlockPos(2, 2, 134));
-        Cow outside = spawnDurableCow(helper, new BlockPos(2, 2, 150));
+        Husk target = spawnDurableHostile(helper, new BlockPos(2, 2, 134));
+        Husk outside = spawnDurableHostile(helper, new BlockPos(2, 2, 150));
         attacker.setNoGravity(true);
         target.setNoGravity(true);
         target.setNoAi(true);
@@ -13607,7 +13609,7 @@ public final class ArenaCombatGameTests {
         }
         helper.startSequence().thenWaitUntil(() -> {
             var level = helper.getLevel();
-            var candidates = level.getEntitiesOfClass(Cow.class,
+            var candidates = level.getEntitiesOfClass(Husk.class,
                     attacker.getBoundingBox().inflate(160));
             boolean indexed = level.getEntity(attacker.getId()) == attacker
                     && level.getEntity(target.getId()) == target
@@ -16592,7 +16594,7 @@ public final class ArenaCombatGameTests {
     @GameTest(template = EMPTY_TEMPLATE, batch = "arenaServerRush", timeoutTicks = 240)
     public static void unit17029_explicit_server_rush_profile_locks_moves_hits_and_recovers(GameTestHelper helper) {
         UnitEntity attacker = spawn(helper, new BlockPos(2, 2, 2), "17029");
-        Cow target = spawnDurableCow(helper, new BlockPos(2, 2, 12));
+        Husk target = spawnDurableHostile(helper, new BlockPos(2, 2, 12));
         attacker.setNoGravity(true);
         target.setNoGravity(true);
         attacker.setYRot(0f);
@@ -16656,8 +16658,8 @@ public final class ArenaCombatGameTests {
     public static void unit15018_exact_union_rush_uses_prepare_combo_and_discrete_forward_events(
             GameTestHelper helper) {
         UnitEntity attacker = spawn(helper, new BlockPos(2, 2, 2), "15018");
-        Cow target = spawnDurableCow(helper, new BlockPos(2, 2, 12));
-        Cow target2 = spawnDurableCow(helper, new BlockPos(2, 2, 13));
+        Husk target = spawnDurableHostile(helper, new BlockPos(2, 2, 12));
+        Husk target2 = spawnDurableHostile(helper, new BlockPos(2, 2, 13));
         attacker.setNoGravity(true);
         target.setNoGravity(true);
         target2.setNoGravity(true);
@@ -16882,7 +16884,7 @@ public final class ArenaCombatGameTests {
     public static void unit22055_reciprocal_id_alias_uses_its_own_rush_clock(
             GameTestHelper helper) {
         UnitEntity attacker = spawn(helper, new BlockPos(2, 2, 2), "22055");
-        Cow target = spawnDurableCow(helper, new BlockPos(2, 2, 12));
+        Husk target = spawnDurableHostile(helper, new BlockPos(2, 2, 12));
         attacker.setNoGravity(true);
         target.setNoGravity(true);
         attacker.setYRot(0.0f);
@@ -17053,7 +17055,7 @@ public final class ArenaCombatGameTests {
     @GameTest(template = EMPTY_TEMPLATE, batch = "arenaServerRush", timeoutTicks = 65)
     public static void default_rush_body_collision_does_not_depend_on_selected_target(GameTestHelper helper) {
         var owner=spawn(helper,new BlockPos(2,2,2),"15018");
-        var selected=spawnDurableCow(helper,new BlockPos(10,2,12));
+        var selected=spawnDurableHostile(helper,new BlockPos(10,2,12));
         owner.setNoGravity(true);selected.setNoGravity(true);owner.setYRot(0);
         assertTrue(owner.toggleSourceLockOn()&&owner.getLockedTargetId()==selected.getId(),
                 "select the side target before introducing an unrelated body in the forward lane");
@@ -17136,7 +17138,7 @@ public final class ArenaCombatGameTests {
     public static void delayed_script_sword_light_controls_follow_native_timeline(
             GameTestHelper helper) {
         UnitEntity attacker = spawn(helper, new BlockPos(2, 2, 2), "10020");
-        spawnDurableCow(helper, new BlockPos(2, 2, 8));
+        spawnDurableHostile(helper, new BlockPos(2, 2, 8));
         attacker.setNoGravity(true);
         attacker.setYRot(0.0f);
         WeaponSlot special = attacker.getAttackFSM().getWeaponSlot(3);
@@ -17202,7 +17204,7 @@ public final class ArenaCombatGameTests {
     @GameTest(template=EMPTY_TEMPLATE,batch="arenaSwordLightLifetime",timeoutTicks=80)
     public static void terminal_literal_sword_play_survives_special_exit_and_weapon_selection(GameTestHelper helper) {
         var attacker=spawn(helper,new BlockPos(2,2,2),"11009");
-        var target=spawnDurableCow(helper,new BlockPos(2,2,8));
+        var target=spawnDurableHostile(helper,new BlockPos(2,2,8));
         attacker.setNoAi(true);attacker.setNoGravity(true);target.setNoGravity(true);attacker.setYRot(0);
         var initial=attacker.getSourceSwordLightControls();
         assertTrue(!initial.slots().isEmpty()&&!initial.anyPlaying(),"actual unit 11009 ordinary constructor must attach stopped lights");
@@ -17250,14 +17252,14 @@ public final class ArenaCombatGameTests {
                 "10129","11098","15088","16001","16029","18028","18029","22129",
                 "23019","23026","24028","24412","24419","24700","24715","24787"));
         UnitEntity[] attacker={null};
-        Cow[] target={null};
+        Husk[] target={null};
         int[] previous={-1},first={-1},last={-1},ticks={0};
         dev.capsulearena.combat.SourceCinematicTimeline[] timeline={null};
         var elapsed=new java.util.LinkedHashMap<Integer,Integer>();
         Runnable begin=()->{
             String form=forms.peek();
             attacker[0]=spawn(helper,new BlockPos(2,2,2),form);
-            target[0]=spawnDurableCow(helper,new BlockPos(2,2,5));
+            target[0]=spawnDurableHostile(helper,new BlockPos(2,2,5));
             attacker[0].setNoGravity(true);target[0].setNoGravity(true);attacker[0].setYRot(0f);
             fillSourceSp(attacker[0]);
             var fsm=attacker[0].getAttackFSM();
@@ -17410,7 +17412,7 @@ public final class ArenaCombatGameTests {
         var forms = new java.util.ArrayDeque<>(List.of("11004", "11009", "11001", "10013", "11021", "11070", "15109",
                 "11020", "10253", "14024", "15064", "15095", "24742"));
         UnitEntity[] attacker = {null};
-        Cow[] target = {null};
+        Husk[] target = {null};
         long[] selectionBaseline = {0};
         int[] ticks = {0};
         List<dev.capsulearena.combat.SourceWeaponNodeScripts.Profile> profiles = new ArrayList<>();
@@ -17418,7 +17420,7 @@ public final class ArenaCombatGameTests {
         Runnable begin = () -> {
             String form = forms.peek();
             attacker[0] = spawn(helper, new BlockPos(2, 2, 2), form);
-            target[0] = spawnDurableCow(helper, new BlockPos(2, 2, 5));
+            target[0] = spawnDurableHostile(helper, new BlockPos(2, 2, 5));
             attacker[0].setNoGravity(true);
             attacker[0].setYRot(0f);
             target[0].setNoGravity(true);
@@ -17571,14 +17573,14 @@ public final class ArenaCombatGameTests {
         // so each form runs on its entity's own world ticks, one form at a time.
         var queue=new java.util.ArrayDeque<>(forms);
         UnitEntity[] owner={null};
-        Cow[] target={null};
+        Husk[] target={null};
         int[] ticks={0};
         List<dev.capsulearena.combat.SourceWeaponNodeScripts.Profile> profile=new ArrayList<>();
         List<dev.capsulearena.combat.SourceCinematicTimeline> lastTimeline=new ArrayList<>();
         Runnable begin=()->{
             String form=queue.peek();
             owner[0]=spawn(helper,new BlockPos(2,2,2),form);
-            target[0]=spawnDurableCow(helper,new BlockPos(2,2,5));owner[0].setNoGravity(true);target[0].setNoGravity(true);
+            target[0]=spawnDurableHostile(helper,new BlockPos(2,2,5));owner[0].setNoGravity(true);target[0].setNoGravity(true);
             owner[0].setYRot(0);owner[0].setWeaponSlot(3);fillSourceSp(owner[0]);
             var fsm=owner[0].getAttackFSM();var p=dev.capsulearena.combat.SourceWeaponNodeScripts.profile(form,3,fsm.getWeaponSlot(3).getSourceWeaponId());
             assertTrue(p!=null&&p.events().stream().allMatch(e->e.timing().equals("cinematic-call")),"exact previously missing profile "+form);
@@ -18875,7 +18877,7 @@ public final class ArenaCombatGameTests {
     @GameTest(template = EMPTY_TEMPLATE, batch = "arenaCombat", timeoutTicks = 60)
     public static void middle_mouse_lock_does_not_award_off_axis_ray_hit_and_toggles_off(GameTestHelper helper) {
         UnitEntity attacker = spawn(helper, new BlockPos(2, 2, 2), "10001");
-        Cow target = spawnDurableCow(helper, new BlockPos(2, 2, 12));
+        Husk target = spawnDurableHostile(helper, new BlockPos(2, 2, 12));
         attacker.setYRot(0f);
         float before = target.getHealth();
 
@@ -20451,7 +20453,7 @@ public final class ArenaCombatGameTests {
     @GameTest(template = EMPTY_TEMPLATE, batch = "arenaCombat", timeoutTicks = 400)
     public static void special_strike_packet_takes_no_target_stats(GameTestHelper helper) {
         UnitEntity attacker = spawn(helper, new BlockPos(2, 2, 2), "10001");
-        Cow target = spawnDurableCow(helper, new BlockPos(2, 2, 5));
+        Husk target = spawnDurableHostile(helper, new BlockPos(2, 2, 5));
         attacker.setNoGravity(true);target.setNoGravity(true);attacker.setYRot(0f);
         assertTrue(attacker.getUnitAttack() > 0, "the fixture needs a non-zero attack stat to show its absence");
         float before = target.getHealth();
@@ -21760,7 +21762,7 @@ public final class ArenaCombatGameTests {
     @GameTest(template = EMPTY_TEMPLATE, batch = "arenaCombat", timeoutTicks = 100)
     public static void key4_targeted_melee_locks_rushes_and_hits_vanilla_mob(GameTestHelper helper) {
         UnitEntity attacker = spawn(helper, new BlockPos(2, 2, 2), "10001");
-        Cow target = spawnDurableCow(helper, new BlockPos(2, 2, 24));
+        Husk target = spawnDurableHostile(helper, new BlockPos(2, 2, 24));
         attacker.setYRot(0f);
         double startZ = attacker.getZ();
         float targetHealth = target.getHealth();
@@ -22980,7 +22982,7 @@ public final class ArenaCombatGameTests {
     @GameTest(template=EMPTY_TEMPLATE,batch="arenaType1Forms",timeoutTicks=280)
     public static void source_type1_own_special_completion_defers_return_until_normal(GameTestHelper helper){
         var entity=spawn(helper,new BlockPos(2,2,2),"17017");entity.setNoAi(true);entity.setNoGravity(true);entity.setYRot(0);
-        var target=spawnDurableCow(helper,new BlockPos(2,2,5));
+        var target=spawnDurableHostile(helper,new BlockPos(2,2,5));
         entity.setHealth(entity.getMaxHealth()*.4f);entity.setSourceSpForTest(30000);finishType1FormClock(entity);
         assertTrue(entity.getUnitId().equals("17018")&&entity.isSourceServerAlternateForm(),"Hyper entry before special input");
         entity.getAttackFSM().tryAttack(3);
@@ -23999,7 +24001,7 @@ public final class ArenaCombatGameTests {
         LivingEntity target = null;
         if (targetRelativeZ >= 0) {
             if (scenarioId.equals("unit10001-lock-rifle-240")) {
-                target = spawnDurableCow(helper,
+                target = spawnDurableHostile(helper,
                         new BlockPos(relativeX, 2, targetRelativeZ));
             } else {
                 UnitEntity machine = spawn(helper,
@@ -24852,6 +24854,34 @@ public final class ArenaCombatGameTests {
         return cow;
     }
 
+    private static Husk spawnDurableHostile(GameTestHelper helper, BlockPos relativePos) {
+        Husk hostile = EntityType.HUSK.create(helper.getLevel());
+        if (hostile == null) {
+            throw new GameTestAssertException("vanilla husk entity type must create an instance");
+        }
+        BlockPos pos = helper.absolutePos(relativePos);
+        helper.getLevel().setChunkForced(pos.getX() >> 4, pos.getZ() >> 4, true);
+        hostile.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+        var maxHealth = hostile.getAttribute(Attributes.MAX_HEALTH);
+        if (maxHealth == null) {
+            throw new GameTestAssertException("vanilla husk must expose max-health attribute");
+        }
+        maxHealth.setBaseValue(1000.0);
+        var armor = hostile.getAttribute(Attributes.ARMOR);
+        if (armor != null) {
+            armor.setBaseValue(0.0);
+        }
+        var armorToughness = hostile.getAttribute(Attributes.ARMOR_TOUGHNESS);
+        if (armorToughness != null) {
+            armorToughness.setBaseValue(0.0);
+        }
+        hostile.setHealth(1000.0f);
+        hostile.setPersistenceRequired();
+        assertTrue(helper.getLevel().addFreshEntity(hostile),
+                "vanilla husk must enter the GameTest level");
+        return hostile;
+    }
+
     private static void tickAttackFsm(UnitEntity entity, int ticks) {
         for (int tick = 0; tick < ticks; tick++) {
             entity.getAttackFSM().tick(tick);
@@ -25699,5 +25729,123 @@ public final class ArenaCombatGameTests {
     private static void assertNearPosition(Vec3 actual, Vec3 expected, String message) {
         assertTrue(actual.distanceToSqr(expected) < 0.0001,
                 message + " expected=" + expected + " actual=" + actual);
+    }
+
+    @GameTest(template = EMPTY_TEMPLATE, batch = "arenaWave0141", timeoutTicks = 120)
+    public static void no_ai_spawned_unit_is_pulled_by_chain_arm_status_59020(GameTestHelper helper) {
+        for (int x = 0; x <= 4; x++) {
+            for (int z = 0; z <= 16; z++) {
+                helper.setBlock(new BlockPos(x, 1, z), Blocks.STONE);
+            }
+        }
+        UnitEntity attacker = spawn(helper, new BlockPos(2, 2, 2), "17025");
+        forceProjectileArena(helper, attacker, 48);
+        UnitEntity target = spawn(helper, new BlockPos(2, 2, 14), "10001");
+        attacker.setNoGravity(true);
+        target.setNoAi(true);
+        attacker.setYRot(0.0f);
+        target.getAttribute(Attributes.MAX_HEALTH).setBaseValue(5000.0);
+        target.setHealth(5000.0f);
+        double startDistance = attacker.position().distanceTo(target.position());
+        attacker.setWeaponSlot(1);
+        attacker.getAttackFSM().tryAttack(1);
+        helper.runAfterDelay(45, () -> {
+            double endDistance = attacker.position().distanceTo(target.position());
+            assertTrue(target.isNoAi(), "target fixture must remain NoAi just like world-placed suits");
+            assertTrue(target.getLastHitWeaponId() == 45038, "chain-arm 45038 must strike the NoAi suit");
+            assertTrue(endDistance <= 2.4 && endDistance < startDistance - 8.0,
+                    "NoAi suit must travel during SUPER_BOOST pull: " + startDistance + " -> " + endDistance);
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = EMPTY_TEMPLATE, batch = "arenaWave0141", timeoutTicks = 40)
+    public static void default_auto_lock_rejects_passive_mobs_and_accepts_units_and_hostiles(
+            GameTestHelper helper) throws Exception {
+        UnitEntity attacker = spawn(helper, new BlockPos(2, 2, 2), "10001");
+        attacker.setNoGravity(true);
+        attacker.setYRot(0.0f);
+        attacker.setWeaponSlot(1);
+        Cow passiveCow = spawnDurableCow(helper, new BlockPos(2, 2, 8));
+        passiveCow.setNoGravity(true);
+        passiveCow.setNoAi(true);
+        Villager passiveVillager = EntityType.VILLAGER.create(helper.getLevel());
+        assertTrue(passiveVillager != null, "villager entity must construct");
+        BlockPos villagerPos = helper.absolutePos(new BlockPos(2, 2, 10));
+        passiveVillager.setPos(villagerPos.getX() + 0.5, villagerPos.getY(), villagerPos.getZ() + 0.5);
+        passiveVillager.setNoGravity(true);
+        passiveVillager.setNoAi(true);
+        assertTrue(helper.getLevel().addFreshEntity(passiveVillager), "villager must enter level");
+
+        assertTrue(!attacker.toggleSourceLockOn() && attacker.getLockedTargetId() == -1,
+                "default lock-on must ignore passive cows and villagers");
+
+        float cowHealthBefore = passiveCow.getHealth();
+        var release = UnitEntity.class.getDeclaredMethod("runRangedHitScan", WeaponSlot.class);
+        release.setAccessible(true);
+        release.invoke(attacker, attacker.getAttackFSM().getWeaponSlot(1));
+        assertTrue(passiveCow.getHealth() < cowHealthBefore,
+                "direct weapon fire without auto-lock must still damage passive mobs");
+
+        Husk hostile = spawnDurableHostile(helper, new BlockPos(2, 2, 14));
+        hostile.setNoGravity(true);
+        hostile.setNoAi(true);
+        assertTrue(attacker.toggleSourceLockOn() && attacker.getLockedTargetId() == hostile.getId(),
+                "default lock-on must acquire hostile mobs even past passive entities");
+        attacker.toggleSourceLockOn();
+        hostile.discard();
+
+        UnitEntity enemyUnit = spawn(helper, new BlockPos(2, 2, 11), "10001");
+        enemyUnit.setNoGravity(true);
+        enemyUnit.setNoAi(true);
+        assertTrue(attacker.toggleSourceLockOn() && attacker.getLockedTargetId() == enemyUnit.getId(),
+                "default lock-on must also acquire enemy units");
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY_TEMPLATE, batch = "arenaWave0141", timeoutTicks = 60)
+    public static void unlocked_pilot_melee_requires_close_range_camera_cone_los_and_hostile_target(
+            GameTestHelper helper) {
+        UnitEntity attacker = spawn(helper, new BlockPos(2, 2, 2), "10001");
+        attacker.setNoGravity(true);
+        attacker.setYRot(0.0f);
+        var pilot = helper.makeMockPlayer(GameType.SURVIVAL);
+        assertTrue(pilot.startRiding(attacker, true), "mock pilot must mount");
+        attacker.setWeaponSlot(0);
+        WeaponSlot melee = attacker.getAttackFSM().getWeaponSlot(0);
+        Vec3 forward = new Vec3(0.0, 0.0, 1.0);
+        Vec3 camOffset = new Vec3(0.0, 2.0, -5.0);
+        attacker.updateCameraAimSnapshot(true, camOffset, forward, 120.0f);
+
+        Cow passiveCow = spawnDurableCow(helper, new BlockPos(2, 2, 8));
+        passiveCow.setNoGravity(true);
+        passiveCow.setNoAi(true);
+        assertTrue(attacker.resolveMeleeTrackingTargetForTest(melee, -1) == -1,
+                "unlocked melee must ignore passive mobs");
+
+        UnitEntity farUnit = spawn(helper, new BlockPos(2, 2, 32), "10001");
+        farUnit.setNoGravity(true);
+        farUnit.setNoAi(true);
+        assertTrue(attacker.resolveMeleeTrackingTargetForTest(melee, -1) == -1,
+                "unlocked melee must not acquire targets beyond close tracking reach (20 blocks)");
+        farUnit.discard();
+
+        UnitEntity occludedUnit = spawn(helper, new BlockPos(2, 2, 10), "10001");
+        occludedUnit.setNoGravity(true);
+        occludedUnit.setNoAi(true);
+        for (int y = 1; y <= 5; y++) helper.setBlock(new BlockPos(2, y, 6), Blocks.STONE);
+        assertTrue(attacker.resolveMeleeTrackingTargetForTest(melee, -1) == -1,
+                "unlocked melee must not acquire targets behind solid walls");
+        for (int y = 1; y <= 5; y++) helper.setBlock(new BlockPos(2, y, 6), Blocks.AIR);
+
+        Vec3 offAngleCam = new Vec3(Math.sin(Math.toRadians(75.0)), 0.0, Math.cos(Math.toRadians(75.0)));
+        attacker.updateCameraAimSnapshot(true, camOffset, offAngleCam, 120.0f);
+        assertTrue(attacker.resolveMeleeTrackingTargetForTest(melee, -1) == -1,
+                "unlocked melee must not snap to large-angle off-screen targets");
+
+        attacker.updateCameraAimSnapshot(true, camOffset, forward, 120.0f);
+        assertTrue(attacker.resolveMeleeTrackingTargetForTest(melee, -1) == occludedUnit.getId(),
+                "unlocked melee must acquire nearby forward hostile unit with clear LOS");
+        helper.succeed();
     }
 }

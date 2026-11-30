@@ -362,6 +362,7 @@ final class ArenaBattleHudContractTest {
         assertTrue(read(("content/original/assets/"+ContentIdentity.namespace()+"/shaders/core/"+ContentIdentity.root()+"_particle_alpha_test.fsh"))
                 .contains("color.a <= AlphaRef"));
         assertTrue(reticle.contains("sourceUnitPivotOffsetBlocks"));
+        assertTrue(reticle.contains("hasAllocatedTargetBracket(owner)"));
         assertTrue(manifest.contains("\"address\": \"0x00AB5DD0\""));
         assertTrue(manifest.contains("\"address\": \"0x00AB9CC0\""));
         assertTrue(manifest.contains("\"address\": \"0x0052FD70\""));

@@ -191,10 +191,15 @@ public final class ArenaBareMetalLockOnTest {
         CapsuleArena.LOGGER.info(
                 "[ArenaBareMetalLockOnTest] authoritative lock owner={} target={}",
                 owner.getId(), targetId);
-        var draw = ArenaTargetReticleRenderer.lastDraw();
-        if (owner.getLockedTargetId() == targetId && draw != null
-                && draw.mode() == ArenaTargetReticlePlan.Mode.TRACKED && draw.scale() == 1) {
-            if (!captured("tracked")) { captureLabel = "tracked"; return null; }
+        if (ArenaTargetReticleRenderer.lastDraw() != null) {
+            fail("player unit drew unallocated 3D target bracket: " + ArenaTargetReticleRenderer.lastDraw());
+            return finish();
+        }
+        if (owner.getLockedTargetId() == targetId && stageTicks >= 4) {
+            if (!captured("tracked")) {
+                captureLabel = "tracked";
+                return null;
+            }
             advance(Stage.SELECT_RIFLE);
         }
         return null;
@@ -219,12 +224,17 @@ public final class ArenaBareMetalLockOnTest {
         Minecraft mc = Minecraft.getInstance();
         UnitEntity owner = currentMachine();
         if (owner == null || !(mc.level.getEntity(targetId) instanceof LivingEntity target)) return null;
-        var draw = ArenaTargetReticleRenderer.lastDraw();
+        if (ArenaTargetReticleRenderer.lastDraw() != null) {
+            fail("player unit drew unallocated 3D target bracket during aim: " + ArenaTargetReticleRenderer.lastDraw());
+            return finish();
+        }
         String label = stage == Stage.AIM ? "acquired" : "reacquired";
-        if (draw != null && draw.mode() == ArenaTargetReticlePlan.Mode.ACQUIRED
-                && draw.scale() == 1 && ArenaWeaponCursorRenderer.lastAcquired()) {
-            if (!captured(label)) { captureLabel = label; return null; }
+        if (owner.getLockedTargetId() == targetId && ArenaWeaponCursorRenderer.lastAcquired()) {
             if (AUDIO_STARTS.get() < (stage == Stage.AIM ? 1 : acquiredAudio + 1)) return null;
+            if (!captured(label)) {
+                captureLabel = label;
+                return null;
+            }
             if (stage == Stage.AIM) {
                 acquiredAudio = AUDIO_STARTS.get();
                 mc.options.keyUse.setDown(false);
@@ -416,14 +426,15 @@ public final class ArenaBareMetalLockOnTest {
 
     private static Integer observeLongSightLock() {
         var owner = currentMachine();
-        var draw = ArenaTargetReticleRenderer.lastDraw();
-        if (owner == null || owner.getLockedTargetId() != targetId
-                || draw == null || draw.targetEntityId() != targetId || draw.scale() != 1) return null;
-        if (draw.mode() != ArenaTargetReticlePlan.Mode.TRACKED) {
-            fail("the Sight extension must show a tracking reticle outside the weapon query");
+        if (ArenaTargetReticleRenderer.lastDraw() != null) {
+            fail("player long-sight lock drew unallocated 3D target bracket: " + ArenaTargetReticleRenderer.lastDraw());
             return finish();
         }
-        if (longSightFrame == null) { captureLabel = "long-sight"; return null; }
+        if (owner == null || owner.getLockedTargetId() != targetId || stageTicks < 4) return null;
+        if (longSightFrame == null) {
+            captureLabel = "long-sight";
+            return null;
+        }
         recordSight("extended-acquired", owner);
         Minecraft.getInstance().options.keyUse.setDown(false);
         PacketDistributor.sendToServer(new BareMetalMovementLoadoutPayload(""));
@@ -452,8 +463,7 @@ public final class ArenaBareMetalLockOnTest {
         row.addProperty("distanceBlocks", target == null ? -1 : owner.distanceTo(target));
         row.addProperty("vanillaVisibility", target != null && owner.hasLineOfSight(target));
         row.addProperty("lockedTargetId", owner.getLockedTargetId());
-        row.addProperty("sourceReticleDraw", label.equals("extended-acquired")
-                && ArenaTargetReticleRenderer.lastDraw() != null);
+        row.addProperty("sourceReticleDraw", ArenaTargetReticleRenderer.lastDraw() != null);
         SIGHT_OBSERVATIONS.add(row);
         CapsuleArena.LOGGER.info("[Arena long sight observation] {}", row);
     }
@@ -515,6 +525,36 @@ public final class ArenaBareMetalLockOnTest {
                     "[ArenaBareMetalLockOnTest] PASS held right-mouse lock, live aim/release/reacquire, unlocked off-axis miss and aligned rifle damage");
         }
         return failures;
+    }
+
+    public static void observeSuppressedPlayerReticle(UnitEntity owner, ArenaTargetReticlePlan.Mode mode) {
+        if (captureLabel == null || finished) return;
+        String label = captureLabel;
+        captureLabel = null;
+        JsonObject row = recordNoBoxFrame(label, mode, owner);
+        if ("long-sight".equals(label)) longSightFrame = row;
+        else CAPTURES.add(row);
+        CapsuleArena.LOGGER.info("[Arena target reticle frame] {}", row);
+    }
+
+    private static JsonObject recordNoBoxFrame(String label, ArenaTargetReticlePlan.Mode mode, UnitEntity owner) {
+        JsonObject row = new JsonObject();
+        row.addProperty("label", label);
+        row.addProperty("mode", mode.name());
+        row.addProperty("sourceReticleDraw", ArenaTargetReticleRenderer.lastDraw() != null);
+        row.addProperty("cueStarts", AUDIO_STARTS.get());
+        row.addProperty("cueRequests", ArenaTargetReticleRenderer.soundRequests());
+        try (var frame = Screenshot.takeScreenshot(Minecraft.getInstance().getMainRenderTarget())) {
+            var directory = Minecraft.getInstance().gameDirectory.toPath().resolve((ContentIdentity.researchPrefix()+"tests"));
+            Files.createDirectories(directory);
+            var framePath = directory.resolve("target-reticle-" + label + "-" + UUID.randomUUID() + ".png");
+            frame.writeToFile(framePath);
+            row.addProperty("frame", framePath.getFileName().toString());
+            row.addProperty("frameSha256", HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(framePath))));
+            if (!"tracked".equals(label) && !"long-sight".equals(label) && ArenaWeaponCursorRenderer.lastPreview() != null)
+                row.add("aimPreview", observeDrawnMuzzlePreview());
+        } catch (Exception error) { fail("reticle frame capture: " + error); }
+        return row;
     }
 
     private static boolean captured(String label) {

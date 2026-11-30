@@ -111,6 +111,7 @@ public final class ArenaChainPullClientTest {
             target.setPos(owner.getX() - Math.sin(yaw) * TARGET_DISTANCE, owner.getY(), owner.getZ() + Math.cos(yaw) * TARGET_DISTANCE);
             target.setYRot(owner.getYRot() + 180.0f);
             target.setUnitId(rider ? "17025" : "10001");
+            target.setNoAi(true);
             target.addTag(ArenaTestFixtures.TAG);
             if (server.overworld().addFreshEntity(target)) {
                 var health = target.getAttribute(Attributes.MAX_HEALTH);

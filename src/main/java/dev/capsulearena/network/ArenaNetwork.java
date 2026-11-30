@@ -16,6 +16,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Cow;
+import net.minecraft.world.entity.monster.Husk;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.List;
@@ -1028,7 +1029,7 @@ public final class ArenaNetwork {
                         context.player(), "10001", 0.0, 22.0));
                 createFixtureCow(context.player(), 3.0, 25.0);
             } else if (payload.fixture().equals("normal_melee")) {
-                createFixtureCow(context.player(), 0.0, 9.0);
+                createFixtureHostile(context.player(), 0.0, 9.0);
             } else if (payload.fixture().equals("normal_melee_unit")) {
                 createFixtureMachine(context.player(), "10001", 0.0, 9.0);
             } else if (payload.fixture().equals("same_ani_melee_unit")) {
@@ -1043,11 +1044,11 @@ public final class ArenaNetwork {
                 // Deterministic pure-render fixture: source melee action and
                 // CSwordLight run without lock/tracking target acquisition.
             } else if (payload.fixture().equals("normal_melee_side")) {
-                createFixtureCow(context.player(), 9.0, 0.0);
+                createFixtureHostile(context.player(), 7.5, 6.0);
             } else if (payload.fixture().equals("normal_melee_back")) {
-                createFixtureCow(context.player(), 0.0, -9.0);
+                createFixtureHostile(context.player(), 0.0, -9.0);
             } else if (payload.fixture().equals("normal_melee_above")) {
-                Cow target = createFixtureCow(context.player(), 0.0, 9.0);
+                Husk target = createFixtureHostile(context.player(), 0.0, 9.0);
                 if (target != null) {
                     target.setPos(target.getX(), target.getY() + 3.0, target.getZ());
                     target.setNoGravity(true);
@@ -1160,5 +1161,22 @@ public final class ArenaNetwork {
         cow.setPersistenceRequired();
         cow.addTag("arena_bare_metal_fixture");
         return origin.level().addFreshEntity(cow) ? cow : null;
+    }
+
+    private static Husk createFixtureHostile(LivingEntity origin, double offsetX, double offsetZ) {
+        Husk hostile = EntityType.HUSK.create(origin.level());
+        if (hostile == null) return null;
+        hostile.setPos(origin.getX() + offsetX, origin.getY(), origin.getZ() + offsetZ);
+        var maxHealth = hostile.getAttribute(Attributes.MAX_HEALTH);
+        if (maxHealth != null) maxHealth.setBaseValue(1000.0);
+        var armor = hostile.getAttribute(Attributes.ARMOR);
+        if (armor != null) armor.setBaseValue(0.0);
+        var armorToughness = hostile.getAttribute(Attributes.ARMOR_TOUGHNESS);
+        if (armorToughness != null) armorToughness.setBaseValue(0.0);
+        hostile.setHealth(1000.0f);
+        hostile.setNoAi(true);
+        hostile.setPersistenceRequired();
+        hostile.addTag("arena_bare_metal_fixture");
+        return origin.level().addFreshEntity(hostile) ? hostile : null;
     }
 }

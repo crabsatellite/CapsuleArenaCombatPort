@@ -767,7 +767,7 @@ public final class ArenaRuntimeTests {
                 "Craft Bare Metal E2E",
                 GameType.CREATIVE,
                 false,
-                Difficulty.PEACEFUL,
+                Difficulty.NORMAL,
                 true,
                 rules,
                 WorldDataConfiguration.DEFAULT);
