@@ -23,6 +23,8 @@ public final class SourceWeaponVisibilityState {
      * replicated call is a same-slot call, so its stamp is not applied again. */
     private int absorbedSelection = -1;
     private int absorbedSelectionChanges;
+    private boolean shieldCrashed;
+    private String shieldNodes = "";
 
     public SourceWeaponVisibilityState(List<SourceWeaponVisibility.Node> hierarchy) {
         this.hierarchy = List.copyOf(hierarchy);
@@ -36,6 +38,23 @@ public final class SourceWeaponVisibilityState {
     public SourceWeaponVisibility.Mask snapshot() { return mask; }
     /** 6798F0 forces the new active model's display selection, even on a same-slot return. */
     public void invalidateSelection() { selected = -9; }
+
+    /** Maintain 0x0067BC70 / 0x0067BE90 broken-shield hiding across weapon-slot changes. */
+    public boolean updateShieldCrash(String nodes, boolean crashed) {
+        String normalized = nodes == null ? "" : nodes;
+        if (this.shieldCrashed == crashed && this.shieldNodes.equals(normalized)) return false;
+        if (this.shieldCrashed && !crashed && !this.shieldNodes.isEmpty()) {
+            mask = SourceWeaponVisibility.write(mask,
+                    List.of(new SourceWeaponVisibility.Write(this.shieldNodes, false)), hierarchy);
+            invalidateSelection();
+        }
+        this.shieldCrashed = crashed;
+        this.shieldNodes = normalized;
+        if (crashed && !normalized.isEmpty()) {
+            mask = SourceWeaponVisibility.hide(mask, List.of(normalized), hierarchy);
+        }
+        return true;
+    }
 
     /** Drain replicated writes once, in their source call order, before this frame's OBS events. */
     public void consumeScript(String wire, String form) {
@@ -117,6 +136,7 @@ public final class SourceWeaponVisibilityState {
         if (SourceFunnelLinkVisibility.matches(banks, form, alternate))
             mask = SourceWeaponVisibility.write(mask,
                     SourceFunnelLinkVisibility.writes(banks, alternate, selected), hierarchy);
+        applyBrokenShieldHide();
     }
 
     public void applyScriptEvent(String form, int groupCount, int selected, String operation, String nodes) {
@@ -133,6 +153,13 @@ public final class SourceWeaponVisibilityState {
             writes.add(new SourceWeaponVisibility.Write(groups.get(selected), false));
         } else throw new IllegalArgumentException("unknown source node operation");
         mask = SourceWeaponVisibility.write(mask, writes, hierarchy);
+        applyBrokenShieldHide();
+    }
+
+    private void applyBrokenShieldHide() {
+        if (shieldCrashed && !shieldNodes.isEmpty()) {
+            mask = SourceWeaponVisibility.hide(mask, List.of(shieldNodes), hierarchy);
+        }
     }
 
     public SourceWeaponVisibility.Mask update(String form, int selected, int ammo, int capacity,
@@ -169,6 +196,7 @@ public final class SourceWeaponVisibilityState {
                 && SourceFunnelLinkVisibility.matches(banks, form, alternate))
             mask = SourceWeaponVisibility.write(mask,
                     SourceFunnelLinkVisibility.writes(banks, alternate, selected), hierarchy);
+        applyBrokenShieldHide();
         this.form = form; this.selected = selected; this.ammo = ammo;
         this.banks = banks; this.alternate = alternate;
         return mask;

@@ -105,4 +105,17 @@ class ArenaSwordLightRuntimeTest {
         }
         assertEquals(827, active);
     }
+
+    @Test
+    void runtimeDeclaresAllEightNativeSwordLightBlendModes() throws Exception {
+        String source = Files.readString(ROOT.resolve(
+                "src/main/java/dev/capsulearena/vfx/ArenaSwordLightRuntime.java"));
+        assertTrue(source.contains("resolveBlendState(int blendModeRaw)"));
+        assertTrue(source.contains("GL_ONE_MINUS_DST_COLOR"));
+        assertTrue(source.contains("GL_DST_COLOR"));
+        assertTrue(source.contains("GL_FUNC_SUBTRACT"));
+        assertTrue(source.contains("GL14.GL_MAX"));
+        assertTrue(source.contains("GL14.GL_MIN"));
+        assertTrue(source.contains("ShaderPackCompat.drawEffect(mesh, blendState.factors(), blendState.equation())"));
+    }
 }

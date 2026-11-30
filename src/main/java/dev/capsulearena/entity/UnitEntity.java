@@ -395,6 +395,10 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> SOURCE_SHIELD_MAX =
             SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.FLOAT);
+    /** Source client 0x006832F0 case 0x20 per-form shield-crashed flags (+0x5F8 / +0x5F9), synced via ATTACK_RUNTIME_FLAGS. */
+    private boolean sourcePrimaryShieldCrashed;
+    private boolean sourceAlternateShieldCrashed;
+    private int sourceShieldCrashSequence;
 
     /** Current melee combo index selected by the server AttackFSM. */
     private static final EntityDataAccessor<Integer> ATTACK_COMBO_INDEX =
@@ -482,6 +486,10 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.BYTE);
     private static final int ATTACK_RAW_CLOCK_OWNED = 1;
     private static final int SNIPER_PREPARED = 1 << 1;
+    private static final int PRIMARY_SHIELD_CRASHED = 1 << 2;
+    private static final int ALTERNATE_SHIELD_CRASHED = 1 << 3;
+    private static final int SHIELD_CRASH_SEQ_SHIFT = 4;
+    private static final int SHIELD_CRASH_SEQ_MASK = 0x0F;
     /** Entity-lifetime movement identity: survives FSM/profile reconstruction. */
     private static final EntityDataAccessor<Integer> OWNER_AXIS_MOTION_GENERATION =
             SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
@@ -1981,6 +1989,9 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         entityData.set(SOURCE_CHARGE_ATTACHED_RECORD, 0);
         pendingTransformUnitId = null;
         entityData.set(SOURCE_ALTERNATE_COMBAT_MODE, false);
+        sourcePrimaryShieldCrashed = false;
+        sourceAlternateShieldCrashed = false;
+        syncAttackRuntimeFlags();
         clearTransformVisual();
         this.entityData.set(UNIT_ID, unitId);
         resetSourceModelBaseScale();
@@ -2192,6 +2203,13 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         entityData.set(SOURCE_SERVER_FORM_BANK,false);publishSourceTransformNotificationState();
         publishSourceSpSnapshot();
         movementFSM.waitInit(); setDeltaMovement(Vec3.ZERO);
+        var stdDef = UnitRegistry.getUnit(root);
+        var stdGuard = stdDef != null && restored.containsKey(root)
+                ? restored.get(root).guardState(stdDef.getGuardProfile()) : null;
+        var altGuard = partnerUnit != null && partner != null && restored.containsKey(partner)
+                ? restored.get(partner).guardState(partnerUnit.getGuardProfile()) : null;
+        sourcePrimaryShieldCrashed = stdGuard != null && stdGuard.hasShieldPool() && stdGuard.isShieldDepleted();
+        sourceAlternateShieldCrashed = altGuard != null && altGuard.hasShieldPool() && altGuard.isShieldDepleted();
         syncAttackFsmSnapshot(); return true;
     }
     public int getTestFixtureGeneration() { return entityData.get(TEST_FIXTURE_GENERATION); }
@@ -6086,6 +6104,8 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             tag.put("SourceBattleRespawnRoom", room);
         }
         tag.putBoolean("SourceAlternateCombatMode", isSourceAlternateCombatMode());
+        tag.putBoolean("SourcePrimaryShieldCrashed", isSourcePrimaryShieldCrashed());
+        tag.putBoolean("SourceAlternateShieldCrashed", isSourceAlternateShieldCrashed());
         var banks = new net.minecraft.nbt.ListTag();
         for (var bank : sourceWeaponBanks.values()) {
             var saved = new CompoundTag();
@@ -6256,6 +6276,13 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                     tag.getBoolean("SourceAlternateCombatMode"));
         }
         restoreSourceWeaponBanks(tag);
+        if (tag.contains("SourcePrimaryShieldCrashed")) {
+            sourcePrimaryShieldCrashed = tag.getBoolean("SourcePrimaryShieldCrashed");
+        }
+        if (tag.contains("SourceAlternateShieldCrashed")) {
+            sourceAlternateShieldCrashed = tag.getBoolean("SourceAlternateShieldCrashed");
+        }
+        syncAttackRuntimeFlags();
         entityData.set(SOURCE_AMMO_RESETS_USED, Math.max(0, tag.getInt("SourceAmmoResetsUsed")));
         if(tag.contains("SourceSelectedWeaponSlot",net.minecraft.nbt.Tag.TAG_INT)) {
             int savedSlot=tag.getInt("SourceSelectedWeaponSlot");
@@ -8224,6 +8251,9 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         var standardStates = standardBefore == null ? null : standardBefore.snapshot();
         var alternateStates = alternateBefore == null ? null : alternateBefore.snapshot();
         applyUnitStats(true);
+        sourcePrimaryShieldCrashed = false;
+        sourceAlternateShieldCrashed = false;
+        syncAttackRuntimeFlags();
         if (standardBefore != null) restoreSourceWeaponBanksForRespawn(
                 standardBefore.formId(), standardStates,
                 alternateBefore == null ? null : alternateBefore.formId(), alternateStates);
@@ -12495,6 +12525,13 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 attackFSM.getGuardSystem().getGuardHp());
         entityData.set(SOURCE_SHIELD_MAX,
                 attackFSM.getGuardSystem().getMaxGuardHp());
+        if (attackFSM.getGuardSystem().hasShieldPool() && attackFSM.getGuardSystem().getGuardHp() > 0.0f) {
+            if (isSourceAlternateCombatMode()) {
+                sourceAlternateShieldCrashed = false;
+            } else {
+                sourcePrimaryShieldCrashed = false;
+            }
+        }
         entityData.set(ATTACK_COMBO_INDEX, comboIndex);
         entityData.set(ATTACK_ACTIVE_SLOT, activeSlot);
         entityData.set(ATTACK_ANIMATION_TOKEN, animationToken);
@@ -12518,9 +12555,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         entityData.set(ATTACK_PLAYBACK_WRITER_SERIAL,
                 attackFSM.getRawPlaybackWriterSerial());
         entityData.set(ATTACK_OWNER_AXIS_SOURCE_UPDATE,attackFSM.getOwnerAxisActionSourceUpdate());
-        int attackFlags = attackFSM.ownsRawActionClock() ? ATTACK_RAW_CLOCK_OWNED : 0;
-        if (attackFSM.isSniperPrepared()) attackFlags |= SNIPER_PREPARED;
-        entityData.set(ATTACK_RUNTIME_FLAGS, (byte) attackFlags);
+        entityData.set(ATTACK_RUNTIME_FLAGS, computeAttackRuntimeFlags());
         entityData.set(MELEE_TARGET_ID, attackFSM.getMeleeTargetId());
         syncWeaponHudSnapshot();
         entityData.set(ATTACK_MELEE_CONTINUATION_TICKS,
@@ -12833,11 +12868,11 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
 
     private boolean usesDirectVolumeBeam(WeaponSlot slot, boolean scopedManualShot) {
         var profile = slot.getSourceProfile();
-        return slot.getDeliveryKind() != WeaponDeliveryKind.FUNNEL
+        return slot.getSpecialAttackFamily() == SpecialAttackFamily.NONE
+                && slot.getDeliveryKind() != WeaponDeliveryKind.FUNNEL
                 && slot.getDeliveryKind() != WeaponDeliveryKind.MELEE
                 && slot.getDeliveryKind() != WeaponDeliveryKind.REMOTE_MELEE
                 && slot.getHitType().getSourceRaw() != 2
-                && profile.pierce() != 0
                 && (profile.collisionWidthRaw() > 0.0f || profile.collisionHeightRaw() > 0.0f)
                 && !(scopedManualShot && sourceMemberDispatchActive && sourceMemberDispatchAlternating);
     }
@@ -14280,7 +14315,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             if(dev.capsulearena.combat.SourceHitWord.shieldCrashTransition(shieldBefore,
                     targetMachine.getAttackFSM().getGuardSystem().getGuardHp(),
                     targetMachine.getAttackFSM().getGuardSystem().hasShieldPool()))
-                targetMachine.publishSourceShieldCrashWord();
+                targetMachine.onSourceShieldCrash();
         } else if (senderAdmitted) {
             // Each accepted original packet is independent, including bursts and
             // multi-actor attacks against non-original mobs. Keep their armor and
@@ -14491,6 +14526,25 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 || sourceSlot.getDeliveryKind() == WeaponDeliveryKind.REMOTE_MELEE);
     }
 
+
+    /** Source client 0x006832F0 case 0x20: latch active-form crash flag, trigger 0x0067BC70/0x0067BE90 client VFX+hide, and emit Crash word.
+     * Exhaustive binary audit of 0x0067BC70/0x0067BE90 and 0801.mod confirmed no sound system call occurs here. */
+    private void onSourceShieldCrash() {
+        if (!level().isClientSide && isAlive()) {
+            boolean alreadyCrashed = isSourceAlternateCombatMode()
+                    ? sourceAlternateShieldCrashed : sourcePrimaryShieldCrashed;
+            if (!alreadyCrashed) {
+                if (isSourceAlternateCombatMode()) {
+                    sourceAlternateShieldCrashed = true;
+                } else {
+                    sourcePrimaryShieldCrashed = true;
+                }
+                sourceShieldCrashSequence = (sourceShieldCrashSequence + 1) & SHIELD_CRASH_SEQ_MASK;
+                syncAttackRuntimeFlags();
+            }
+        }
+        publishSourceShieldCrashWord();
+    }
 
     /** Native0x20 shield-part crash word; not the ordinary attacker guard word. */
     private void publishSourceShieldCrashWord(){
@@ -15785,6 +15839,40 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         return !level().isClientSide && attackFSM != null
                 ? attackFSM.getGuardSystem().getMaxGuardHp()
                 : entityData.get(SOURCE_SHIELD_MAX);
+    }
+
+    private byte computeAttackRuntimeFlags() {
+        int attackFlags = attackFSM != null && attackFSM.ownsRawActionClock() ? ATTACK_RAW_CLOCK_OWNED : 0;
+        if (attackFSM != null && attackFSM.isSniperPrepared()) attackFlags |= SNIPER_PREPARED;
+        if (sourcePrimaryShieldCrashed) attackFlags |= PRIMARY_SHIELD_CRASHED;
+        if (sourceAlternateShieldCrashed) attackFlags |= ALTERNATE_SHIELD_CRASHED;
+        attackFlags |= (sourceShieldCrashSequence & SHIELD_CRASH_SEQ_MASK) << SHIELD_CRASH_SEQ_SHIFT;
+        return (byte) attackFlags;
+    }
+
+    private void syncAttackRuntimeFlags() {
+        if (!level().isClientSide) {
+            entityData.set(ATTACK_RUNTIME_FLAGS, computeAttackRuntimeFlags());
+        }
+    }
+
+    public boolean isSourcePrimaryShieldCrashed() {
+        return !level().isClientSide
+                ? sourcePrimaryShieldCrashed
+                : (entityData.get(ATTACK_RUNTIME_FLAGS) & PRIMARY_SHIELD_CRASHED) != 0;
+    }
+    public boolean isSourceAlternateShieldCrashed() {
+        return !level().isClientSide
+                ? sourceAlternateShieldCrashed
+                : (entityData.get(ATTACK_RUNTIME_FLAGS) & ALTERNATE_SHIELD_CRASHED) != 0;
+    }
+    public boolean isActiveFormShieldCrashed() {
+        return isSourceAlternateCombatMode() ? isSourceAlternateShieldCrashed() : isSourcePrimaryShieldCrashed();
+    }
+    public int getSourceShieldCrashSequence() {
+        return !level().isClientSide
+                ? (sourceShieldCrashSequence & SHIELD_CRASH_SEQ_MASK)
+                : (((entityData.get(ATTACK_RUNTIME_FLAGS) & 0xFF) >>> SHIELD_CRASH_SEQ_SHIFT) & SHIELD_CRASH_SEQ_MASK);
     }
 
     public int getCombatComboIndex() {

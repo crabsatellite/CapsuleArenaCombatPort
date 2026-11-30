@@ -91,6 +91,11 @@ public final class ShaderPackCompat {
 
     /** Borrow the pack's world framebuffer but draw effects with their own unlit alpha test. */
     public static void drawEffect(MeshData mesh, BlendFactors blend) {
+        drawEffect(mesh, blend, GL14.GL_FUNC_ADD);
+    }
+
+    /** Borrow the pack's world framebuffer while preserving custom blend factors and RGB equation. */
+    public static void drawEffect(MeshData mesh, BlendFactors blend, int rgbEquation) {
         var effect = RenderSystem.getShader();
         var capabilities = GL.getCapabilities();
         if (!worldPass() || effect == null || !(capabilities.OpenGL40 || capabilities.GL_ARB_draw_buffers_blend)) {
@@ -100,7 +105,10 @@ public final class ShaderPackCompat {
         // Iris uses this program to select the current translucent framebuffer.
         // Its fragment shader treats every submitted fragment as world material
         // (including fog and G-buffer writes), even when source RGB is neutral.
-        var worldShader = GameRenderer.getPositionTexColorShader();
+        var format = mesh.drawState().format();
+        var worldShader = format == DefaultVertexFormat.POSITION_COLOR
+                ? GameRenderer.getPositionColorShader()
+                : GameRenderer.getPositionTexColorShader();
         if (worldShader == null || worldShader == effect) {
             BufferUploader.drawWithShader(mesh);
             return;
@@ -129,7 +137,7 @@ public final class ShaderPackCompat {
                     // A blended effect has no world surface in the pack's
                     // material buffer. Keep the depth test against real scene geometry.
                     if (blend.alphaBlendEnabled()) RenderSystem.depthMask(false);
-                    previous.apply(blend, GL14.GL_FUNC_ADD, capabilities.OpenGL40);
+                    previous.apply(blend, rgbEquation, capabilities.OpenGL40);
                     BufferUploader.draw(mesh);
                 } finally {
                     previous.apply(previous.factors(), previous.rgbEquation(), capabilities.OpenGL40);

@@ -5,7 +5,6 @@ import dev.capsulearena.content.ContentIdentity;
 import com.mojang.blaze3d.platform.GlConst;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.Tesselator;
@@ -17,11 +16,15 @@ import net.minecraft.world.phys.Vec3;
 import dev.capsulearena.client.ArenaTextureManager;
 import dev.capsulearena.client.ArenaShaders;
 import dev.capsulearena.client.animation.AnimationBinding;
+import dev.capsulearena.client.compat.ShaderPackCompat;
 import dev.capsulearena.client.model.BakedArenaModel;
 import dev.capsulearena.client.render.TextureResolver;
 import dev.capsulearena.data.SourceSwordLightProfile;
 import dev.capsulearena.data.UnitDefinition;
 import dev.capsulearena.combat.ArenaCombatSpatialAdapter;
+import dev.capsulearena.vfx.SourceMeshParticleRenderState.BlendFactors;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL14;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
@@ -460,6 +463,23 @@ public final class ArenaSwordLightRuntime {
         return new BoneSample(center, center.add(direction.scale(widthBlocks)));
     }
 
+    public record SwordLightBlendState(BlendFactors factors, int equation) {}
+
+    /** Native CSwordLight::RenderCallback (0x100432F0) blend modes 0..7. */
+    public static SwordLightBlendState resolveBlendState(int blendModeRaw) {
+        return switch (blendModeRaw) {
+            case 1 -> new SwordLightBlendState(new BlendFactors(GL11.GL_ONE_MINUS_DST_COLOR, GL11.GL_ONE, true), GL14.GL_FUNC_ADD);
+            case 2 -> new SwordLightBlendState(new BlendFactors(GL11.GL_DST_COLOR, GL11.GL_ZERO, true), GL14.GL_FUNC_ADD);
+            case 3 -> new SwordLightBlendState(new BlendFactors(GL11.GL_ONE, GL11.GL_ONE, true), GL14.GL_FUNC_ADD);
+            case 4 -> new SwordLightBlendState(new BlendFactors(GL11.GL_ONE, GL11.GL_ONE, true), GL14.GL_FUNC_SUBTRACT);
+            case 5 -> new SwordLightBlendState(new BlendFactors(GL11.GL_ONE, GL11.GL_ONE, true), GL14.GL_MAX);
+            case 6 -> new SwordLightBlendState(new BlendFactors(GL11.GL_ONE, GL11.GL_ONE, true), GL14.GL_MIN);
+            // CRenderer::SetParticleAlphaState: SRC_ALPHA / ONE.
+            case 7 -> new SwordLightBlendState(new BlendFactors(GlConst.GL_SRC_ALPHA, GlConst.GL_ONE, true), GL14.GL_FUNC_ADD);
+            default -> new SwordLightBlendState(new BlendFactors(GlConst.GL_SRC_ALPHA, GlConst.GL_ONE_MINUS_SRC_ALPHA, true), GL14.GL_FUNC_ADD);
+        };
+    }
+
     private static boolean renderTrail(Trail trail, Camera camera) {
         if (!trail.renderable()) return false;
         SourceSwordLightProfile profile = trail.profile;
@@ -475,23 +495,19 @@ public final class ArenaSwordLightRuntime {
             throw new IllegalStateException("Source CSwordLight alpha-test shader is not registered");
         }
 
+        SwordLightBlendState blendState = resolveBlendState(profile.blendModeRaw());
+        float oldFogStart = RenderSystem.getShaderFogStart();
+        float oldFogEnd = RenderSystem.getShaderFogEnd();
         RenderSystem.enableBlend();
-        if (profile.blendModeRaw() == 7) {
-            // CRenderer::SetParticleAlphaState: SRC_ALPHA / ONE.
-            RenderSystem.blendFunc(GlConst.GL_SRC_ALPHA, GlConst.GL_ONE);
-        } else {
-            // The current 0011 corpus uses only 0 and 7. Mode 0 is
-            // CRenderer::SetDefaultAlphaState: SRC_ALPHA / INV_SRC_ALPHA.
-            RenderSystem.defaultBlendFunc();
-        }
+        RenderSystem.blendEquation(blendState.equation());
+        RenderSystem.blendFunc(blendState.factors().sourceFactor(), blendState.factors().destinationFactor());
         RenderSystem.disableCull();
         RenderSystem.depthMask(false);
         // CSwordLight::RenderCallback 0x100432F0 calls SetAlphaTest(true, 0).
-        // CRenderer::SetAlphaTest 0x1004F4F0 selects D3DCMP_GREATER (5).
-        // Vanilla position_tex_color discards alpha<0.1 and cuts the source tail short.
-        RenderSystem.setShader(() -> dev.capsulearena.client.compat.ShaderPackCompat.world(sourceShader,
-                textured ? com.mojang.blaze3d.vertex.DefaultVertexFormat.POSITION_TEX_COLOR
-                        : com.mojang.blaze3d.vertex.DefaultVertexFormat.POSITION_COLOR));
+        // Keep the source alpha-test shader even under Iris so additive/screen
+        // trails with AlphaRef=0 draw via ShaderPackCompat.drawEffect rather than
+        // Iris's world entity program (which forces SRC_ALPHA/ONE_MINUS_SRC_ALPHA).
+        RenderSystem.setShader(() -> sourceShader);
         sourceShader.safeGetUniform("AlphaRef").set(0.0f);
         if (textured) {
             RenderSystem.setShaderTexture(0, texture);
@@ -511,12 +527,18 @@ public final class ArenaSwordLightRuntime {
                     textured, pair.u(), pair.edgeV());
         }
         try (MeshData mesh = builder.buildOrThrow()) {
-            BufferUploader.drawWithShader(mesh);
+            RenderSystem.setShaderFogStart(Float.MAX_VALUE);
+            RenderSystem.setShaderFogEnd(Float.MAX_VALUE);
+            ShaderPackCompat.drawEffect(mesh, blendState.factors(), blendState.equation());
+        } finally {
+            RenderSystem.setShaderFogStart(oldFogStart);
+            RenderSystem.setShaderFogEnd(oldFogEnd);
+            RenderSystem.depthMask(true);
+            RenderSystem.enableCull();
+            RenderSystem.blendEquation(GlConst.GL_FUNC_ADD);
+            RenderSystem.defaultBlendFunc();
         }
         renderedFrameCount++;
-        RenderSystem.depthMask(true);
-        RenderSystem.enableCull();
-        RenderSystem.defaultBlendFunc();
         return true;
     }
 

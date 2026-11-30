@@ -38,6 +38,7 @@ final class SourceLiveUnitModelState {
     AttackState lastCombatState;
     int lastHitReactionSequence = -1;
     int lastSourceReactionSequence = -1;
+    int lastShieldCrashSequence = 0;
     long lastCinematicVictimGeneration=-1;
     dev.capsulearena.combat.SourceCinematicVictimContact.Key lastCinematicVictimKey;
     double reactionDrawSourceUpdates;

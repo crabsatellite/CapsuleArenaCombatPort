@@ -13867,7 +13867,10 @@ public final class ArenaCombatGameTests {
             assertTrue(victim.getHealth()<health&&victim.getLastHitWeaponId()==40140,"natural ray damage missing");
             assertTrue(rays.size()==1,"no-decal contact must survive tracking instead of disappearing in one tick");
             var ray=rays.getFirst();
-            assertTrue(ray.getImpactTargetId()==victim.getId()&&ray.getImpactEffectPath().equals("Fxrs\\0045.zfx")
+            assertTrue(ray.isSourceMultiFactory()&&ray.getImpactTargetId()==-1
+                            &&ray.getOrdinaryContactKey()!=null
+                            &&victim.getUUID().equals(ray.getOrdinaryContactKey().targetUuid())
+                            &&ray.getImpactEffectPath().equals("Fxrs\\0045.zfx")
                             &&ray.getLifeTicks()>0&&ray.getSourceTraceSequence()>0,"contact identity or shot basis missing without trace ZFX");
         });
         helper.runAfterDelay(release+15,()->{
@@ -25847,5 +25850,69 @@ public final class ArenaCombatGameTests {
         assertTrue(attacker.resolveMeleeTrackingTargetForTest(melee, -1) == occludedUnit.getId(),
                 "unlocked melee must acquire nearby forward hostile unit with clear LOS");
         helper.succeed();
+    }
+
+    @GameTest(template = EMPTY_TEMPLATE, batch = "arenaWave0142", timeoutTicks = 90)
+    public static void wide_nonpiercing_volume_beam_hits_off_axis_and_truncates_to_closest(GameTestHelper helper) {
+        var attacker = spawn(helper, new BlockPos(2, 2, 2), "11023");
+        var near = spawn(helper, new BlockPos(3, 2, 10));
+        var far = spawn(helper, new BlockPos(2, 2, 14));
+        attacker.setNoAi(true); near.setNoAi(true); far.setNoAi(true);
+        attacker.setNoGravity(true); near.setNoGravity(true); far.setNoGravity(true);
+        double originY = attacker.getSourceCombatOrigin().y;
+        near.setPos(attacker.getX() + 1.95, originY - (near.getSourceCombatOrigin().y - near.getY()) + 0.90, attacker.getZ() + 6.0);
+        far.setPos(attacker.getX(), originY - (far.getSourceCombatOrigin().y - far.getY()), attacker.getZ() + 12.0);
+        attacker.setYRot(0.0f); attacker.setXRot(0.0f);
+        near.setYRot(180.0f); far.setYRot(180.0f);
+        float nearBefore = near.getHealth(), farBefore = far.getHealth();
+        attacker.setWeaponSlot(2);
+        attacker.getAttackFSM().tryAttack(2);
+        int release = sourceReleaseDelay(attacker, 2, "range_fire");
+        helper.runAfterDelay(release + 5, () -> {
+            assertTrue(attacker.getSourceMultiFactoryCount() > 0, "non-piercing wide OBB beam must use direct volume routing");
+            assertTrue(near.getHealth() < nearBefore && near.getLastHitWeaponId() == 40140,
+                    "off-axis near target inside 100x100 OBB must take damage");
+            assertTrue(Math.abs(far.getHealth() - farBefore) <= 1.0E-4f,
+                    "non-piercing volume beam must truncate to single closest target");
+            attacker.discard(); near.discard(); far.discard();
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = EMPTY_TEMPLATE, batch = "arenaWave0142", timeoutTicks = 90)
+    public static void shield_crash_sets_per_form_flag_and_resets_on_respawn(GameTestHelper helper) throws Exception {
+        var attacker = spawn(helper, new BlockPos(2, 2, 2), "10001");
+        var victim = spawn(helper, new BlockPos(2, 2, 8), "10001");
+        attacker.setNoAi(true); victim.setNoAi(true);
+        attacker.setNoGravity(true); victim.setNoGravity(true);
+        attacker.setYRot(0.0f); attacker.setXRot(0.0f);
+        victim.setYRot(90.0f); victim.yRotO = 90.0f;
+        assertTrue(victim.getAttackFSM().getGuardSystem().restoreCapacity(1.0f), "low shield fixture");
+        assertTrue(!victim.isSourcePrimaryShieldCrashed(), "fresh shield must not start crashed");
+        attacker.setWeaponSlot(1);
+        attacker.getAttackFSM().tryAttack(1);
+        int release = sourceReleaseDelay(attacker, 1, "range_fire");
+        helper.runAfterDelay(release + 4, () -> {
+            assertTrue(victim.getAttackFSM().getGuardSystem().isShieldDepleted(), "shield must be depleted");
+            assertTrue(victim.isSourcePrimaryShieldCrashed() && victim.isActiveFormShieldCrashed(),
+                    "primary shield crash flag must latch on Shield Crash");
+            assertTrue(victim.getSourceShieldCrashSequence() == 1, "crash sequence must increment once");
+            var saved = new net.minecraft.nbt.CompoundTag();
+            victim.saveWithoutId(saved);
+            assertTrue(saved.getBoolean("SourcePrimaryShieldCrashed"), "crash flag must persist in NBT");
+            try {
+                var complete = UnitEntity.class.getDeclaredMethod("completeSourceRespawn");
+                complete.setAccessible(true);
+                complete.invoke(victim);
+            } catch (Exception e) {
+                throw new IllegalStateException("respawn invocation failed", e);
+            }
+            assertTrue(!victim.isSourcePrimaryShieldCrashed() && !victim.isActiveFormShieldCrashed(),
+                    "respawn must clear shield crash flags");
+            assertTrue(victim.getAttackFSM().getGuardSystem().getGuardHp() > 0.0f,
+                    "respawn must refill shield capacity");
+            attacker.discard(); victim.discard();
+            helper.succeed();
+        });
     }
 }

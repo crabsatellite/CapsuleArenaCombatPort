@@ -31,7 +31,7 @@ public final class SourceLiveUnitModelRegistry {
         if(current==null||actor.level()!=current)throw new IllegalStateException("live model actor is not in the current client world");
         synchronizeWorld(current);var epoch=SourceLiveModelAssetEpoch.current();
         return OWNERS.borrow(key(actor),epoch,generation->{var state=new SourceLiveUnitModelState(generation,epoch);
-            state.entityUuid=actor.getUUID();return state;}).state();
+            state.entityUuid=actor.getUUID();state.lastShieldCrashSequence=actor.getSourceShieldCrashSequence();return state;}).state();
     }
     static SourceLiveUnitModelState peek(UnitEntity actor){
         requireMain();if(actor==null||actor.level()!=Minecraft.getInstance().level)return null;

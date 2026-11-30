@@ -206,6 +206,14 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
             new ConcurrentHashMap<>();
     private static final Map<Integer, Float> LAST_RENDERED_MODEL_OPACITY =
             new ConcurrentHashMap<>();
+    private static final Map<Integer, Integer> SHIELD_CRASH_EFFECT_COUNT =
+            new ConcurrentHashMap<>();
+    private static final Map<Integer, Integer> LAST_SHIELD_CRASH_EFFECT_ID =
+            new ConcurrentHashMap<>();
+
+    public static boolean isInWorldRender() { return inWorldRender; }
+    public static int shieldCrashEffectCount(int entityId) { return SHIELD_CRASH_EFFECT_COUNT.getOrDefault(entityId, 0); }
+    public static int lastShieldCrashEffectId(int entityId) { return LAST_SHIELD_CRASH_EFFECT_ID.getOrDefault(entityId, -1); }
 
     /** Bare-metal telemetry for the animation slot actually bound by render(). */
     public static AnimationSlot lastRenderedAnimationSlot(int entityId) {
@@ -643,6 +651,8 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
         LAST_RENDERED_HURT_OPACITY_368.remove(entityId);
         LAST_RENDERED_DISTANCE_OPACITY_EC.remove(entityId);
         LAST_RENDERED_MODEL_OPACITY.remove(entityId);
+        SHIELD_CRASH_EFFECT_COUNT.remove(entityId);
+        LAST_SHIELD_CRASH_EFFECT_ID.remove(entityId);
     }
 
     public UnitMeshRenderer(EntityRendererProvider.Context context) {
@@ -1441,6 +1451,7 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
         else{animState.materials=playbackModel.materials();animState.materialsModel=model;}
         int displayedWeapon=entity.getSourceFormVisualWeaponSlot();
         if(advancePresentation){
+            visibilityState.updateShieldCrash(def.getGuardProfile().shieldId(),entity.isActiveFormShieldCrashed());
             visibilityState.update(def.getUnitId(),displayedWeapon,entity.getSyncedWeaponHudAmmoCurrent(displayedWeapon),
                     entity.getSyncedWeaponHudAmmoMax(displayedWeapon),entity.getSourceVisualWeaponBanks(),entity.isSourceAlternateCombatMode());
             visibilityState.consumeScript(entity.getSourceWeaponNodeScript(),def.getUnitId());
@@ -1673,6 +1684,15 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
         }
         animState.materials.synchronizeDraw(submittedDistanceOpacity,animState.hurtOpacity.factor368(),
                 animState.stealthAlpha,1f,1f,1f);
+        if (inWorldRender && advancePresentation) {
+            int crashSeq = entity.getSourceShieldCrashSequence();
+            if (crashSeq != animState.lastShieldCrashSequence) {
+                animState.lastShieldCrashSequence = crashSeq;
+                if (entity.isAlive() && entity.isActiveFormShieldCrashed()) {
+                    spawnShieldCrashEffects(entity, def, model, binding, scale, floorMinY, renderPos, entityYaw);
+                }
+            }
+        }
         var weaponVisibility = visibilityState.snapshot();
         if(advancePresentation){
         MechVfx.updateEffectPositionsFromRender(
@@ -1783,6 +1803,10 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
                 }
                 ResourceLocation materialTexture=groupTexture;
                 var emission=projection==null?new dev.capsulearena.client.render.SourceModelMaterialState.Colour(0,0,0,0):projection.emissive();
+                if (nodePolicy.blend() != dev.capsulearena.client.render.SourceNodeRenderPolicy.Blend.NORMAL
+                        && ShaderPackCompat.shadowPass()) {
+                    continue;
+                }
                 if(Boolean.getBoolean("capsulearena.tests.enabled")&&group.materialIndex>=0&&group.materialIndex<animState.materials.size())dev.capsulearena.test.ArenaSkillMaterialClientTest.observeDraw(
                         entity,bone.name,group.materialIndex,animState.materials.original(group.materialIndex),liveMaterial);
                 RenderType groupRenderType=textureRenderTypes.computeIfAbsent(materialTexture+"|"+materialTranslucent+"|"+emission.r()+","+emission.g()+","+emission.b()+"|"+nodePolicy,
@@ -1802,16 +1826,24 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
                 if(!paired&&Boolean.getBoolean("capsulearena.tests.enabled"))paired=dev.capsulearena.test.ArenaModelNormalClientTest.drawPair(
                         entity,bone,group,worldTM,pose,bufferSource,groupRenderType,
                         projection==null?group.color:projection.color(),projection==null?modelOpacity:1f,light,overlay);
-                if(!paired)ArenaVertexEmitter.emitGroup(bufferSource.getBuffer(groupRenderType), pose, group, worldTM,
-                        projection==null?group.color:projection.color(),projection==null?modelOpacity:1f,light,overlay);
-                if (shaderPackEmission && projection != null) {
-                    int emissionColor = SourceModelMaterialAlpha.pack(emission.r(), emission.g(), emission.b(),
-                            liveMaterial.diffuse().a());
-                    if ((emissionColor & 0x00FFFFFF) != 0
-                            && !(inWorldRender && ShaderPackModelEmission.enqueue(materialTexture,
-                                    group, pose, worldTM, emissionColor, overlay, nodePolicy))) {
-                        ArenaVertexEmitter.emitGroup(bufferSource.getBuffer(RenderType.eyes(materialTexture)), pose,
-                                group, worldTM, emissionColor, LightTexture.FULL_BRIGHT, overlay);
+                boolean handledByShaderPackBlend = !paired && shaderPackEmission && inWorldRender
+                        && nodePolicy.blend() != dev.capsulearena.client.render.SourceNodeRenderPolicy.Blend.NORMAL
+                        && enqueueShaderPackBlendNode(materialTexture, group, pose, worldTM,
+                                liveMaterial, projection == null ? group.color : projection.color(),
+                                projection == null ? modelOpacity : liveMaterial.diffuse().a(),
+                                emission, light, overlay, nodePolicy);
+                if (!handledByShaderPackBlend) {
+                    if(!paired)ArenaVertexEmitter.emitGroup(bufferSource.getBuffer(groupRenderType), pose, group, worldTM,
+                            projection==null?group.color:projection.color(),projection==null?modelOpacity:1f,light,overlay);
+                    if (shaderPackEmission && projection != null) {
+                        int emissionColor = SourceModelMaterialAlpha.pack(emission.r(), emission.g(), emission.b(),
+                                liveMaterial.diffuse().a());
+                        if ((emissionColor & 0x00FFFFFF) != 0
+                                && !(inWorldRender && ShaderPackModelEmission.enqueue(materialTexture,
+                                        group, pose, worldTM, emissionColor, overlay, nodePolicy))) {
+                            ArenaVertexEmitter.emitGroup(bufferSource.getBuffer(RenderType.eyes(materialTexture)), pose,
+                                    group, worldTM, emissionColor, LightTexture.FULL_BRIGHT, overlay);
+                        }
                     }
                 }
                 if(Boolean.getBoolean("capsulearena.tests.enabled"))dev.capsulearena.test.ArenaStreakSubmissionTrace.model(
@@ -2019,6 +2051,64 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
     /** Borrow the actual world/entity/asset lifetime, independent of renderer identity. */
     private SourceLiveUnitModelState getOrCreateAnimState(UnitEntity entity) {
         return SourceLiveUnitModelRegistry.borrow(entity);
+    }
+
+    /** Enqueue SCREEN/ADDITIVE mesh groups directly into the shader-pack post-pass to avoid opaque black quads under entityTranslucentEmissive. */
+    private static boolean enqueueShaderPackBlendNode(
+            ResourceLocation texture, BakedArenaModel.BakedMeshGroup group, PoseStack.Pose pose, float[] worldTM,
+            dev.capsulearena.client.render.SourceModelMaterialState.Material liveMaterial,
+            int diffuseArgb, float alpha, dev.capsulearena.client.render.SourceModelMaterialState.Colour emission,
+            int packedLight, int overlay, dev.capsulearena.client.render.SourceNodeRenderPolicy nodePolicy) {
+        float lightFactor = Math.max(0.15f, Math.max(LightTexture.block(packedLight), LightTexture.sky(packedLight)) / 15.0f);
+        float dr, dg, db;
+        if (liveMaterial != null) {
+            var submitted = nodePolicy.submit(liveMaterial).diffuse();
+            dr = submitted.r();
+            dg = submitted.g();
+            db = submitted.b();
+        } else {
+            dr = ((diffuseArgb >>> 16) & 0xFF) / 255.0f;
+            dg = ((diffuseArgb >>> 8) & 0xFF) / 255.0f;
+            db = (diffuseArgb & 0xFF) / 255.0f;
+        }
+        float r = Math.min(1.0f, dr * lightFactor + emission.r());
+        float g = Math.min(1.0f, dg * lightFactor + emission.g());
+        float b = Math.min(1.0f, db * lightFactor + emission.b());
+        int color = SourceModelMaterialAlpha.pack(r, g, b, alpha);
+        return ShaderPackModelEmission.enqueue(texture, group, pose, worldTM, color, overlay, nodePolicy);
+    }
+
+    /** Source client 0x0067BC70 / 0x0067BE90: spawn fxrs\0446.zfx (scale 1.0) at each resolved shield bone world origin. */
+    private static void spawnShieldCrashEffects(
+            UnitEntity entity, UnitDefinition def, BakedArenaModel model, AnimationBinding binding,
+            float modelScale, float floorMinY, Vec3 renderPos, float entityYaw) {
+        String shieldId = def.getGuardProfile().shieldId();
+        if (shieldId == null || shieldId.isBlank()) return;
+        ArenaEffectManager manager = ArenaEffectManager.getInstance();
+        dev.capsulearena.vfx.ArenaEffectDef fxDef = manager.getOrLoadEffectDef("Fxrs\\0446.zfx");
+        if (fxDef == null) return;
+        double yawRad = Math.toRadians(-entityYaw);
+        double cos = Math.cos(yawRad);
+        double sin = Math.sin(yawRad);
+        for (String token : shieldId.split(";")) {
+            String trimmed = token.trim();
+            if (trimmed.isEmpty()) continue;
+            BakedArenaModel.BakedBone bone = model.getSourceNodeByExactName(trimmed);
+            if (bone == null) continue;
+            float[] corrected = binding != null ? binding.getCorrectedWorldTM(bone.name) : null;
+            float[] worldTM = corrected != null ? corrected : bone.restWorldTM;
+            double bx = worldTM[12] * modelScale;
+            double by = (worldTM[13] - floorMinY) * modelScale;
+            double bz = -worldTM[14] * modelScale;
+            Vec3 pos = renderPos.add(bx * cos + bz * sin, by, -bx * sin + bz * cos);
+            int id = manager.createEffect(fxDef, entity.getId(), pos);
+            var effect = manager.getEffect(id);
+            if (effect != null) {
+                effect.setSourceAttachmentTransform(Vec3.ZERO, Vec3.ZERO, new Vec3(1.0, 1.0, 1.0));
+            }
+            SHIELD_CRASH_EFFECT_COUNT.merge(entity.getId(), 1, Integer::sum);
+            LAST_SHIELD_CRASH_EFFECT_ID.put(entity.getId(), id);
+        }
     }
 
     private static void prepareObsModelEvents(UnitEntity entity, UnitDefinition definition, BakedArenaModel model,

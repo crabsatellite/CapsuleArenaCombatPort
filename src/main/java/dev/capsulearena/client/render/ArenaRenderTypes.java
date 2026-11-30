@@ -169,7 +169,10 @@ public final class ArenaRenderTypes {
     }
 
     public static RenderType sourceModel(ResourceLocation texture,boolean sorted,float r,float g,float b,SourceNodeRenderPolicy policy) {
-        if(dev.capsulearena.client.compat.ShaderPackCompat.packDrawsWorld())return shaderPackModel(texture,sorted,policy);
+        if(dev.capsulearena.client.compat.ShaderPackCompat.shadowPass()
+                ||(dev.capsulearena.client.compat.ShaderPackCompat.worldPass()
+                        &&dev.capsulearena.client.renderer.UnitMeshRenderer.isInWorldRender()))
+            return shaderPackModel(texture,sorted,policy);
         return MODEL_CACHE.computeIfAbsent(new ModelKey(texture,sorted,r,g,b,policy),key->{
             var state=RenderType.CompositeState.builder()
                     .setTextureState(new RenderStateShard.TextureStateShard(key.texture(),false,false))

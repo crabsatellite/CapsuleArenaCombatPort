@@ -231,6 +231,24 @@ class SourceWeaponVisibilityTest {
         }
     }
 
+    @Test void shieldCrashHidingPersistsAcrossSlotSwitchesUntilRespawnReset() throws Exception {
+        var model = model("0262"); // Unit 10006: slot 0 shows SLD01, slot 1 shows SLD; shieldId is SLD;SLD01.
+        var hierarchy = model.getAllBones().stream()
+                .map(b -> new SourceWeaponVisibility.Node(b.name, b.parentIdx)).toList();
+        var state = new SourceWeaponVisibilityState(hierarchy);
+        var initial = state.update("10006", 0, 1, 1, List.of(), false);
+        assertTrue(visible(model, initial, "SLD01"), "slot 0 initially displays SLD01 on 10006");
+        state.updateShieldCrash("SLD;SLD01", true);
+        assertFalse(visible(model, state.snapshot(), "SLD01"), "shield crash hides SLD01");
+        var switched = state.update("10006", 1, 1, 1, List.of(), false);
+        assertFalse(visible(model, switched, "SLD"), "broken SLD stays hidden after switching to slot 1");
+        var returned = state.update("10006", 0, 1, 1, List.of(), false);
+        assertFalse(visible(model, returned, "SLD01"), "broken SLD01 stays hidden after switching back to slot 0");
+        state.updateShieldCrash("SLD;SLD01", false);
+        var respawned = state.update("10006", 0, 1, 1, List.of(), false);
+        assertTrue(visible(model, respawned, "SLD01"), "respawn restores SLD01 visibility");
+    }
+
 
     private static boolean visible(BakedArenaModel model, SourceWeaponVisibility.Mask mask, String name) {
         return mask.nodeVisible(model.getAllBones().indexOf(model.getSourceNodeByExactName(name)));

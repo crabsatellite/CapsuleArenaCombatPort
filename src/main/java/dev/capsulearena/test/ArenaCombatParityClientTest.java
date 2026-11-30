@@ -15,11 +15,13 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Cow;
 import net.minecraft.world.entity.monster.Husk;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
@@ -33,10 +35,13 @@ public final class ArenaCombatParityClientTest {
     public static final String NOAI_CHAIN_PULL = "runtime_input_noai_chain_pull";
     public static final String DEFAULT_HOSTILE_LOCK = "runtime_input_default_hostile_lock";
     public static final String UNLOCKED_MELEE_GATE = "runtime_input_unlocked_melee_gate";
+    public static final String SWORD_LIGHT_SHADER_PACK = "runtime_render_sword_light_shader_pack";
+    public static final String SHIELD_CRASH_VISUAL = "runtime_input_shield_crash_visual";
+    public static final String WIDE_NONPIERCE_BEAM = "runtime_input_wide_nonpierce_beam";
 
     private static String scenario = "";
     private static int phase, ticks, generation;
-    private static boolean forward, jump, primaryHeld, useHeld;
+    private static boolean forward, jump, primaryHeld, useHeld, crashEffectObserved;
     private static long wordsBefore;
     private static float targetHpAfterBreak, gaugeAtLand;
     private static int waveActorA = -1, waveActorB = -1, waveActorC = -1;
@@ -49,13 +54,16 @@ public final class ArenaCombatParityClientTest {
     public static boolean handles(String id) {
         return SHIELD_WORDS.equals(id) || PIERCE_BEAM.equals(id) || BOOST_SPACE.equals(id)
                 || NO_WORLD_RETICLE.equals(id) || NOAI_CHAIN_PULL.equals(id)
-                || DEFAULT_HOSTILE_LOCK.equals(id) || UNLOCKED_MELEE_GATE.equals(id);
+                || DEFAULT_HOSTILE_LOCK.equals(id) || UNLOCKED_MELEE_GATE.equals(id)
+                || SWORD_LIGHT_SHADER_PACK.equals(id) || SHIELD_CRASH_VISUAL.equals(id)
+                || WIDE_NONPIERCE_BEAM.equals(id);
     }
 
     public static void resetForBatch(String id) {
         cleanup();
         scenario = id;
         phase = ticks = generation = 0;
+        crashEffectObserved = false;
         wordsBefore = 0;
         targetHpAfterBreak = gaugeAtLand = 0.0f;
         waveActorA = waveActorB = waveActorC = -1;
@@ -94,6 +102,9 @@ public final class ArenaCombatParityClientTest {
             case NOAI_CHAIN_PULL -> tickNoAiChainPull(mc, server, unit);
             case DEFAULT_HOSTILE_LOCK -> tickDefaultHostileLock(mc, server, unit);
             case UNLOCKED_MELEE_GATE -> tickUnlockedMeleeGate(mc, server, unit);
+            case SWORD_LIGHT_SHADER_PACK -> tickSwordLightShaderPack(mc, server, unit);
+            case SHIELD_CRASH_VISUAL -> tickShieldCrashVisual(mc, server, unit);
+            case WIDE_NONPIERCE_BEAM -> tickWideNonpierceBeam(mc, server, unit);
             default -> finish("unknown scenario " + scenario);
         };
     }
@@ -750,6 +761,305 @@ public final class ArenaCombatParityClientTest {
             default -> throw new IllegalStateException("unknown phase " + phase);
         }
         return null;
+    }
+
+    private static Integer tickSwordLightShaderPack(
+            Minecraft mc, net.minecraft.server.MinecraftServer server, UnitEntity unit) {
+        switch (phase) {
+            case 0 -> {
+                var fixture = new BareMetalCombatFixturePayload("15045", "visual_boost_no_target");
+                generation = fixture.generation();
+                PacketDistributor.sendToServer(fixture);
+                advance();
+            }
+            case 1 -> {
+                if (unit == null || !unit.hasAppliedUnitDefinition() || !unit.onGround() || ticks < 16) return null;
+                waveActorB = -1;
+                int ownerId = unit.getId();
+                serverFuture = new CompletableFuture<>();
+                server.execute(() -> {
+                    var level = server.overworld();
+                    if (level.getEntity(ownerId) instanceof UnitEntity owner) {
+                        BlockPos below = owner.blockPosition().below();
+                        for (int dx = -8; dx <= 8; dx++) {
+                            for (int dz = -8; dz <= 8; dz++) {
+                                level.setBlockAndUpdate(below.offset(dx, 0, dz), Blocks.LIGHT_GRAY_CONCRETE.defaultBlockState());
+                            }
+                        }
+                        serverFuture.complete("ready");
+                    } else {
+                        serverFuture.completeExceptionally(new IllegalStateException("sword light owner missing"));
+                    }
+                });
+                mc.player.setYRot(18.0f);
+                mc.player.setXRot(28.0f);
+                unit.setYRot(0.0f);
+                unit.setXRot(0.0f);
+                dev.capsulearena.client.camera.ArenaMouseInputController.beginDeterministicTest(
+                        dev.capsulearena.client.camera.SourceMouseProfile.load());
+                ArenaKeyboardFixture.tapSlot(0);
+                advance();
+            }
+            case 2 -> {
+                if (!serverFuture.isDone()) return null;
+                serverFuture.join();
+                if (unit == null) return null;
+                mc.player.setYRot(18.0f);
+                mc.player.setXRot(28.0f);
+                unit.setYRot(0.0f);
+                if (unit.getWeaponSlot() != 0 || unit.getSyncedAttackFsmState() != AttackState.IDLE || ticks < 12) {
+                    return null;
+                }
+                ArenaEvidenceCapture.still("sword-light-before");
+                ArenaRuntimeTests.pressPrimaryAttack(16);
+                primaryHeld = true;
+                advance();
+            }
+            case 3 -> {
+                if (unit == null) return null;
+                mc.player.setYRot(18.0f);
+                mc.player.setXRot(28.0f);
+                long blendDraws = dev.capsulearena.vfx.ArenaSwordLightRuntime.particleBlendDrawCount(unit.getId());
+                int pairs = dev.capsulearena.vfx.ArenaSwordLightRuntime.renderablePairCount(unit.getId());
+                if (waveActorB < 0 && blendDraws > 0 && pairs >= 6 && ticks >= 5) {
+                    waveActorB = ticks;
+                }
+                if (!crashEffectObserved && ((waveActorB > 0 && ticks == waveActorB + 2) || (waveActorB < 0 && ticks == 9))) {
+                    crashEffectObserved = true;
+                    ArenaEvidenceCapture.still("sword-light-shader-pack");
+                }
+                if (ticks >= 14) {
+                    ArenaRuntimeTests.releasePrimaryAttack();
+                    primaryHeld = false;
+                    String shaderName = dev.capsulearena.vfx.ArenaSwordLightRuntime.lastRenderedShaderName(unit.getId());
+                    boolean packWorld = dev.capsulearena.client.compat.ShaderPackCompat.worldPass();
+                    CapsuleArena.LOGGER.info("[Arena combat parity] scenario={} worldPass={} blendDraws={} shader={}",
+                            scenario, packWorld, blendDraws, shaderName);
+                    if (blendDraws <= 0 || shaderName == null || shaderName.isBlank()) {
+                        return finish("sword light did not draw under swing");
+                    }
+                    if (packWorld && !shaderName.endsWith("_sword_light_textured")) {
+                        return finish("shader-pack sword light used wrong shader " + shaderName);
+                    }
+                    return finish(null);
+                }
+            }
+            default -> throw new IllegalStateException("unknown phase " + phase);
+        }
+        return null;
+    }
+
+    private static Integer tickShieldCrashVisual(
+            Minecraft mc, net.minecraft.server.MinecraftServer server, UnitEntity unit) {
+        switch (phase) {
+            case 0 -> {
+                var fixture = new BareMetalCombatFixturePayload("10001", "beam_rifle");
+                generation = fixture.generation();
+                PacketDistributor.sendToServer(fixture);
+                advance();
+            }
+            case 1 -> {
+                if (unit == null || !unit.hasAppliedUnitDefinition() || ticks < 16) return null;
+                var targets = findTargets(unit);
+                if (targets.size() != 1) return null;
+                waveActorB = -1;
+                int ownerId = unit.getId();
+                int targetId = targets.getFirst().getId();
+                waveActorA = targetId;
+                serverFuture = new CompletableFuture<>();
+                server.execute(() -> {
+                    var level = server.overworld();
+                    if (level.getEntity(ownerId) instanceof UnitEntity owner
+                            && level.getEntity(targetId) instanceof UnitEntity victim) {
+                        owner.setSourceAttackRandomSeedForTest(1);
+                        victim.setNoAi(true);
+                        victim.setNoGravity(true);
+                        victim.setPos(owner.getX() - 1.15, owner.getY() + 0.45, owner.getZ() + 6.2);
+                        victim.setYRot(90.0f);
+                        victim.yRotO = 90.0f;
+                        victim.setHealth(victim.getMaxHealth());
+                        victim.getAttackFSM().getGuardSystem().restoreCapacity(1.0f);
+                        serverFuture.complete("ready");
+                    } else {
+                        serverFuture.completeExceptionally(new IllegalStateException("shield visual fixture missing"));
+                    }
+                });
+                mc.player.setYRot(0.0f);
+                mc.player.setXRot(0.0f);
+                unit.setYRot(0.0f);
+                unit.setXRot(0.0f);
+                dev.capsulearena.client.camera.ArenaMouseInputController.beginDeterministicTest(
+                        dev.capsulearena.client.camera.SourceMouseProfile.load());
+                ArenaKeyboardFixture.tapSlot(1);
+                advance();
+            }
+            case 2 -> {
+                if (!serverFuture.isDone()) return null;
+                serverFuture.join();
+                if (unit == null) return null;
+                var victim = (UnitEntity) mc.level.getEntity(waveActorA);
+                if (victim == null) return null;
+                aimAt(mc, unit, victim);
+                if (unit.getWeaponSlot() != 1 || unit.getSyncedAttackFsmState() != AttackState.IDLE || ticks < 12) {
+                    return null;
+                }
+                ArenaEvidenceCapture.still("shield-crash-before");
+                ArenaRuntimeTests.pressPrimaryAttack(6);
+                primaryHeld = true;
+                advance();
+            }
+            case 3 -> {
+                if (unit == null || !(mc.level.getEntity(waveActorA) instanceof UnitEntity victim)) return null;
+                aimAt(mc, unit, victim);
+                if (ticks == 6 && primaryHeld) {
+                    ArenaRuntimeTests.releasePrimaryAttack();
+                    primaryHeld = false;
+                }
+                for (int fxId : dev.capsulearena.vfx.ArenaEffectManager.getInstance().getEffectsForEntity(victim.getId())) {
+                    var fx = dev.capsulearena.vfx.ArenaEffectManager.getInstance().getEffect(fxId);
+                    if (fx != null && fx.def != null && fx.def.sourcePath.endsWith("0446.zfx")) {
+                        crashEffectObserved = true;
+                    }
+                }
+                if (waveActorB < 0 && victim.getSyncedSourceShieldCurrent() <= 0.0f && crashEffectObserved) {
+                    waveActorB = ticks;
+                }
+                if ((waveActorB > 0 && ticks >= waveActorB + 3)
+                        || (waveActorB < 0 && victim.getSyncedSourceShieldCurrent() <= 0.0f && ticks >= 18)) {
+                    ArenaEvidenceCapture.still("shield-crash-burst");
+                    advance();
+                }
+            }
+            case 4 -> {
+                if (unit == null || !(mc.level.getEntity(waveActorA) instanceof UnitEntity victim)) return null;
+                aimAt(mc, unit, victim);
+                if (ticks < 12) return null;
+                ArenaEvidenceCapture.still("shield-crash-after");
+                boolean crashedFlag = invokeShieldCrashed(victim);
+                int fxCount = invokeShieldCrashEffectCount(victim.getId());
+                CapsuleArena.LOGGER.info("[Arena combat parity] scenario={} crashedFlag={} fxCount={} effectObserved={}",
+                        scenario, crashedFlag, fxCount, crashEffectObserved);
+                if (!crashedFlag || fxCount < 1 || !crashEffectObserved) {
+                    return finish("shield crash missing 0446 burst or crashed shield hide state");
+                }
+                return finish(null);
+            }
+            default -> throw new IllegalStateException("unknown phase " + phase);
+        }
+        return null;
+    }
+
+    private static Integer tickWideNonpierceBeam(
+            Minecraft mc, net.minecraft.server.MinecraftServer server, UnitEntity unit) {
+        switch (phase) {
+            case 0 -> {
+                var fixture = new BareMetalCombatFixturePayload("11023", "beam_rifle");
+                generation = fixture.generation();
+                PacketDistributor.sendToServer(fixture);
+                advance();
+            }
+            case 1 -> {
+                if (unit == null || !unit.hasAppliedUnitDefinition() || ticks < 16) return null;
+                var targets = findTargets(unit);
+                if (targets.size() != 1) return null;
+                waveActorB = -1;
+                int ownerId = unit.getId();
+                int targetId = targets.getFirst().getId();
+                waveActorA = targetId;
+                serverFuture = new CompletableFuture<>();
+                server.execute(() -> {
+                    var level = server.overworld();
+                    if (level.getEntity(ownerId) instanceof UnitEntity owner
+                            && level.getEntity(targetId) instanceof UnitEntity victim) {
+                        double originY = owner.getSourceCombatOrigin().y;
+                        double vOffset = victim.getSourceCombatOrigin().y - victim.getY();
+                        victim.setNoAi(true);
+                        victim.setNoGravity(true);
+                        victim.setPos(owner.getX() + 1.95, originY - vOffset + 0.90, owner.getZ() + 6.0);
+                        victim.setYRot(180.0f);
+                        victim.yRotO = 180.0f;
+                        var maxHp = victim.getAttribute(Attributes.MAX_HEALTH);
+                        if (maxHp != null) maxHp.setBaseValue(100.0);
+                        victim.setHealth(100.0f);
+                        serverFuture.complete("ready");
+                    } else {
+                        serverFuture.completeExceptionally(new IllegalStateException("wide beam fixture missing"));
+                    }
+                });
+                mc.player.setYRot(0.0f);
+                mc.player.setXRot(0.0f);
+                unit.setYRot(0.0f);
+                unit.setXRot(0.0f);
+                dev.capsulearena.client.camera.ArenaMouseInputController.beginDeterministicTest(
+                        dev.capsulearena.client.camera.SourceMouseProfile.load());
+                ArenaKeyboardFixture.tapSlot(2);
+                advance();
+            }
+            case 2 -> {
+                if (!serverFuture.isDone()) return null;
+                serverFuture.join();
+                if (unit == null) return null;
+                mc.player.setYRot(0.0f);
+                mc.player.setXRot(0.0f);
+                unit.setYRot(0.0f);
+                if (unit.getWeaponSlot() != 2 || unit.getSyncedAttackFsmState() != AttackState.IDLE || ticks < 12) {
+                    return null;
+                }
+                var victim = (UnitEntity) mc.level.getEntity(waveActorA);
+                if (victim == null) return null;
+                targetHpAfterBreak = victim.getHealth();
+                ArenaEvidenceCapture.still("wide-nonpierce-before");
+                ArenaRuntimeTests.pressPrimaryAttack(6);
+                primaryHeld = true;
+                advance();
+            }
+            case 3 -> {
+                if (unit == null || !(mc.level.getEntity(waveActorA) instanceof UnitEntity victim)) return null;
+                mc.player.setYRot(0.0f);
+                mc.player.setXRot(0.0f);
+                unit.setYRot(0.0f);
+                if (ticks == 6 && primaryHeld) {
+                    ArenaRuntimeTests.releasePrimaryAttack();
+                    primaryHeld = false;
+                }
+                if (waveActorB < 0 && victim.getHealth() < targetHpAfterBreak) {
+                    waveActorB = ticks;
+                }
+                if (!crashEffectObserved && ((waveActorB > 0 && ticks == waveActorB + 2) || (waveActorB < 0 && ticks == 9))) {
+                    crashEffectObserved = true;
+                    ArenaEvidenceCapture.still("wide-nonpierce-hit");
+                }
+                if (unit.getSyncedAttackFsmState() == AttackState.IDLE && ticks >= 18) {
+                    float endHp = victim.getHealth();
+                    int hitWeapon = victim.getLastHitWeaponId();
+                    CapsuleArena.LOGGER.info("[Arena combat parity] scenario={} hpBefore={} hpAfter={} hitWeapon={}",
+                            scenario, targetHpAfterBreak, endHp, hitWeapon);
+                    if (endHp >= targetHpAfterBreak || hitWeapon != 40140) {
+                        return finish("off-axis wide non-piercing beam 40140 missed target hp=" + endHp);
+                    }
+                    return finish(null);
+                }
+            }
+            default -> throw new IllegalStateException("unknown phase " + phase);
+        }
+        return null;
+    }
+
+    private static boolean invokeShieldCrashed(UnitEntity victim) {
+        try {
+            return (boolean) UnitEntity.class.getMethod("isActiveFormShieldCrashed").invoke(victim);
+        } catch (ReflectiveOperationException e) {
+            return false;
+        }
+    }
+
+    private static int invokeShieldCrashEffectCount(int entityId) {
+        try {
+            return (int) dev.capsulearena.client.renderer.UnitMeshRenderer.class
+                    .getMethod("shieldCrashEffectCount", int.class).invoke(null, entityId);
+        } catch (ReflectiveOperationException e) {
+            return 0;
+        }
     }
 
     private static List<UnitEntity> findTargets(UnitEntity owner) {
