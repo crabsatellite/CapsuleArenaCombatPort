@@ -557,8 +557,6 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> SOURCE_TRANSFORM_JUMP_RESET =
             SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> SOURCE_MODE1_PULSE_SEQUENCE =
-            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
 
     private static final EntityDataAccessor<String> SPECIAL_ATTACK_FAMILY =
             SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.STRING);
@@ -1780,7 +1778,6 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         builder.define(SOURCE_TRANSFORM_LOCAL_READY_TICKS, 0);
         builder.define(CONTENT_ACTOR_INPUTS, "");
         builder.define(SOURCE_AMMO_RESETS_USED, 0);
-        builder.define(SOURCE_MODE1_PULSE_SEQUENCE, 0);
     }
 
     /**
@@ -1987,7 +1984,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         sourceRestoredFormTarget="";
         entityData.set(SOURCE_SERVER_FORM_BANK,false);
         entityData.set(SOURCE_AUTO_FORM_SEQUENCE,0);entityData.set(SOURCE_AUTO_FORM_TARGET,"");
-        entityData.set(SOURCE_MODE1_PULSE_SEQUENCE,0);
+        sourceMode1PulseSequence = 0;
         publishSourceTransformNotificationState();
         entityData.set(SOURCE_ACTIVE_UNIT_SKILLS, "");
         entityData.set(SOURCE_ACTIVE_UNIT_SKILL_MASK, 0);
@@ -3964,7 +3961,8 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     }
     public int getSourceAutoFormSequence() {return entityData.get(SOURCE_AUTO_FORM_SEQUENCE);}
     public String getSourceAutoFormTarget() {return entityData.get(SOURCE_AUTO_FORM_TARGET);}
-    public int getSourceMode1PulseSequence() {return entityData.get(SOURCE_MODE1_PULSE_SEQUENCE);}
+    private int sourceMode1PulseSequence;
+    public int getSourceMode1PulseSequence() {return sourceMode1PulseSequence;}
     public int getSourceTransformNotifyMode() {return entityData.get(SOURCE_TRANSFORM_NOTIFY_MODE);}
     public boolean isSourceTransformDeferred() {return entityData.get(SOURCE_TRANSFORM_DEFERRED);}
     public int getSourceTransformJumpResetSequence() {return entityData.get(SOURCE_TRANSFORM_JUMP_RESET);}
@@ -3985,7 +3983,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         if (level().isClientSide) {
             return;
         }
-        entityData.set(SOURCE_MODE1_PULSE_SEQUENCE, getSourceMode1PulseSequence() + 1);
+        sourceMode1PulseSequence++;
         Vec3 center = position().add(0.0, 50.0 / 40.0, 0.0);
         double radius = 100.0 / 40.0;
         var pulseSphere = new dev.capsulearena.combat.SourceMeleeCollision.Sphere(center, (float) radius);
