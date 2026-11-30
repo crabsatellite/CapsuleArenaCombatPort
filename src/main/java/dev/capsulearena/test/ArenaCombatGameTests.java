@@ -14049,11 +14049,14 @@ public final class ArenaCombatGameTests {
                                 - .6 * (.9 + .81 + .729) / 3) < 1e-7
                         && owner.getMovementFSM().getVelocity().x == 0,
                 "held WASD/boost/dash cannot accelerate STOP; three source friction steps still run");
-        int duration = ArenaTimebase.inclusiveAnimationFramesToMinecraftTicks(
+        var plan = fsm.getWeaponSlot(2).getSourceActionTiming("funnel_out", 1.0f);
+        int unscaledDuration = ArenaTimebase.inclusiveAnimationFramesToMinecraftTicks(
                 fsm.getWeaponSlot(2).getSourceAnimationFrames("funnel_out"), 1);
-        assertTrue(fsm.getAttackTimer() == duration && fsm.getActivePlaybackRate() == 1
+        int duration = plan != null ? plan.durationTicks20() : unscaledDuration;
+        assertTrue(fsm.getAttackTimer() == duration && duration < unscaledDuration
+                        && fsm.getActivePlaybackRate() == 1
                         && fsm.getActiveAnimationId().equals("8756"),
-                "unit 14004 shooting-out must use literal atk03_stay ANI8756 at rate1 and its full duration");
+                "unit 14004 shooting-out must use literal atk03_stay ANI8756 with action timing (PLAYRATE 4.0)");
         fixtureClock.accept(duration - 1);
         assertTrue(fsm.getCurrentState() == AttackState.FUNNEL_DEPLOY, "selection action cannot end early");
         fixtureClock.accept(1);
@@ -14884,10 +14887,13 @@ public final class ArenaCombatGameTests {
                                 && profile.scaleRaw() == 10.0f
                                 && profile.contactLimit() == 60
                                 && profile.attackLimit() == 3
+                                && dev.capsulearena.combat.SourceActorTailRegistry.forActorRecord(198001).enabled()
                                 && projectile.getSourceFunnelSwordLightProfile().equals(
+                                dev.capsulearena.combat.SourceActorTailRegistry.forActorRecord(198001))
+                                && !projectile.getSourceFunnelSwordLightProfile().equals(
                                 attacker.getUnitDefinition().getSourceSwordLightProfile());
                     }),
-                    "all unit 14004 actors must consume the current actor join and owning-unit sword-light profile");
+                    "all unit 14004 actors must consume the current actor join and 0240 actor-record sword-light profile");
             assertTrue(actors.stream().map(ArenaProjectileEntity::getSourceFunnelId)
                             .sorted().toList().equals(List.of(0)),
                     "the first request carries maxAmmo-currentAmmo=0");
@@ -15252,6 +15258,7 @@ public final class ArenaCombatGameTests {
         UnitEntity type2Owner = spawn(helper, new BlockPos(2, 2, 2), "20006");
         UnitEntity lostTarget = spawn(helper, new BlockPos(2, 2, 12), "10001");
         UnitEntity replacement = spawn(helper, new BlockPos(2, 2, 40), "10001");
+        forceProjectileArena(helper, type2Owner, 96);
         type2Owner.setNoGravity(true);
         lostTarget.setNoGravity(true);
         replacement.setNoGravity(true);
@@ -15761,6 +15768,7 @@ public final class ArenaCombatGameTests {
             GameTestHelper helper) {
         UnitEntity originalOwner = spawn(helper, new BlockPos(2, 2, 2), "20006");
         UnitEntity stealingFeature39Unit = spawn(helper, new BlockPos(2, 2, 6), "10074");
+        forceProjectileArena(helper, originalOwner, 96);
         originalOwner.setNoGravity(true);
         stealingFeature39Unit.setNoGravity(true);
         stealingFeature39Unit.setHealth(stealingFeature39Unit.getMaxHealth() * 0.70f);
@@ -15908,6 +15916,7 @@ public final class ArenaCombatGameTests {
     public static void stolen_funnel_live_damage_uses_creator_not_thief_stats(GameTestHelper helper) {
         var creator = spawn(helper, new BlockPos(2, 2, 2), "10238");
         var thief = spawn(helper, new BlockPos(2, 2, 6), "10074");
+        forceProjectileArena(helper, creator, 96);
         assertTrue(creator.setSourceCustomMovementLoadout(List.of(30500))
                         && thief.setSourceCustomMovementLoadout(List.of(30468)),
                 "stolen creator/thief must have independently different real enabled-CS types");
@@ -25914,5 +25923,99 @@ public final class ArenaCombatGameTests {
             attacker.discard(); victim.discard();
             helper.succeed();
         });
+    }
+
+    @GameTest(template = EMPTY_TEMPLATE, batch = "arenaWave0143", timeoutTicks = 90)
+    public static void wave0143_funnel_and_fang_actor_tail_uses_actor_record_profile(GameTestHelper helper) {
+        var funnelUnit = spawn(helper, new BlockPos(2, 2, 2), "14004");
+        var fangUnit = spawn(helper, new BlockPos(8, 2, 2), "14026");
+        var target = spawn(helper, new BlockPos(2, 2, 12), "10001");
+        funnelUnit.setNoAi(true); fangUnit.setNoAi(true); target.setNoAi(true);
+        funnelUnit.setNoGravity(true); fangUnit.setNoGravity(true); target.setNoGravity(true);
+        var funnelProfile = dev.capsulearena.combat.SourceActorTailRegistry.forActorRecord(198001);
+        var fangProfile = dev.capsulearena.combat.SourceActorTailRegistry.forActorRecord(198082);
+        assertTrue(funnelProfile.enabled() && Math.abs(funnelProfile.widthRaw() - 10.0f) < 1e-4f
+                        && "Txrs\\3330.txr".equals(funnelProfile.texturePath())
+                        && Math.abs(funnelProfile.alphaDecayPerRender() - 0.93f) < 1e-4f
+                        && funnelProfile.blendModeRaw() == 7,
+                "actor record 198001 must resolve its own tail texture and width, not unit 14004 melee 75/3158.txr");
+        assertTrue(fangProfile.enabled() && Math.abs(fangProfile.widthRaw() - 10.0f) < 1e-4f
+                        && "Txrs\\3330.txr".equals(fangProfile.texturePath())
+                        && fangProfile.blendModeRaw() == 7,
+                "remote melee actor record 198082 must resolve its own tail profile");
+
+        var funnelProjectile = ModEntities.PROJECTILE.get().create(helper.getLevel());
+        assertTrue(funnelProjectile != null, "funnel entity created");
+        funnelProjectile.configureMoving(funnelUnit, funnelUnit.getAttackFSM().getWeaponSlot(2),
+                funnelUnit.getSourceCombatOrigin(), new Vec3(0, 0, 1), target.getId(), 50.0f, null);
+        assertTrue(!funnelProjectile.isSourceFunnelModelVisible()
+                        && funnelProjectile.getSourceFunnelSwordLightProfile().equals(funnelProfile)
+                        && funnelProjectile.isSourceFunnelSwordLightPlaying(),
+                "funnel projectile must publish actor tail profile 198001 instead of owner saber profile");
+
+        var fangProjectile = ModEntities.PROJECTILE.get().create(helper.getLevel());
+        assertTrue(fangProjectile != null, "fang entity created");
+        fangProjectile.configureMoving(fangUnit, fangUnit.getAttackFSM().getWeaponSlot(2),
+                fangUnit.getSourceCombatOrigin(), new Vec3(0, 0, -1), target.getId(), 50.0f, null);
+        assertTrue(fangProjectile.isSourceFunnelModelVisible()
+                        && fangProjectile.getSourceFunnelSwordLightProfile().equals(fangProfile)
+                        && fangProjectile.isSourceFunnelSwordLightPlaying(),
+                "remote melee actor must keep model visible and start tail CSwordLight playing from actor profile");
+
+        funnelProjectile.discard(); fangProjectile.discard();
+        funnelUnit.discard(); fangUnit.discard(); target.discard();
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY_TEMPLATE, batch = "arenaWave0143", timeoutTicks = 90)
+    public static void wave0143_funnel_selection_playrate_and_target_sphere_gate(GameTestHelper helper) {
+        var owner = spawn(helper, new BlockPos(2, 2, 2), "14004");
+        var target = spawn(helper, new BlockPos(2, 2, 12), "14004");
+        owner.setNoAi(true); target.setNoAi(true);
+        owner.setNoGravity(true); target.setNoGravity(true);
+        owner.setWeaponSlot(1);
+        owner.setYRot(0.0f); owner.setXRot(0.0f);
+        target.setYRot(180.0f); target.yRotO = 180.0f;
+
+        Vec3 origin = owner.getSourceCombatOrigin();
+        Vec3 targetCenter = target.getBoundingBox().getCenter();
+        // Aim 0.78 blocks off target center: outside narrow 0.6-wide MC AABB (half-width 0.3),
+        // yet strictly inside unit 14004's scene target sphere (radius 1.05 blocks).
+        Vec3 offBoxOnSphere = new Vec3(targetCenter.x + 0.78, targetCenter.y, targetCenter.z);
+        Vec3 aimDir = offBoxOnSphere.subtract(origin).normalize();
+        Vec3 cameraOrigin = origin.subtract(aimDir.scale(2.0));
+        Vec3 missDir = targetCenter.add(3.5, 0.0, 0.0).subtract(origin).normalize();
+
+        owner.setWeaponSlot(2);
+        assertTrue(!owner.previewSourceWeaponCursorTarget(origin.subtract(missDir.scale(2.0)), missDir, 128.0f),
+                "wide miss outside sphere must stay rejected");
+        assertTrue(owner.previewSourceWeaponCursorTarget(cameraOrigin, aimDir, 128.0f),
+                "funnel HUD preview must hit target scene sphere outside narrow AABB");
+
+        owner.setWeaponSlot(1);
+        var fsm = owner.getAttackFSM();
+        var clock = monotonicAttackFixtureClock(owner);
+        fsm.trySelectWeapon(2);
+        clock.accept(1);
+        assertTrue(fsm.getCurrentState() == AttackState.FUNNEL_DEPLOY, "selection enters FUNNEL_DEPLOY");
+        var plan = fsm.getWeaponSlot(2).getSourceActionTiming("funnel_out", 1.0f);
+        assertTrue(plan != null && plan.durationTicks20() <= 8,
+                "14004 atk03_stay PLAYRATE 4.0 must shorten FUNNEL_DEPLOY lock well below 20 ticks");
+        clock.accept(plan.durationTicks20());
+        assertTrue(fsm.getCurrentState() == AttackState.IDLE, "FUNNEL_DEPLOY must unlock immediately when scaled animation ends");
+
+        assertTrue(owner.updateWorldCameraAimSnapshot(true, cameraOrigin, aimDir, 128.0f, false, null, null, true),
+                "press camera aim accepted");
+        int ammoBefore = fsm.getWeaponSlot(2).getAmmoCurrent();
+        fsm.tryAttackSelected(2, true);
+        clock.accept(1);
+        assertTrue(fsm.getWeaponSlot(2).getAmmoCurrent() == ammoBefore - 1,
+                "funnel fire immediately after scaled funnel_out against target scene sphere must succeed");
+
+        for (var proj : helper.getLevel().getEntitiesOfClass(ArenaProjectileEntity.class, owner.getBoundingBox().inflate(64))) {
+            proj.discard();
+        }
+        owner.discard(); target.discard();
+        helper.succeed();
     }
 }

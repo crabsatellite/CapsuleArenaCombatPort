@@ -4,7 +4,7 @@ import dev.capsulearena.combat.ArenaCombatSpatialAdapter;
 
 /** Literal current-client CSwordLight setup carried by one 0011.gdt unit row. */
 public record SourceSwordLightProfile(
-        int widthRaw,
+        float widthRaw,
         float interpolationDistanceRaw,
         int centerColorArgb,
         int edgeColorArgb,
@@ -13,11 +13,12 @@ public record SourceSwordLightProfile(
         int blendModeRaw) {
 
     public static final SourceSwordLightProfile NONE = new SourceSwordLightProfile(
-            0, 10.0f, 0, 0, "", 0.0f, 0);
+            0.0f, 10.0f, 0, 0, "", 0.0f, 0);
 
     public SourceSwordLightProfile {
         texturePath = texturePath == null ? "" : texturePath.trim();
-        if (widthRaw < 0 || widthRaw > 0xffff || !Float.isFinite(interpolationDistanceRaw)
+        if (!Float.isFinite(widthRaw) || widthRaw < 0.0f || widthRaw > 65535.0f
+                || !Float.isFinite(interpolationDistanceRaw)
                 || interpolationDistanceRaw <= 0.0f
                 || !Float.isFinite(alphaDecayPerRender)
                 || alphaDecayPerRender < 0.0f || alphaDecayPerRender > 1.0f
@@ -27,7 +28,7 @@ public record SourceSwordLightProfile(
     }
 
     public boolean enabled() {
-        return (short) widthRaw > 0;
+        return widthRaw > 0.0f;
     }
 
     public float widthBlocks() {

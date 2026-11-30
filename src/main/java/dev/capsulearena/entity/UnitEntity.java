@@ -1221,6 +1221,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     private Vec3 cameraAimRight,cameraAimUp;
     private float cameraAimFar;
     private int cameraAimTick;
+    private int cameraAimPressLockTick = Integer.MIN_VALUE;
     private int cameraAimPassengerId = -1;
     private int cameraAimConvergenceCount;
     private boolean networkJumpInputHeld;
@@ -2189,6 +2190,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         networkJumpInputHeld = networkBoostInputHeld = networkDashInputHeld = networkDiveInputHeld = false;
         networkMovementFrames.clear(); networkMovementDirection = 0;
         cameraAimPosition = null; cameraAimDirection = null;
+        cameraAimPressLockTick = Integer.MIN_VALUE;
         for(int slot=0;slot<sourceMuzzleSnapshots.length;slot++) clearSourceMuzzleSnapshot(slot);
         sourceWeaponBanks.clear(); sourceWeaponBanks.putAll(restored);
         entityData.set(SOURCE_AMMO_RESETS_USED, state == null ? 0 : state.ammoResetsUsed());
@@ -3463,6 +3465,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             }
             if (!def.getUnitId().equals(appliedUnitDefinitionId)) {
                 cameraAimPosition = null;
+                cameraAimPressLockTick = Integer.MIN_VALUE;
                 sourceWeaponMemberBanks.clear();
                 for (int slot = 0; slot < sourceMuzzleSnapshots.length; slot++) {
                     sourceMuzzleSnapshots[slot] = null;
@@ -10810,9 +10813,9 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         @Override
         public boolean prepareFunnelRequest(LivingEntity owner, WeaponSlot slot) {
             if (level().isClientSide || owner != UnitEntity.this) return false;
-            // 6A02D0 is a camera/muzzle scene query, not a wide-angle automatic
-            // target chooser. MC volumes/team eligibility remain an explicit adapter.
-            LivingEntity target = traceRangedTarget(slot, getSourceEffectiveWeaponRange(slot)).target();
+            // 0x6A02D0 queries from unit body origin (0x699810 with null node)
+            // against target scene OBB/spheres, not animated weapon binders.
+            LivingEntity target = traceFunnelTarget(slot, getSourceEffectiveWeaponRange(slot)).target();
             // Do not replace the native form/slot/funnel-index duplicate key
             // with an over-broad "any actor exists" restriction.
             int slotIndex = -1;
@@ -13145,24 +13148,37 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         if (slot == null || !slot.isEnabled()) return false;
         Vec3 muzzle = renderedMuzzle != null ? renderedMuzzle : sourceMuzzleOrigin(slot);
         if (!Double.isFinite(muzzle.x) || !Double.isFinite(muzzle.y) || !Double.isFinite(muzzle.z)) return false;
+        boolean funnel = slot.getDeliveryKind() == WeaponDeliveryKind.FUNNEL;
+        Vec3 queryOrigin = funnel ? combatOrigin() : muzzle;
+        if (!Double.isFinite(queryOrigin.x) || !Double.isFinite(queryOrigin.y) || !Double.isFinite(queryOrigin.z)) return false;
         CombatRay cameraPick = traceCombatRay(slot, cameraOrigin,
-                cameraDirection.normalize(), far, muzzle);
-        Vec3 delta = cameraPick.endpoint().subtract(muzzle);
+                cameraDirection.normalize(), far, queryOrigin, funnel);
+        Vec3 delta = cameraPick.endpoint().subtract(queryOrigin);
         if (delta.lengthSqr() < 1e-12) return false;
-        return traceCombatRay(slot, muzzle, delta.normalize(),
-                getSourceEffectiveWeaponRange(slot), null).target() != null;
+        return traceCombatRay(slot, queryOrigin, delta.normalize(),
+                getSourceEffectiveWeaponRange(slot), null, funnel).target() != null;
+    }
+
+    private CombatRay traceFunnelTarget(WeaponSlot slot, float range) {
+        Vec3 start = combatOrigin();
+        Vec3 look = sourceCameraMuzzleAimDirection(slot, start, range, true);
+        return traceCombatRay(slot, start, look, range, null, true);
     }
 
     @Nullable
     private CombatRay traceRangedTarget(WeaponSlot slot, float range) {
         Vec3 start = sourceMuzzleOrigin(slot);
-        Vec3 look = sourceCameraMuzzleAimDirection(slot, start, range);
+        Vec3 look = sourceCameraMuzzleAimDirection(slot, start, range, false);
         // 006A9B00 additionally queries collision/range from the muzzle.
         // Positive-speed 006A7B30 does not: the actor owns swept contact later.
         return traceCombatRay(slot, start, look, range, null);
     }
 
     private Vec3 sourceCameraMuzzleAimDirection(WeaponSlot slot, Vec3 start, float range) {
+        return sourceCameraMuzzleAimDirection(slot, start, range, false);
+    }
+
+    private Vec3 sourceCameraMuzzleAimDirection(WeaponSlot slot, Vec3 start, float range, boolean sourceUnitSphere) {
         if(!level().isClientSide && practiceBotController!=null && sourceScriptDispatchRequest==null) {
             Vec3 aim=practiceBotController.aiShotAim(this,slot,start);
             if(aim!=null)return aim;
@@ -13187,7 +13203,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 && tickCount - cameraAimTick <= dev.capsulearena.combat.SourceRangedAimRuntime.SNAPSHOT_MAX_AGE_TICKS) {
             Vec3 cameraOrigin = cameraAimPosition;
             CombatRay cameraPick = traceCombatRay(slot, cameraOrigin,
-                    cameraAimDirection, cameraAimFar, start);
+                    cameraAimDirection, cameraAimFar, start, sourceUnitSphere);
             if (cameraPick.endpoint().distanceToSqr(start) > 1.0e-12) {
                 var converged = dev.capsulearena.combat.SourceRangedAimRuntime.muzzleDirection(
                         sourceAimVector(start), sourceAimVector(cameraPick.endpoint()));
@@ -13250,9 +13266,16 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             Optional<Vec3> hit;
             if(sourceUnitSphere&&target instanceof UnitEntity) {
                 var sphere=sourceMeleeTargetSphere(target);
-                double distance=sphere==null?Double.NaN:dev.capsulearena.combat.SourceRangedAimRuntime.sphereHitDistance(
+                double sphereDistance=sphere==null?Double.NaN:dev.capsulearena.combat.SourceRangedAimRuntime.sphereHitDistance(
                         sourceAimVector(start),sourceAimVector(look),sourceAimVector(sphere.center()),sphere.radiusBlocks());
-                hit=Double.isFinite(distance)&&distance>=0&&distance<range?Optional.of(start.add(look.scale(distance))):Optional.empty();
+                Optional<Vec3> boxHit = clipRangedTargetBox(target.getBoundingBox(), start, end);
+                double boxDistance = boxHit.map(p -> p.distanceTo(start)).orElse(Double.NaN);
+                if (Double.isFinite(sphereDistance) && sphereDistance >= 0 && sphereDistance < range
+                        && (!Double.isFinite(boxDistance) || sphereDistance <= boxDistance)) {
+                    hit = Optional.of(start.add(look.scale(sphereDistance)));
+                } else {
+                    hit = boxHit;
+                }
             } else if (cameraSelectionMuzzle == null && slot.getHitType() == WeaponHitType.BEAM_ENERGY
                     && target instanceof UnitEntity targetMachine
                     && targetMachine.isSourceFunnelLinkedTarget()) {
@@ -15388,17 +15411,28 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
      * Retain that origin through weapon release, even as the unit keeps moving. */
     public boolean updateWorldCameraAimSnapshot(boolean available, Vec3 origin, Vec3 direction, float far,
             boolean hasBasis, Vec3 right, Vec3 up) {
+        return updateWorldCameraAimSnapshot(available, origin, direction, far, hasBasis, right, up, false);
+    }
+
+    public boolean updateWorldCameraAimSnapshot(boolean available, Vec3 origin, Vec3 direction, float far,
+            boolean hasBasis, Vec3 right, Vec3 up, boolean pressEdge) {
+        if (!pressEdge && cameraAimPressLockTick == tickCount
+                && attackFSM != null && attackFSM.hasPendingPrimaryAttackCommand()) {
+            return cameraAimPosition != null;
+        }
         cameraAimRight=null;cameraAimUp=null;
         if (!available || origin == null || direction == null
                 || !dev.capsulearena.combat.SourceRangedAimRuntime.validSnapshot(
                         sourceAimVector(origin.subtract(position())), sourceAimVector(direction), far)) {
             cameraAimPosition = null;
+            cameraAimPressLockTick = Integer.MIN_VALUE;
             return false;
         }
         cameraAimPosition = origin;
         cameraAimDirection = direction.normalize();
         cameraAimFar = far;
         cameraAimTick = tickCount;
+        cameraAimPressLockTick = pressEdge ? tickCount : Integer.MIN_VALUE;
         cameraAimPassengerId = getControllingPassenger() != null ? getControllingPassenger().getId() : -1;
         if(hasBasis&&right!=null&&up!=null&&dev.capsulearena.combat.SourceFunnelCreatorAim.validCameraBasis(sourceAimVector(cameraAimDirection),sourceAimVector(right),sourceAimVector(up))) {
             cameraAimRight=right;cameraAimUp=up;

@@ -1091,8 +1091,10 @@ public final class UnitDefinition {
             return SourceSwordLightProfile.NONE;
         }
         JsonObject profile = vfx.getAsJsonObject("swordLightProfile");
+        int rawWidth = getIntOr(profile, "widthRaw", 0);
+        float width = (short) rawWidth > 0 ? (float) (rawWidth & 0xFFFF) : 0.0f;
         return new SourceSwordLightProfile(
-                getIntOr(profile, "widthRaw", 0),
+                width,
                 getFloatOr(profile, "interpolationDistanceRaw", 10.0f),
                 (int) getLongOr(profile, "centerColorArgb", 0L),
                 (int) getLongOr(profile, "edgeColorArgb", 0L),

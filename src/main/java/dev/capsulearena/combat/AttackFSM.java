@@ -1442,6 +1442,10 @@ public class AttackFSM {
         pendingAttackRequiresSelection = false;
     }
 
+    public boolean hasPendingPrimaryAttackCommand() {
+        return pendingAttackCommandSlot >= 0;
+    }
+
     public void tryAttackSelected(int slot, boolean pressed) {
         if (slot < 0 || slot >= WEAPON_SLOT_COUNT) return;
         if (!pressed && pendingAttackCommandSlot >= 0) return;
@@ -1488,7 +1492,12 @@ public class AttackFSM {
         activeAnimationId = animation;
         selectionAnimationOverride = true;
         activePlaybackRate = rate;
-        activeAnimationDurationTicks = ArenaTimebase.inclusiveAnimationFramesToMinecraftTicks(frames, rate);
+        var selectionPlan = state == AttackState.FUNNEL_DEPLOY && slot >= 0
+                && slot < weaponSlots.length && weaponSlots[slot] != null
+                ? weaponSlots[slot].getSourceActionTiming(token, rate) : null;
+        activeAnimationDurationTicks = selectionPlan != null
+                ? selectionPlan.durationTicks20()
+                : ArenaTimebase.inclusiveAnimationFramesToMinecraftTicks(frames, rate);
         // Native BE3920 queues a state for the next source update. The MC
         // synchronized state carrier has a minimum one-server-tick interval.
         attackTimer = queuedImmediateNeutral ? 1 : activeAnimationDurationTicks;

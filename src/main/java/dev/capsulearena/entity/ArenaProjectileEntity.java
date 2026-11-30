@@ -378,8 +378,8 @@ public final class ArenaProjectileEntity extends Projectile {
     /** CFunnel Ready entry/exit Stop/Play state for the two tale CSwordLights. */
     private static final EntityDataAccessor<String> FUNNEL_SWORD_LIGHT_CONTROLS =
             SynchedEntityData.defineId(ArenaProjectileEntity.class, EntityDataSerializers.STRING);
-    private static final EntityDataAccessor<Integer> FUNNEL_SWORD_LIGHT_WIDTH_RAW =
-            SynchedEntityData.defineId(ArenaProjectileEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Float> FUNNEL_SWORD_LIGHT_WIDTH_RAW =
+            SynchedEntityData.defineId(ArenaProjectileEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> FUNNEL_SWORD_LIGHT_INTERPOLATION_RAW =
             SynchedEntityData.defineId(ArenaProjectileEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Integer> FUNNEL_SWORD_LIGHT_CENTER_ARGB =
@@ -616,7 +616,7 @@ public final class ArenaProjectileEntity extends Projectile {
         builder.define(FAKE_FUNNEL_VISUAL_ATTACK_COUNT, 0);
         builder.define(FUNNEL_MODEL_VISIBLE, true);
         builder.define(FUNNEL_SWORD_LIGHT_CONTROLS,"0,0,0");
-        builder.define(FUNNEL_SWORD_LIGHT_WIDTH_RAW, 0);
+        builder.define(FUNNEL_SWORD_LIGHT_WIDTH_RAW, 0.0f);
         builder.define(FUNNEL_SWORD_LIGHT_INTERPOLATION_RAW, 10.0f);
         builder.define(FUNNEL_SWORD_LIGHT_CENTER_ARGB, 0);
         builder.define(FUNNEL_SWORD_LIGHT_EDGE_ARGB, 0);
@@ -1012,6 +1012,7 @@ public final class ArenaProjectileEntity extends Projectile {
         fangTurnOrbitRadians = 0.0;
         fangTurnApproachRadians = 0.0;
         damageApplied = false;
+        publishSourceActorTailProfile(fangActorProfile.actorRecordId(), true);
     }
 
     private void configureSourceFunnelProfile(
@@ -1065,7 +1066,7 @@ public final class ArenaProjectileEntity extends Projectile {
         entityData.set(LIFE_TICKS, Math.max(entityData.get(LIFE_TICKS), 1200));
         setDeltaMovement(Vec3.ZERO);
         damageApplied = false;
-        publishSourceFunnelSwordLightProfile(getOwner());
+        publishSourceActorTailProfile(funnelActorProfile.resolvedActorRecordId(), false);
     }
 
     public void setSourceFangId(int sourceFangId) {
@@ -1137,16 +1138,13 @@ public final class ArenaProjectileEntity extends Projectile {
         setDeltaMovement(Vec3.ZERO);
         noPhysics = true;
         damageApplied = false;
-        publishSourceFunnelSwordLightProfile(owner);
+        publishSourceActorTailProfile(profile.actorRecordId(), false);
         sourceFunnelInitializationPending=true;
     }
 
-    private void publishSourceFunnelSwordLightProfile(
-            net.minecraft.world.entity.Entity sourceOwner) {
-        SourceSwordLightProfile profile = sourceOwner instanceof UnitEntity machine
-                && machine.getUnitDefinition() != null
-                ? machine.getUnitDefinition().getSourceSwordLightProfile()
-                : SourceSwordLightProfile.NONE;
+    private void publishSourceActorTailProfile(int actorRecordId, boolean modelVisible) {
+        SourceSwordLightProfile profile = dev.capsulearena.combat.SourceActorTailRegistry
+                .forActorRecord(actorRecordId);
         entityData.set(FUNNEL_SWORD_LIGHT_WIDTH_RAW, profile.widthRaw());
         entityData.set(FUNNEL_SWORD_LIGHT_INTERPOLATION_RAW,
                 profile.interpolationDistanceRaw());
@@ -1156,10 +1154,11 @@ public final class ArenaProjectileEntity extends Projectile {
         entityData.set(FUNNEL_SWORD_LIGHT_ALPHA_DECAY,
                 profile.alphaDecayPerRender());
         entityData.set(FUNNEL_SWORD_LIGHT_BLEND_MODE, profile.blendModeRaw());
-        // 0x640E90 constructs and immediately Plays both tale lights, while
-        // fake/normal setup leaves the bound actor model hidden until release.
-        entityData.set(FUNNEL_MODEL_VISIBLE, false);
-        if(profile.enabled())publishSourceFunnelTailControl(true);
+        // Actor setup 0x00640E90 / 0x00652F10 constructs and immediately Plays both
+        // tale lights from the projectile actor record's trail texture/width fields.
+        // Remote melee keeps its model visible, while funnel actors start hidden.
+        entityData.set(FUNNEL_MODEL_VISIBLE, modelVisible);
+        if (profile.enabled()) publishSourceFunnelTailControl(true);
     }
 
     private void configureFromSubWeapon(net.minecraft.world.entity.LivingEntity owner,
@@ -3939,7 +3938,7 @@ public final class ArenaProjectileEntity extends Projectile {
         tag.putBoolean("FunnelModelVisible", isSourceFunnelModelVisible());
         tag.putBoolean("FunnelSwordLightPlaying", isSourceFunnelSwordLightPlaying());
         tag.putString("FunnelSwordLightControlView",getSourceFunnelSwordLightControls().encode());
-        tag.putInt("FunnelSwordLightWidthRaw", funnelSwordLight.widthRaw());
+        tag.putFloat("FunnelSwordLightWidthRaw", funnelSwordLight.widthRaw());
         tag.putFloat("FunnelSwordLightInterpolationRaw",
                 funnelSwordLight.interpolationDistanceRaw());
         tag.putInt("FunnelSwordLightCenterArgb", funnelSwordLight.centerColorArgb());
@@ -4265,7 +4264,7 @@ public final class ArenaProjectileEntity extends Projectile {
                 :new dev.capsulearena.combat.SourceSwordLightPlayback.Snapshot(0,0,false);
         entityData.set(FUNNEL_SWORD_LIGHT_CONTROLS,tailControls.encode());
         entityData.set(FUNNEL_SWORD_LIGHT_WIDTH_RAW,
-                tag.getInt("FunnelSwordLightWidthRaw"));
+                tag.getFloat("FunnelSwordLightWidthRaw"));
         entityData.set(FUNNEL_SWORD_LIGHT_INTERPOLATION_RAW,
                 tag.contains("FunnelSwordLightInterpolationRaw")
                         ? tag.getFloat("FunnelSwordLightInterpolationRaw") : 10.0f);

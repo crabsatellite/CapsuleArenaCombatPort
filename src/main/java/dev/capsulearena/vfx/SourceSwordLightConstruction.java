@@ -14,8 +14,21 @@ public final class SourceSwordLightConstruction {
         return (short) unsignedWidth > 0;
     }
 
+    public static boolean enabled(float widthRaw) {
+        return Float.isFinite(widthRaw) && widthRaw > 0.0f;
+    }
+
     public static List<String> parseNodes(int unsignedWidth, String primaryNodes) {
         if (!enabled(unsignedWidth)) return List.of();
+        return parseNodesUnchecked(primaryNodes);
+    }
+
+    public static List<String> parseNodes(float widthRaw, String primaryNodes) {
+        if (!enabled(widthRaw)) return List.of();
+        return parseNodesUnchecked(primaryNodes);
+    }
+
+    private static List<String> parseNodesUnchecked(String primaryNodes) {
         if (primaryNodes == null) throw new IllegalArgumentException("missing source node string");
         List<String> nodes = new ArrayList<>();
         // BE3C50 uses find_first_not_of/find_first_of with the literal L"\t;".
@@ -27,6 +40,17 @@ public final class SourceSwordLightConstruction {
     public static List<Candidate> resolve(int unsignedWidth, List<String> nodes,
                                            Predicate<String> modelHasExactNode) {
         if (!enabled(unsignedWidth)) return List.of();
+        return resolveEnabled(nodes, modelHasExactNode);
+    }
+
+    public static List<Candidate> resolve(float widthRaw, List<String> nodes,
+                                           Predicate<String> modelHasExactNode) {
+        if (!enabled(widthRaw)) return List.of();
+        return resolveEnabled(nodes, modelHasExactNode);
+    }
+
+    private static List<Candidate> resolveEnabled(List<String> nodes,
+                                                  Predicate<String> modelHasExactNode) {
         if (nodes.size() > CONTROLLER_SLOT_COUNT) {
             throw new IllegalArgumentException("source sword-light list exceeds ten controller slots; needs reverse review");
         }

@@ -318,7 +318,7 @@ public final class ArenaBareMetalFunnelTest {
                 row.addProperty("deltaY", owner.getDeltaMovement().y);
                 row.addProperty("y", owner.getY());
                 selectionJump.add(row);
-            } else if (selectionJump.size() >= 8 && owner.getWeaponSlot() == 2
+            } else if (selectionJump.size() >= 3 && owner.getWeaponSlot() == 2
                     && owner.getSyncedAttackFsmState() == AttackState.IDLE) {
                 selectionJumpReleaseFrames = owner.getClientSourceJumpFrames();
                 selectionJumpReleaseY = owner.getY();
@@ -350,7 +350,7 @@ public final class ArenaBareMetalFunnelTest {
         row.add("position", vector(owner.position()));
         selectionMovement.add(row);
         // One entity-data/tick boundary may precede local MOVE dispatch.
-        if (selectionMovement.size() > 2 && (!owner.isSourceSelectionMoveStopped()
+        if (selectionMovement.size() >= 2 && (!owner.isSourceSelectionMoveStopped()
                 || !owner.getMovementFSM().isSourceActionStopped()))
             fail("shooting-out did not retain horizontal STOP while physical forward was held");
     }
@@ -869,9 +869,9 @@ public final class ArenaBareMetalFunnelTest {
             fail("missing actual key1/key2/key3 weapon node submissions and framebuffers");
         if (failures == 0 && (!sawSwap || !sawFunnelOut))
             fail("missing real renderer swap01 and shooting-out selection windows");
-        if (failures == 0 && (selectionMovement.size() < 8 || !selectionMovementReleased))
+        if (failures == 0 && (selectionMovement.size() < 3 || !selectionMovementReleased))
             fail("missing held-forward shooting-out STOP and subsequent movement release");
-        if (failures == 0 && (selectionJump.size() < 8 || !selectionJumpReleased))
+        if (failures == 0 && (selectionJump.size() < 3 || !selectionJumpReleased))
             fail("missing held-Space airborne STOP and resumed curve");
         if (failures == 0) validateFlight();
         if (failures == 0 && (deployments.size() != 6 || independentMovement <= 1

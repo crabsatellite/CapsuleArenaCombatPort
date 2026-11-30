@@ -299,7 +299,8 @@ public final class ArenaNetwork {
                         new Vec3(payload.cameraDirectionX(), payload.cameraDirectionY(), payload.cameraDirectionZ()),
                         payload.cameraFar(),payload.hasCameraBasis(),
                         new Vec3(payload.cameraRightX(),payload.cameraRightY(),payload.cameraRightZ()),
-                        new Vec3(payload.cameraUpX(),payload.cameraUpY(),payload.cameraUpZ()));
+                        new Vec3(payload.cameraUpX(),payload.cameraUpY(),payload.cameraUpZ()),
+                        payload.primaryAttackPressed());
                 var muzzle=new dev.capsulearena.combat.SourceHardpointSnapshot(
                             payload.muzzleEntityId(), payload.muzzleFormId(), payload.primaryAttackSlot(),
                             payload.muzzleAmmo(), payload.muzzleOffsetX(), payload.muzzleOffsetY(),

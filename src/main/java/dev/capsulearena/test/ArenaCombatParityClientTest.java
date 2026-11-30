@@ -38,6 +38,9 @@ public final class ArenaCombatParityClientTest {
     public static final String SWORD_LIGHT_SHADER_PACK = "runtime_render_sword_light_shader_pack";
     public static final String SHIELD_CRASH_VISUAL = "runtime_input_shield_crash_visual";
     public static final String WIDE_NONPIERCE_BEAM = "runtime_input_wide_nonpierce_beam";
+    public static final String FUNNEL_TAIL_VISUAL = "runtime_render_funnel_tail_visual";
+    public static final String FUNNEL_GATE_FEEL = "runtime_input_funnel_gate_feel";
+    public static final String FANG_TAIL_VISUAL = "runtime_render_fang_tail_visual";
 
     private static String scenario = "";
     private static int phase, ticks, generation;
@@ -56,7 +59,9 @@ public final class ArenaCombatParityClientTest {
                 || NO_WORLD_RETICLE.equals(id) || NOAI_CHAIN_PULL.equals(id)
                 || DEFAULT_HOSTILE_LOCK.equals(id) || UNLOCKED_MELEE_GATE.equals(id)
                 || SWORD_LIGHT_SHADER_PACK.equals(id) || SHIELD_CRASH_VISUAL.equals(id)
-                || WIDE_NONPIERCE_BEAM.equals(id);
+                || WIDE_NONPIERCE_BEAM.equals(id)
+                || FUNNEL_TAIL_VISUAL.equals(id) || FUNNEL_GATE_FEEL.equals(id)
+                || FANG_TAIL_VISUAL.equals(id);
     }
 
     public static void resetForBatch(String id) {
@@ -105,6 +110,9 @@ public final class ArenaCombatParityClientTest {
             case SWORD_LIGHT_SHADER_PACK -> tickSwordLightShaderPack(mc, server, unit);
             case SHIELD_CRASH_VISUAL -> tickShieldCrashVisual(mc, server, unit);
             case WIDE_NONPIERCE_BEAM -> tickWideNonpierceBeam(mc, server, unit);
+            case FUNNEL_TAIL_VISUAL -> tickFunnelTailVisual(mc, server, unit);
+            case FUNNEL_GATE_FEEL -> tickFunnelGateFeel(mc, server, unit);
+            case FANG_TAIL_VISUAL -> tickFangTailVisual(mc, server, unit);
             default -> finish("unknown scenario " + scenario);
         };
     }
@@ -1043,6 +1051,356 @@ public final class ArenaCombatParityClientTest {
             default -> throw new IllegalStateException("unknown phase " + phase);
         }
         return null;
+    }
+
+    private static Integer tickFunnelTailVisual(
+            Minecraft mc, net.minecraft.server.MinecraftServer server, UnitEntity unit) {
+        switch (phase) {
+            case 0 -> {
+                var fixture = new BareMetalCombatFixturePayload("14004", "funnel");
+                generation = fixture.generation();
+                PacketDistributor.sendToServer(fixture);
+                advance();
+            }
+            case 1 -> {
+                if (unit == null || !unit.hasAppliedUnitDefinition() || ticks < 16) return null;
+                var targets = findTargets(unit);
+                if (targets.size() != 1) return null;
+                waveActorB = 0;
+                waveActorC = 0;
+                int ownerId = unit.getId();
+                int targetId = targets.getFirst().getId();
+                waveActorA = targetId;
+                serverFuture = new CompletableFuture<>();
+                server.execute(() -> {
+                    var level = server.overworld();
+                    if (level.getEntity(ownerId) instanceof UnitEntity owner
+                            && level.getEntity(targetId) instanceof UnitEntity victim) {
+                        double originY = owner.getSourceCombatOrigin().y;
+                        double vOffset = victim.getSourceCombatOrigin().y - victim.getY();
+                        victim.setNoAi(true);
+                        victim.setNoGravity(true);
+                        victim.setPos(owner.getX(), originY - vOffset, owner.getZ() + 10.0);
+                        victim.setYRot(180.0f);
+                        victim.yRotO = 180.0f;
+                        victim.setHealth(victim.getMaxHealth());
+                        serverFuture.complete("ready");
+                    } else {
+                        serverFuture.completeExceptionally(new IllegalStateException("funnel tail fixture missing"));
+                    }
+                });
+                dev.capsulearena.client.camera.ArenaMouseInputController.beginDeterministicTest(
+                        dev.capsulearena.client.camera.SourceMouseProfile.load());
+                ArenaKeyboardFixture.tapSlot(2);
+                advance();
+            }
+            case 2 -> {
+                if (!serverFuture.isDone()) return null;
+                serverFuture.join();
+                if (unit == null || !(mc.level.getEntity(waveActorA) instanceof UnitEntity victim)) return null;
+                aimWithMouse(mc, unit, victim.getSourceCombatOrigin());
+                if (unit.getWeaponSlot() != 2 || unit.getSyncedAttackFsmState() != AttackState.IDLE || ticks < 24) {
+                    return null;
+                }
+                ArenaEvidenceCapture.still("funnel-tail-before");
+                ArenaRuntimeTests.pressPrimaryAttack(2);
+                primaryHeld = true;
+                waveActorB = 1;
+                advance();
+            }
+            case 3 -> {
+                if (unit == null || !(mc.level.getEntity(waveActorA) instanceof UnitEntity victim)) return null;
+                aimWithMouse(mc, unit, victim.getSourceCombatOrigin());
+                if (primaryHeld && ticks % 4 == 2) {
+                    ArenaRuntimeTests.releasePrimaryAttack();
+                    primaryHeld = false;
+                } else if (!primaryHeld && waveActorB < 4 && ticks % 4 == 0
+                        && unit.getSyncedAttackFsmState() == AttackState.IDLE) {
+                    ArenaRuntimeTests.pressPrimaryAttack(2);
+                    primaryHeld = true;
+                    waveActorB++;
+                }
+                var funnels = mc.level.getEntitiesOfClass(ArenaProjectileEntity.class, unit.getBoundingBox().inflate(80.0),
+                        p -> !p.isImpactOnly() && p.getOwner() == unit
+                                && p.getDeliveryKind() == dev.capsulearena.combat.WeaponDeliveryKind.FUNNEL);
+                int visibleWithPairs = 0;
+                double firstWidth = 0.0;
+                String firstTex = "";
+                for (var f : funnels) {
+                    if (f.isSourceFunnelModelVisible()
+                            && dev.capsulearena.vfx.ArenaSwordLightRuntime.renderedDrawCount(f.getId()) > 0
+                            && dev.capsulearena.vfx.ArenaSwordLightRuntime.renderablePairCount(f.getId()) >= 4) {
+                        visibleWithPairs++;
+                        if (firstTex.isEmpty()) {
+                            var p = f.getSourceFunnelSwordLightProfile();
+                            firstWidth = p.widthRaw();
+                            firstTex = p.texturePath();
+                        }
+                    }
+                }
+                boolean fallbackTick = waveActorB >= 4 && ticks >= 38 && !funnels.isEmpty();
+                if ((visibleWithPairs >= 2 && ticks >= 24) || fallbackTick) {
+                    if (primaryHeld) {
+                        ArenaRuntimeTests.releasePrimaryAttack();
+                        primaryHeld = false;
+                    }
+                    if (firstTex.isEmpty() && !funnels.isEmpty()) {
+                        var p = funnels.getFirst().getSourceFunnelSwordLightProfile();
+                        firstWidth = p.widthRaw();
+                        firstTex = p.texturePath();
+                    }
+                    ArenaEvidenceCapture.still("funnel-tail-flight");
+                    CapsuleArena.LOGGER.info("[Arena combat parity] scenario={} funnels={} visibleWithPairs={} width={} tex={}",
+                            scenario, funnels.size(), visibleWithPairs, firstWidth, firstTex);
+                    if (funnels.isEmpty() || firstWidth <= 0.0 || firstWidth > 12.0 || !"Txrs\\3330.txr".equals(firstTex)) {
+                        return finish("funnel tail profile mismatch width=" + firstWidth + " tex=" + firstTex);
+                    }
+                    return finish(null);
+                }
+            }
+            default -> throw new IllegalStateException("unknown phase " + phase);
+        }
+        return null;
+    }
+
+    private static Integer tickFunnelGateFeel(
+            Minecraft mc, net.minecraft.server.MinecraftServer server, UnitEntity unit) {
+        switch (phase) {
+            case 0 -> {
+                var fixture = new BareMetalCombatFixturePayload("14004", "funnel");
+                generation = fixture.generation();
+                PacketDistributor.sendToServer(fixture);
+                advance();
+            }
+            case 1 -> {
+                if (unit == null || !unit.hasAppliedUnitDefinition() || ticks < 16) return null;
+                var targets = findTargets(unit);
+                if (targets.size() != 1) return null;
+                waveActorB = -1;
+                waveActorC = 0;
+                int ownerId = unit.getId();
+                int targetId = targets.getFirst().getId();
+                waveActorA = targetId;
+                serverFuture = new CompletableFuture<>();
+                server.execute(() -> {
+                    var level = server.overworld();
+                    if (level.getEntity(ownerId) instanceof UnitEntity owner
+                            && level.getEntity(targetId) instanceof UnitEntity victim) {
+                        double originY = owner.getSourceCombatOrigin().y;
+                        double vOffset = victim.getSourceCombatOrigin().y - victim.getY();
+                        victim.setNoAi(true);
+                        victim.setNoGravity(true);
+                        victim.setPos(owner.getX(), originY - vOffset, owner.getZ() + 14.0);
+                        victim.setYRot(180.0f);
+                        victim.yRotO = 180.0f;
+                        victim.setHealth(victim.getMaxHealth());
+                        serverFuture.complete("ready");
+                    } else {
+                        serverFuture.completeExceptionally(new IllegalStateException("funnel gate fixture missing"));
+                    }
+                });
+                dev.capsulearena.client.camera.ArenaMouseInputController.beginDeterministicTest(
+                        dev.capsulearena.client.camera.SourceMouseProfile.load());
+                ArenaKeyboardFixture.tapSlot(1);
+                advance();
+            }
+            case 2 -> {
+                if (!serverFuture.isDone()) return null;
+                serverFuture.join();
+                if (unit == null || !(mc.level.getEntity(waveActorA) instanceof UnitEntity victim)) return null;
+                Vec3 sphereEdge = new Vec3(victim.getX() - 0.90, victim.getY() + 1.35, victim.getZ());
+                boolean aimed = aimWithMouse(mc, unit, sphereEdge);
+                waveActorC = aimed ? waveActorC + 1 : 0;
+                if (unit.getWeaponSlot() != 1 || unit.getSyncedAttackFsmState() != AttackState.IDLE
+                        || ticks < 10 || waveActorC < 4) {
+                    return null;
+                }
+                ArenaKeyboardFixture.tapSlot(2);
+                waveActorB = -1;
+                advance();
+            }
+            case 3 -> {
+                if (unit == null || !(mc.level.getEntity(waveActorA) instanceof UnitEntity victim)) return null;
+                Vec3 sphereEdge = new Vec3(victim.getX() - 0.90, victim.getY() + 1.35, victim.getZ());
+                aimWithMouse(mc, unit, sphereEdge);
+                if (waveActorB < 0 && unit.getWeaponSlot() == 2) {
+                    waveActorB = ticks;
+                }
+                // 8 ticks after slot=2 (~0.40s): past scaled atk03_stay (~6t) so visually idle,
+                // while unscaled baseline (20t) is still locked in FUNNEL_DEPLOY.
+                if (waveActorB >= 0 && ticks >= waveActorB + 8) {
+                    ArenaEvidenceCapture.still("funnel-gate-before");
+                    ArenaRuntimeTests.pressPrimaryAttack(2);
+                    primaryHeld = true;
+                    waveActorC = 1;
+                    advance();
+                }
+            }
+            case 4 -> {
+                if (unit == null || !(mc.level.getEntity(waveActorA) instanceof UnitEntity victim)) return null;
+                Vec3 sphereEdge = new Vec3(victim.getX() - 0.90, victim.getY() + 1.35, victim.getZ());
+                aimWithMouse(mc, unit, sphereEdge);
+                if (primaryHeld && ticks % 5 == 2) {
+                    ArenaRuntimeTests.releasePrimaryAttack();
+                    primaryHeld = false;
+                } else if (!primaryHeld && waveActorC < 4 && ticks % 5 == 0) {
+                    ArenaRuntimeTests.pressPrimaryAttack(2);
+                    primaryHeld = true;
+                    waveActorC++;
+                }
+                if (ticks >= 26) {
+                    if (primaryHeld) {
+                        ArenaRuntimeTests.releasePrimaryAttack();
+                        primaryHeld = false;
+                    }
+                    int ammo = unit.getSyncedWeaponHudAmmoCurrent(2);
+                    var funnels = mc.level.getEntitiesOfClass(ArenaProjectileEntity.class, unit.getBoundingBox().inflate(80.0),
+                            p -> !p.isImpactOnly() && p.getOwner() == unit
+                                    && p.getDeliveryKind() == dev.capsulearena.combat.WeaponDeliveryKind.FUNNEL);
+                    ArenaEvidenceCapture.still("funnel-gate-after");
+                    CapsuleArena.LOGGER.info("[Arena combat parity] scenario={} ammo={} deployed={} state={}",
+                            scenario, ammo, funnels.size(), unit.getSyncedAttackFsmState());
+                    if (ammo > 3 || funnels.size() < 3) {
+                        return finish("funnel deploy gate refused prompt LMB on target sphere ammo=" + ammo + " deployed=" + funnels.size());
+                    }
+                    return finish(null);
+                }
+            }
+            default -> throw new IllegalStateException("unknown phase " + phase);
+        }
+        return null;
+    }
+
+    private static Integer tickFangTailVisual(
+            Minecraft mc, net.minecraft.server.MinecraftServer server, UnitEntity unit) {
+        switch (phase) {
+            case 0 -> {
+                var fixture = new BareMetalCombatFixturePayload("14026", "fang_lifecycle");
+                generation = fixture.generation();
+                PacketDistributor.sendToServer(fixture);
+                advance();
+            }
+            case 1 -> {
+                if (unit == null || !unit.hasAppliedUnitDefinition() || ticks < 16) return null;
+                var targets = findTargets(unit);
+                if (targets.size() != 1) return null;
+                waveActorB = 0;
+                waveActorC = 0;
+                wordsBefore = 0;
+                int ownerId = unit.getId();
+                int targetId = targets.getFirst().getId();
+                waveActorA = targetId;
+                serverFuture = new CompletableFuture<>();
+                server.execute(() -> {
+                    var level = server.overworld();
+                    if (level.getEntity(ownerId) instanceof UnitEntity owner
+                            && level.getEntity(targetId) instanceof UnitEntity victim) {
+                        double originY = owner.getSourceCombatOrigin().y;
+                        double vOffset = victim.getSourceCombatOrigin().y - victim.getY();
+                        victim.setNoAi(true);
+                        victim.setNoGravity(true);
+                        victim.setPos(owner.getX(), originY - vOffset, owner.getZ() + 20.0);
+                        victim.setYRot(180.0f);
+                        victim.yRotO = 180.0f;
+                        victim.setHealth(victim.getMaxHealth());
+                        serverFuture.complete("ready");
+                    } else {
+                        serverFuture.completeExceptionally(new IllegalStateException("fang tail fixture missing"));
+                    }
+                });
+                dev.capsulearena.client.camera.ArenaMouseInputController.beginDeterministicTest(
+                        dev.capsulearena.client.camera.SourceMouseProfile.load());
+                ArenaKeyboardFixture.tapSlot(2);
+                advance();
+            }
+            case 2 -> {
+                if (!serverFuture.isDone()) return null;
+                serverFuture.join();
+                if (unit == null || !(mc.level.getEntity(waveActorA) instanceof UnitEntity victim)) return null;
+                boolean aimed = aimWithMouse(mc, unit, victim.getSourceCombatOrigin());
+                waveActorC = aimed ? waveActorC + 1 : 0;
+                if (unit.getWeaponSlot() != 2 || unit.getSyncedAttackFsmState() != AttackState.IDLE
+                        || ticks < 14 || waveActorC < 3) {
+                    return null;
+                }
+                if (unit.getLockedTargetId() != waveActorA) {
+                    if (!useHeld) {
+                        mc.options.keyUse.setDown(true);
+                        useHeld = true;
+                    }
+                    return null;
+                }
+                ArenaEvidenceCapture.still("fang-tail-before");
+                ArenaRuntimeTests.pressPrimaryAttack(3);
+                primaryHeld = true;
+                waveActorB = 0;
+                wordsBefore = 0;
+                advance();
+            }
+            case 3 -> {
+                if (unit == null || !(mc.level.getEntity(waveActorA) instanceof UnitEntity victim)) return null;
+                aimWithMouse(mc, unit, victim.getSourceCombatOrigin().add(-2.0, 1.5, -3.0));
+                if (ticks == 3 && primaryHeld) {
+                    ArenaRuntimeTests.releasePrimaryAttack();
+                    primaryHeld = false;
+                }
+                var fangs = mc.level.getEntitiesOfClass(ArenaProjectileEntity.class, unit.getBoundingBox().inflate(80.0),
+                        p -> !p.isImpactOnly() && p.getOwner() == unit
+                                && p.getDeliveryKind() == dev.capsulearena.combat.WeaponDeliveryKind.REMOTE_MELEE);
+                if (useHeld && (fangs.size() >= 3 || ticks >= 10)) {
+                    mc.options.keyUse.setDown(false);
+                    useHeld = false;
+                }
+                int minTick = fangs.isEmpty() ? 0 : fangs.stream().mapToInt(f -> f.tickCount).min().orElse(0);
+                for (var f : fangs) {
+                    waveActorB = Math.max(waveActorB, dev.capsulearena.vfx.ArenaSwordLightRuntime.constructedTrailCount(f.getId()));
+                    wordsBefore = Math.max(wordsBefore, dev.capsulearena.vfx.ArenaSwordLightRuntime.renderedDrawCount(f.getId()));
+                }
+                if ((fangs.size() >= 3 && minTick >= 8) || ticks >= 16) {
+                    if (primaryHeld) {
+                        ArenaRuntimeTests.releasePrimaryAttack();
+                        primaryHeld = false;
+                    }
+                    ArenaEvidenceCapture.still("fang-tail-flight");
+                    CapsuleArena.LOGGER.info("[Arena combat parity] scenario={} fangs={} constructedMax={} renderedMax={}",
+                            scenario, fangs.size(), waveActorB, wordsBefore);
+                    if (fangs.size() < 3 || waveActorB < 2 || wordsBefore <= 0) {
+                        return finish("remote melee fang missing tale_01/tale_02 contrails constructed="
+                                + waveActorB + " rendered=" + wordsBefore);
+                    }
+                    return finish(null);
+                }
+            }
+            default -> throw new IllegalStateException("unknown phase " + phase);
+        }
+        return null;
+    }
+
+    private static boolean aimWithMouse(Minecraft mc, UnitEntity owner, Vec3 targetPoint) {
+        var camera = mc.gameRenderer.getMainCamera();
+        Vec3 delta = targetPoint.subtract(camera.getPosition());
+        float yaw = (float) Math.toDegrees(Math.atan2(-delta.x, delta.z));
+        float pitch = (float) -Math.toDegrees(Math.atan2(delta.y, delta.horizontalDistance()));
+        float ye = net.minecraft.util.Mth.wrapDegrees(yaw - camera.getYRot());
+        float pe = pitch - camera.getXRot();
+        var profile = dev.capsulearena.client.camera.SourceMouseProfile.load();
+        double denom = owner.getSourceCameraInputScale() * (profile.mouseSettingRaw208() * 30.0 + 150.0);
+        int dx = (int) Math.round(Math.toRadians(ye) * denom * 0.75);
+        int dy = (int) Math.round(Math.toRadians(pe) * denom * 0.75);
+        ((dev.capsulearena.client.camera.SourceMouseTestAccess) (Object) mc.mouseHandler)
+                .capsulearena$injectMouseMotion(dx, profile.invertMouseY() ? -dy : dy, 1.0 / 60.0);
+        return Math.abs(ye) < 0.35f && Math.abs(pe) < 0.35f;
+    }
+
+    private static void aimAtPoint(Minecraft mc, UnitEntity owner, Vec3 targetPoint) {
+        Vec3 cam = mc.gameRenderer.getMainCamera().getPosition();
+        Vec3 delta = targetPoint.subtract(cam);
+        double horiz = Math.sqrt(delta.x * delta.x + delta.z * delta.z);
+        float yaw = (float) Math.toDegrees(Math.atan2(-delta.x, delta.z));
+        float pitch = (float) Math.toDegrees(-Math.atan2(delta.y, horiz));
+        mc.player.setYRot(yaw);
+        mc.player.setXRot(pitch);
+        owner.setYRot(yaw);
     }
 
     private static boolean invokeShieldCrashed(UnitEntity victim) {

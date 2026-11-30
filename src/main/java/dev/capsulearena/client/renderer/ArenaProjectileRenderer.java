@@ -182,21 +182,23 @@ public final class ArenaProjectileRenderer extends EntityRenderer<ArenaProjectil
             MultiBufferSource buffer, int packedLight) {
         boolean funnel = entity.getDeliveryKind()
                 == dev.capsulearena.combat.WeaponDeliveryKind.FUNNEL;
+        boolean actorTail = funnel || entity.getDeliveryKind()
+                == dev.capsulearena.combat.WeaponDeliveryKind.REMOTE_MELEE;
         String filename = normalizedModelName(entity.getProjectileModelPath());
         if (filename.isBlank()) {
-            if (funnel) dev.capsulearena.vfx.ArenaSwordLightRuntime.clear(entity.getId());
+            if (actorTail) dev.capsulearena.vfx.ArenaSwordLightRuntime.clear(entity.getId());
             return;
         }
         ResourceLocation modelLocation = ResourceLocation.fromNamespaceAndPath(
                 ContentIdentity.namespace(), (ContentIdentity.root()+"/models/") + filename);
         BakedArenaModel model = ArenaModelManager.getModel(modelLocation);
         if (model == null) {
-            if (funnel) dev.capsulearena.vfx.ArenaSwordLightRuntime.clear(entity.getId());
+            if (actorTail) dev.capsulearena.vfx.ArenaSwordLightRuntime.clear(entity.getId());
             return;
         }
         AnimationBinding funnelBinding = animateSourceFunnelModel(
                 entity, model, modelLocation, partialTick);
-        if (funnel && funnelBinding == null) {
+        if (actorTail && funnelBinding == null) {
             dev.capsulearena.vfx.ArenaSwordLightRuntime.clear(entity.getId());
         }
 
@@ -257,12 +259,12 @@ public final class ArenaProjectileRenderer extends EntityRenderer<ArenaProjectil
                 state.refreshFangEffects(entity,funnelBinding);
             }
         }
-        if (funnel && funnelBinding != null) {
+        if (actorTail && funnelBinding != null) {
             dev.capsulearena.vfx.ArenaSwordLightRuntime.updateFunnelActor(
                     entity, entity.getSourceFunnelSwordLightProfile(),
                     model, funnelBinding, actorModelTransform,
                     entity.getPosition(partialTick),
-                    entity.isSourceFunnelModelVisible());
+                    !funnel || entity.isSourceFunnelModelVisible());
         }
         if (funnel && !entity.isSourceFunnelModelVisible()) {
             poseStack.popPose();
