@@ -16,6 +16,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import java.util.Optional;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 /** Source projectile shape dispatch: CMissile scene ray versus dynamic-target box; actor volumes are separate. */
@@ -28,10 +29,16 @@ public final class SourceProjectileCollision {
      * the static carrier; using the dynamic box here invents floor impacts. */
     public static HitResult getMissileHitResult(Level level,Entity projectile,Vec3 velocity,
             float sourceWidthRaw,float sourceHeightRaw,Predicate<Entity> filter) {
+        return getMissileHitResult(level,projectile,velocity,sourceWidthRaw,sourceHeightRaw,filter,null);
+    }
+
+    public static HitResult getMissileHitResult(Level level,Entity projectile,Vec3 velocity,
+            float sourceWidthRaw,float sourceHeightRaw,Predicate<Entity> filter,
+            Function<Entity, SourceMeleeCollision.Sphere> targetSphereProvider) {
         Vec3 start=projectile.position(),end=start.add(velocity);
         HitResult block=getBlockHitResult(level,projectile,start,end,new CrossSection(0,0,0,0,0));
         Vec3 clipped=block.getType()==HitResult.Type.MISS?end:block.getLocation();
-        EntityHitResult target=getEntityHitResult(level,projectile,start,clipped,velocity,sourceWidthRaw,sourceHeightRaw,filter);
+        EntityHitResult target=getEntityHitResult(level,projectile,start,clipped,velocity,sourceWidthRaw,sourceHeightRaw,filter,targetSphereProvider);
         return target!=null?target:block;
     }
 
@@ -56,6 +63,15 @@ public final class SourceProjectileCollision {
             Level level, Entity projectile, Vec3 velocity,
             float sourceWidthRaw, float sourceHeightRaw,
             float sourceBlockRadiusRaw, Predicate<Entity> filter) {
+        return getHitResult(level, projectile, velocity,
+                sourceWidthRaw, sourceHeightRaw, sourceBlockRadiusRaw, filter, null);
+    }
+
+    public static HitResult getHitResult(
+            Level level, Entity projectile, Vec3 velocity,
+            float sourceWidthRaw, float sourceHeightRaw,
+            float sourceBlockRadiusRaw, Predicate<Entity> filter,
+            Function<Entity, SourceMeleeCollision.Sphere> targetSphereProvider) {
         Vec3 start = projectile.position();
         Vec3 unclippedEnd = start.add(velocity);
         CrossSection section = crossSection(
@@ -68,7 +84,7 @@ public final class SourceProjectileCollision {
                 ? unclippedEnd : blockHit.getLocation();
         EntityHitResult entityHit = getEntityHitResult(
                 level, projectile, start, end, velocity,
-                sourceWidthRaw, sourceHeightRaw, filter);
+                sourceWidthRaw, sourceHeightRaw, filter, targetSphereProvider);
         return entityHit != null ? entityHit : blockHit;
     }
 
@@ -139,19 +155,46 @@ public final class SourceProjectileCollision {
             Level level, Entity projectile, Vec3 start, Vec3 end, Vec3 velocity,
             float sourceWidthRaw, float sourceHeightRaw,
             Predicate<Entity> filter) {
+        return getEntityHitResult(level, projectile, start, end, velocity,
+                sourceWidthRaw, sourceHeightRaw, filter, null);
+    }
+
+    public static EntityHitResult getEntityHitResult(
+            Level level, Entity projectile, Vec3 start, Vec3 end, Vec3 velocity,
+            float sourceWidthRaw, float sourceHeightRaw,
+            Predicate<Entity> filter,
+            Function<Entity, SourceMeleeCollision.Sphere> targetSphereProvider) {
         CrossSection section = crossSection(
                 velocity, sourceWidthRaw, sourceHeightRaw);
+        double spherePad = targetSphereProvider != null
+                ? SourceMeleeCollision.MAX_CURRENT_TARGET_SPHERE_RADIUS_BLOCKS : 0.0;
         AABB broadPhase = new AABB(start, end).inflate(
-                section.xExtent(), section.yExtent(), section.zExtent());
+                section.xExtent() + spherePad,
+                section.yExtent() + spherePad,
+                section.zExtent() + spherePad);
         double nearest = Double.MAX_VALUE;
         Entity nearestEntity = null;
         Vec3 nearestPoint = null;
         for (Entity candidate : level.getEntities(projectile, broadPhase, filter)) {
             AABB expanded = candidate.getBoundingBox().inflate(
                     section.xExtent(), section.yExtent(), section.zExtent());
-            Optional<Vec3> clipped = expanded.clip(start, end);
-            if (clipped.isEmpty() && !expanded.contains(start)) continue;
-            Vec3 point = clipped.orElse(start);
+            Optional<Vec3> boxHit = expanded.clip(start, end);
+            Vec3 point = boxHit.isPresent() ? boxHit.get()
+                    : (expanded.contains(start) ? start : null);
+            if (targetSphereProvider != null) {
+                SourceMeleeCollision.Sphere sphere = targetSphereProvider.apply(candidate);
+                if (sphere != null && sphere.radiusBlocks() > 0.0f) {
+                    Optional<Vec3> sphereHit = clipSweptCrossSectionAgainstSphere(
+                            start, end, velocity, sourceWidthRaw, sourceHeightRaw, sphere);
+                    if (sphereHit.isPresent()) {
+                        Vec3 sPoint = sphereHit.get();
+                        if (point == null || start.distanceToSqr(sPoint) < start.distanceToSqr(point)) {
+                            point = sPoint;
+                        }
+                    }
+                }
+            }
+            if (point == null) continue;
             double distance = start.distanceToSqr(point);
             if (distance < nearest) {
                 nearest = distance;
@@ -161,6 +204,23 @@ public final class SourceProjectileCollision {
         }
         return nearestEntity != null
                 ? new EntityHitResult(nearestEntity, nearestPoint) : null;
+    }
+
+    /** Clips a swept projectile cross-section against a target unit's scene sphere (0x00BF9640). */
+    public static Optional<Vec3> clipSweptCrossSectionAgainstSphere(
+            Vec3 start, Vec3 end, Vec3 velocity,
+            float sourceWidthRaw, float sourceHeightRaw,
+            SourceMeleeCollision.Sphere sphere) {
+        if (sphere == null || sphere.radiusBlocks() <= 0.0f) return Optional.empty();
+        CrossSection section = crossSection(velocity, sourceWidthRaw, sourceHeightRaw);
+        SourceRangedAimRuntime.Vec3 hit = SourceRangedAimRuntime.clipSweptCrossSectionAgainstSphere(
+                new SourceRangedAimRuntime.Vec3(start.x, start.y, start.z),
+                new SourceRangedAimRuntime.Vec3(end.x, end.y, end.z),
+                velocity == null ? null : new SourceRangedAimRuntime.Vec3(velocity.x, velocity.y, velocity.z),
+                section.halfWidth(), section.halfHeight(),
+                new SourceRangedAimRuntime.Vec3(sphere.center().x, sphere.center().y, sphere.center().z),
+                sphere.radiusBlocks());
+        return hit == null ? Optional.empty() : Optional.of(new Vec3(hit.x(), hit.y(), hit.z()));
     }
 
     public static CrossSection crossSection(

@@ -34,6 +34,10 @@ public final class SourceMeleeTrackingRuntime {
     public static final float MAX_TRACKING_FACTOR = 0.95f;
     public static final float MAX_TURN_DEGREES_PER_SOURCE_UPDATE = 15.0f;
     public static final int MINIMUM_TRACKING_SOURCE_UPDATES = 15;
+    /** Maximum targets admitted in one melee pulse (0x006B2126). */
+    public static final int MAX_TARGETS_PER_PULSE = 12;
+    /** 0x00691268 initializes best camera dot at -100.0 (0x00E2F340). */
+    public static final double SOURCE_LOCK_INITIAL_MIN_DOT = -100.0;
 
     private SourceMeleeTrackingRuntime() {}
 

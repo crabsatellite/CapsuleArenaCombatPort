@@ -9595,7 +9595,7 @@ public final class ArenaCombatGameTests {
     @GameTest(template = EMPTY_TEMPLATE, batch = "arenaCameraAim")
     public static void muzzle_inside_target_hits_forward_exit_instead_of_disappearing(GameTestHelper helper) {
         UnitEntity owner = spawn(helper, new BlockPos(5, 2, 2), "10001");
-        UnitEntity target = spawn(helper, new BlockPos(5, 2, 6), "15006");
+        UnitEntity target = spawn(helper, new BlockPos(5, 2, 5), "15006");
         Vec3 muzzleOffset = new Vec3(-0.4, 1.5, 3.0);
         assertTrue(owner.updateSourceMuzzleOffset(1, muzzleOffset), "close muzzle snapshot accepted");
         assertTrue(target.getBoundingBox().inflate(0.75).contains(owner.position().add(muzzleOffset)),
@@ -26393,8 +26393,8 @@ public final class ArenaCombatGameTests {
     @GameTest(template = EMPTY_TEMPLATE, batch = "arenaWave0146", timeoutTicks = 160)
     public static void wave0146_downed_enemy_suppresses_beam_missile_melee_impacts(GameTestHelper helper) {
         var attacker = spawn(helper, new BlockPos(2, 2, 2), "10001");
-        var beamShooter = spawn(helper, new BlockPos(2, 2, 2), "10001");
-        var shooter = spawn(helper, new BlockPos(2, 2, 2), "10006");
+        var beamShooter = spawn(helper, new BlockPos(22, 2, 2), "10001");
+        var shooter = spawn(helper, new BlockPos(26, 2, 2), "10006");
         var victim = spawn(helper, new BlockPos(2, 2, 5), "10001");
         for (var u : List.of(attacker, beamShooter, shooter, victim)) {
             u.setNoGravity(true); u.setNoAi(true);
@@ -26446,6 +26446,86 @@ public final class ArenaCombatGameTests {
             assertTrue(missile.getImpactTargetId() == -1 && missile.isMovingDelivery(),
                     "moving missile must pass through downed victim without impact VFX/SFX");
             missile.discard();
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = EMPTY_TEMPLATE, batch = "arenaWave0147", timeoutTicks = 90)
+    public static void wave0147_melee_pulse_cleaves_multiple_targets_up_to_cap(GameTestHelper helper) {
+        var attacker = spawn(helper, new BlockPos(4, 2, 4), "10001");
+        attacker.setNoAi(true); attacker.setNoGravity(true);
+        attacker.setYRot(0.0f); attacker.yRotO = 0.0f;
+        attacker.setWeaponSlot(0);
+        List<UnitEntity> targets = new ArrayList<>();
+        for (int i = 0; i < 14; i++) {
+            var victim = spawn(helper, new BlockPos(4, 2, 6), "10001");
+            victim.setNoAi(true); victim.setNoGravity(true);
+            double offsetX = ((i % 3) - 1) * 0.45;
+            victim.setPos(attacker.getX() + offsetX, attacker.getY(), attacker.getZ() + 2.2);
+            victim.setYRot(180.0f); victim.yRotO = 180.0f;
+            if (victim.getAttackFSM() != null) {
+                victim.getAttackFSM().getGuardSystem().restoreCapacity(0);
+            }
+            var maxHp = victim.getAttribute(Attributes.MAX_HEALTH);
+            if (maxHp != null) maxHp.setBaseValue(500.0);
+            victim.setHealth(500.0f);
+            targets.add(victim);
+        }
+        attacker.getAttackFSM().tryAttack(0);
+        for (int tick = 0; tick < 30 && targets.stream().allMatch(v -> v.getHealth() >= 500.0f); tick++) {
+            tickAttackFsmContinuing(attacker, 1);
+        }
+        int damaged = (int) targets.stream().filter(v -> v.getHealth() < 500.0f).count();
+        assertTrue(damaged == dev.capsulearena.combat.SourceMeleeCollision.MAX_TARGETS_PER_PULSE,
+                "single melee pulse must hit up to 12 targets within the sphere; damaged=" + damaged);
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY_TEMPLATE, batch = "arenaWave0147", timeoutTicks = 60)
+    public static void wave0147_ranged_lock_and_rays_consume_source_unit_sphere(GameTestHelper helper) {
+        var owner = spawn(helper, new BlockPos(4, 2, 4), "10001");
+        var target = spawn(helper, new BlockPos(12, 2, 7), "13001");
+        owner.setNoAi(true); owner.setNoGravity(true);
+        target.setNoAi(true); target.setNoGravity(true);
+        owner.setYRot(0.0f); owner.yRotO = 0.0f;
+        var pilot = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        pilot.setYRot(0.0f);
+        assertTrue(pilot.startRiding(owner, true), "fixture owns mounted pilot");
+        var maxHp = target.getAttribute(Attributes.MAX_HEALTH);
+        if (maxHp != null) maxHp.setBaseValue(1000.0);
+        target.setHealth(1000.0f);
+        target.setPos(owner.getX() + 9.5, owner.getY(), owner.getZ() + 2.5);
+        assertTrue(owner.updateWorldCameraAimSnapshot(true,
+                owner.position().add(0.0, 2.0, -4.0), new Vec3(0.0, 0.0, 1.0), 128.0f,
+                false, null, null, true), "camera snapshot accepted");
+        owner.setPilotAutoLockInput(true, dev.capsulearena.network.PilotAutoLockPayload.Direction.NONE);
+        helper.runAfterDelay(5, () -> {
+            assertTrue(owner.getLockedTargetId() == target.getId(),
+                    "wide front-hemisphere lock-on must admit targets outside 0.78 dot; actual=" + owner.getLockedTargetId());
+            owner.setPilotAutoLockInput(false, dev.capsulearena.network.PilotAutoLockPayload.Direction.NONE);
+            target.setPos(owner.getX(), owner.getY(), owner.getZ() + 14.0);
+            owner.setWeaponSlot(1);
+            Vec3 aimPoint = target.getSourceSceneTargetSphere().center().add(1.70, 0.0, 0.0);
+            Vec3 camOrigin = owner.position().add(0.0, 2.0, -4.0);
+            Vec3 aimDir = aimPoint.subtract(camOrigin).normalize();
+            assertTrue(owner.previewSourceWeaponCursorTarget(camOrigin, aimDir, 128.0f),
+                    "cursor preview must hit 13001 source sphere outside MC AABB");
+            assertTrue(owner.updateWorldCameraAimSnapshot(true, camOrigin, aimDir, 128.0f,
+                    false, null, null, true), "ranged camera aim accepted");
+            owner.getAttackFSM().tryAttack(1);
+            tickAttackFsmContinuing(owner, sourceReleaseDelay(owner, 1, "range_fire") + 2);
+            assertTrue(target.getHealth() < 1000.0f,
+                    "ranged ray hit at +1.70 offset inside 13001 sphere must deal damage; hp=" + target.getHealth());
+            var projectile = ModEntities.PROJECTILE.get().create(helper.getLevel());
+            assertTrue(projectile != null, "projectile fixture exists");
+            Vec3 start = target.getSourceSceneTargetSphere().center().add(1.70, 0.0, -4.0);
+            projectile.setPos(start);
+            var hit = dev.capsulearena.combat.SourceProjectileCollision.getMissileHitResult(
+                    helper.getLevel(), projectile, new Vec3(0.0, 0.0, 8.0), 10.0f, 10.0f,
+                    e -> e == target, e -> e instanceof UnitEntity u ? u.getSourceSceneTargetSphere() : null);
+            assertTrue(hit instanceof net.minecraft.world.phys.EntityHitResult ehr && ehr.getEntity() == target,
+                    "swept projectile collision must hit 13001 target sphere outside narrow MC AABB");
+            projectile.discard();
             helper.succeed();
         });
     }

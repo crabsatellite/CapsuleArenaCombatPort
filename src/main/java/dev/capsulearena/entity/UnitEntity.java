@@ -10372,7 +10372,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                     .comparingInt((LivingEntity target) -> target.getId() == preferredTargetId ? 0 : 1)
                     .thenComparingDouble(target -> target.distanceToSqr(UnitEntity.this)));
 
-            int remainingHits = Math.max(1, hitCount);
+            int remainingHits = SourceMeleeCollision.MAX_TARGETS_PER_PULSE;
             List<CombatHit> contacts = new ArrayList<>();
             Set<Integer> hitEntitiesThisPulse = new HashSet<>();
             var release=ordinaryShot(slot,java.util.UUID.randomUUID(),dev.capsulearena.combat.OrdinaryShotKey.Origin.MELEE,-1);
@@ -11824,6 +11824,11 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 profile.unitExtentRaw31E(), profile.unitCollisionCenterYRaw322());
     }
 
+    @Nullable
+    public SourceMeleeCollision.Sphere getSourceSceneTargetSphere() {
+        return sourceMeleeTargetSphere(this);
+    }
+
     /**
      * Sweep the attacker's literal CUnit scene sphere through one adapted
      * tracking displacement. Packaged units use sphere-sphere contact;
@@ -12465,6 +12470,8 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     }
 
     public static final double MIN_CAMERA_ACQUISITION_DOT = 0.78;
+    /** 0x00691268 initializes best camera dot at -100.0 (0x00E2F340) for full front-hemisphere lock-on. */
+    public static final double SOURCE_LOCK_INITIAL_MIN_DOT = SourceMeleeTrackingRuntime.SOURCE_LOCK_INITIAL_MIN_DOT;
 
     @Nullable
     private static LivingEntity bestCameraTarget(List<LivingEntity> candidates, Vec3 origin, Vec3 view) {
@@ -12520,19 +12527,24 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             pilotProjectileTarget = null;
             return;
         }
-        pilotProjectileTarget = acquireCameraAttackCandidate(range, rider);
+        pilotProjectileTarget = acquireCameraAttackCandidate(range, rider, SOURCE_LOCK_INITIAL_MIN_DOT);
     }
 
     /** 690E70 ranks from the camera after the horizontal 68D610 body test. */
     @Nullable
     private LivingEntity acquireCameraAttackCandidate(double range, @Nullable Player rider) {
+        return acquireCameraAttackCandidate(range, rider, MIN_CAMERA_ACQUISITION_DOT);
+    }
+
+    @Nullable
+    private LivingEntity acquireCameraAttackCandidate(double range, @Nullable Player rider, double minCameraDot) {
         Vec3 unitOrigin = position();
         List<LivingEntity> candidates = cameraAttackCandidates(range);
         boolean freshCamera = rider != null && cameraAimPosition != null && cameraAimPassengerId == rider.getId()
                 && tickCount - cameraAimTick <= dev.capsulearena.combat.SourceRangedAimRuntime.SNAPSHOT_MAX_AGE_TICKS;
         return bestCameraTarget(candidates, freshCamera ? cameraAimPosition : unitOrigin,
                 freshCamera ? cameraAimDirection : getViewVector(1.0f),
-                freshCamera ? MIN_CAMERA_ACQUISITION_DOT : -Double.MAX_VALUE);
+                freshCamera ? minCameraDot : -Double.MAX_VALUE);
     }
 
     private double meleeAcquisitionRange() {
@@ -12624,7 +12636,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             }
             return;
         }
-        LivingEntity acquired = range > 0 ? acquireCameraAttackCandidate(range, rider) : null;
+        LivingEntity acquired = range > 0 ? acquireCameraAttackCandidate(range, rider, SOURCE_LOCK_INITIAL_MIN_DOT) : null;
         entityData.set(LOCKED_TARGET_ID, acquired == null ? -1 : acquired.getId());
     }
 
@@ -13412,11 +13424,11 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         Vec3 queryOrigin = funnel ? combatOrigin() : muzzle;
         if (!Double.isFinite(queryOrigin.x) || !Double.isFinite(queryOrigin.y) || !Double.isFinite(queryOrigin.z)) return false;
         CombatRay cameraPick = traceCombatRay(slot, cameraOrigin,
-                cameraDirection.normalize(), far, queryOrigin, funnel);
+                cameraDirection.normalize(), far, queryOrigin, true);
         Vec3 delta = cameraPick.endpoint().subtract(queryOrigin);
         if (delta.lengthSqr() < 1e-12) return false;
         return traceCombatRay(slot, queryOrigin, delta.normalize(),
-                getSourceEffectiveWeaponRange(slot), null, funnel).target() != null;
+                getSourceEffectiveWeaponRange(slot), null, true).target() != null;
     }
 
     private CombatRay traceFunnelTarget(WeaponSlot slot, float range) {
@@ -13428,14 +13440,14 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     @Nullable
     private CombatRay traceRangedTarget(WeaponSlot slot, float range) {
         Vec3 start = sourceMuzzleOrigin(slot);
-        Vec3 look = sourceCameraMuzzleAimDirection(slot, start, range, false);
+        Vec3 look = sourceCameraMuzzleAimDirection(slot, start, range, true);
         // 006A9B00 additionally queries collision/range from the muzzle.
         // Positive-speed 006A7B30 does not: the actor owns swept contact later.
-        return traceCombatRay(slot, start, look, range, null);
+        return traceCombatRay(slot, start, look, range, null, true);
     }
 
     private Vec3 sourceCameraMuzzleAimDirection(WeaponSlot slot, Vec3 start, float range) {
-        return sourceCameraMuzzleAimDirection(slot, start, range, false);
+        return sourceCameraMuzzleAimDirection(slot, start, range, true);
     }
 
     private Vec3 sourceCameraMuzzleAimDirection(WeaponSlot slot, Vec3 start, float range, boolean sourceUnitSphere) {
@@ -13524,19 +13536,8 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             // owns aiming at short actors; collision must not compensate for it.
             // The independently recovered linked-unit source sphere remains below.
             Optional<Vec3> hit;
-            if(sourceUnitSphere&&target instanceof UnitEntity) {
-                var sphere=sourceMeleeTargetSphere(target);
-                double sphereDistance=sphere==null?Double.NaN:dev.capsulearena.combat.SourceRangedAimRuntime.sphereHitDistance(
-                        sourceAimVector(start),sourceAimVector(look),sourceAimVector(sphere.center()),sphere.radiusBlocks());
-                Optional<Vec3> boxHit = clipRangedTargetBox(target.getBoundingBox(), start, end);
-                double boxDistance = boxHit.map(p -> p.distanceTo(start)).orElse(Double.NaN);
-                if (Double.isFinite(sphereDistance) && sphereDistance >= 0 && sphereDistance < range
-                        && (!Double.isFinite(boxDistance) || sphereDistance <= boxDistance)) {
-                    hit = Optional.of(start.add(look.scale(sphereDistance)));
-                } else {
-                    hit = boxHit;
-                }
-            } else if (cameraSelectionMuzzle == null && slot.getHitType() == WeaponHitType.BEAM_ENERGY
+            if (cameraSelectionMuzzle == null && slot != null
+                    && slot.getHitType() == WeaponHitType.BEAM_ENERGY
                     && target instanceof UnitEntity targetMachine
                     && targetMachine.isSourceFunnelLinkedTarget()) {
                 SourceMeleeCollision.Sphere sourceSphere =
@@ -13555,6 +13556,22 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                             sourceSphere.radiusBlocks(), boostStart);
                 } else {
                     hit = clipRangedTargetBox(target.getBoundingBox(), start, end);
+                }
+            } else if (sourceUnitSphere && target instanceof UnitEntity) {
+                AABB targetBox = target.getBoundingBox();
+                var sphere = sourceMeleeTargetSphere(target);
+                double sphereDistance = sphere == null ? Double.NaN : dev.capsulearena.combat.SourceRangedAimRuntime.sphereHitDistance(
+                        sourceAimVector(start), sourceAimVector(look), sourceAimVector(sphere.center()), sphere.radiusBlocks());
+                boolean validSphere = Double.isFinite(sphereDistance) && sphereDistance >= 0 && sphereDistance < range;
+                Optional<Vec3> boxHit = clipRangedTargetBox(targetBox, start, end);
+                double boxDistance = boxHit.map(p -> p.distanceTo(start)).orElse(Double.NaN);
+                boolean validBox = Double.isFinite(boxDistance);
+                boolean insideUnion = targetBox.contains(start)
+                        || (sphere != null && start.distanceToSqr(sphere.center()) <= (double) sphere.radiusBlocks() * sphere.radiusBlocks());
+                if (validSphere && (!validBox || (insideUnion ? sphereDistance >= boxDistance : sphereDistance <= boxDistance))) {
+                    hit = Optional.of(start.add(look.scale(sphereDistance)));
+                } else {
+                    hit = boxHit;
                 }
             } else {
                 hit = clipRangedTargetBox(target.getBoundingBox(), start, end);
@@ -13604,7 +13621,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         if(bank==null)return null; // retain existing invalid-origin-before-RNG/HP/SP rule
         float range=sourceRangeRaw/ArenaCombatSpatialAdapter.SOURCE_RANGE_UNITS_PER_BLOCK;
         if(!Float.isFinite(range)||range<=0||forward.lengthSqr()<1e-12)return new SourceActorRay(null,start,false);
-        var ray=traceCombatRay(bank.slot(origin.slot()),start,forward,range,null);
+        var ray=traceCombatRay(bank.slot(origin.slot()),start,forward,range,null,true);
         return new SourceActorRay(ray.target(),ray.endpoint(),ray.terrainContact());
     }
 

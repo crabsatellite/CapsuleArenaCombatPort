@@ -31,6 +31,7 @@ import org.jetbrains.annotations.Nullable;
 import dev.capsulearena.combat.SourceFunnelMotion;
 import dev.capsulearena.combat.SourceFunnelState;
 import dev.capsulearena.combat.SourceHitReactionProfile;
+import dev.capsulearena.combat.SourceMeleeCollision;
 import dev.capsulearena.combat.SourceProjectileCollision;
 import dev.capsulearena.combat.SourceProjectileVisualPlan;
 import dev.capsulearena.combat.SourceSplitMissileDeployment;
@@ -1592,8 +1593,12 @@ public final class ArenaProjectileEntity extends Projectile {
                 if (sourceHoming && !homingDetached
                         && target instanceof net.minecraft.world.entity.LivingEntity living
                         && living.isAlive()) {
+                    SourceMeleeCollision.Sphere targetSphere = living instanceof UnitEntity unit
+                            ? unit.getSourceSceneTargetSphere() : null;
+                    Vec3 aimPoint = targetSphere != null
+                            ? targetSphere.center() : living.getBoundingBox().getCenter();
                     velocity = integrateSourceHoming(
-                            velocity, living.getBoundingBox().getCenter().subtract(position()),
+                            velocity, aimPoint.subtract(position()),
                             true);
                     setDeltaMovement(velocity);
                 }
@@ -1616,15 +1621,19 @@ public final class ArenaProjectileEntity extends Projectile {
                         setPos(collisionStart);
                     }
                 }
+                java.util.function.Function<net.minecraft.world.entity.Entity, SourceMeleeCollision.Sphere> targetSphereProvider =
+                        candidate -> candidate instanceof UnitEntity unit ? unit.getSourceSceneTargetSphere() : null;
                 HitResult hit = getDeliveryKind()==WeaponDeliveryKind.REMOTE_MELEE ? SourceProjectileCollision.getHitResult(
                         level(), this, collisionVelocity,
                         getSourceCollisionWidthRaw(), getSourceCollisionHeightRaw(),
                         sourceBlockCollisionRadiusRaw(),
                         candidate -> canHitEntity(candidate)
                                 && (fangMayStrikeLiving
-                                || !(candidate instanceof net.minecraft.world.entity.LivingEntity)))
+                                || !(candidate instanceof net.minecraft.world.entity.LivingEntity)),
+                        targetSphereProvider)
                         : SourceProjectileCollision.getMissileHitResult(level(),this,velocity,
-                                getSourceCollisionWidthRaw(),getSourceCollisionHeightRaw(),this::canHitEntity);
+                                getSourceCollisionWidthRaw(),getSourceCollisionHeightRaw(),this::canHitEntity,
+                                targetSphereProvider);
                 if (fangPreMovedThisUpdate && hit.getType() == HitResult.Type.MISS) {
                     setPos(preMovedPosition);
                 }

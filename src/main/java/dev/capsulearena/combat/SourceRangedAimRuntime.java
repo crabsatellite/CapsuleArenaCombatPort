@@ -137,6 +137,106 @@ public final class SourceRangedAimRuntime {
         return squared <= radiusSquared ? projected+root : projected-root;
     }
 
+    /** Clips a swept oriented cross-section rectangle against a target sphere (00BF9640). */
+    public static Vec3 clipSweptCrossSectionAgainstSphere(
+            Vec3 start, Vec3 end, Vec3 axisDirection,
+            double halfWidth, double halfHeight,
+            Vec3 center, double radius) {
+        if (!finite(start) || !finite(end) || !finite(center)
+                || !Double.isFinite(halfWidth) || !Double.isFinite(halfHeight)
+                || !Double.isFinite(radius) || halfWidth < 0.0 || halfHeight < 0.0 || radius <= 0.0) {
+            return null;
+        }
+        Vec3 delta = end.subtract(start);
+        Vec3 forwardSource = axisDirection != null && finite(axisDirection) && axisDirection.lengthSqr() > 1.0E-12
+                ? axisDirection
+                : (delta.lengthSqr() > 1.0E-12 ? delta : new Vec3(0.0, 0.0, 1.0));
+        Vec3 forward = forwardSource.normalize();
+        Vec3 referenceUp = Math.abs(forward.y()) < 0.999 ? new Vec3(0.0, 1.0, 0.0) : new Vec3(1.0, 0.0, 0.0);
+        Vec3 right = referenceUp.cross(forward).normalize();
+        Vec3 up = forward.cross(right).normalize();
+
+        Vec3 relStart = start.subtract(center);
+        double r0 = relStart.dot(right), dr = delta.dot(right);
+        double u0 = relStart.dot(up), du = delta.dot(up);
+        double f0 = relStart.dot(forward), df = delta.dot(forward);
+        double rSq = radius * radius;
+
+        if (crossSectionDistSqr(r0, u0, f0, halfWidth, halfHeight) <= rSq) {
+            return start;
+        }
+        if (delta.lengthSqr() <= 1.0E-12) {
+            return null;
+        }
+
+        double[] splits = new double[6];
+        int count = 0;
+        splits[count++] = 0.0;
+        splits[count++] = 1.0;
+        if (Math.abs(dr) > 1.0E-12) {
+            double t1 = (-halfWidth - r0) / dr;
+            double t2 = (halfWidth - r0) / dr;
+            if (t1 > 0.0 && t1 < 1.0) splits[count++] = t1;
+            if (t2 > 0.0 && t2 < 1.0) splits[count++] = t2;
+        }
+        if (Math.abs(du) > 1.0E-12) {
+            double t3 = (-halfHeight - u0) / du;
+            double t4 = (halfHeight - u0) / du;
+            if (t3 > 0.0 && t3 < 1.0) splits[count++] = t3;
+            if (t4 > 0.0 && t4 < 1.0) splits[count++] = t4;
+        }
+        java.util.Arrays.sort(splits, 0, count);
+
+        for (int i = 0; i < count - 1; i++) {
+            double ta = splits[i];
+            double tb = splits[i + 1];
+            if (tb - ta <= 1.0E-12) continue;
+            double tm = 0.5 * (ta + tb);
+            double rm = r0 + dr * tm;
+            double um = u0 + du * tm;
+
+            double ax = 0.0, bx = 0.0;
+            if (rm > halfWidth) { ax = r0 - halfWidth; bx = dr; }
+            else if (rm < -halfWidth) { ax = r0 + halfWidth; bx = dr; }
+
+            double ay = 0.0, by = 0.0;
+            if (um > halfHeight) { ay = u0 - halfHeight; by = du; }
+            else if (um < -halfHeight) { ay = u0 + halfHeight; by = du; }
+
+            double qA = bx * bx + by * by + df * df;
+            double qB = 2.0 * (ax * bx + ay * by + f0 * df);
+            double qC = ax * ax + ay * ay + f0 * f0 - rSq;
+
+            double va = (qA * ta + qB) * ta + qC;
+            if (va <= 0.0) {
+                return start.add(delta.scale(ta));
+            }
+            if (qA <= 1.0E-12) {
+                if (qB < -1.0E-12) {
+                    double t = -qC / qB;
+                    if (t >= ta - 1.0E-9 && t <= tb + 1.0E-9) {
+                        return start.add(delta.scale(Math.clamp(t, ta, tb)));
+                    }
+                }
+                continue;
+            }
+            double disc = qB * qB - 4.0 * qA * qC;
+            if (disc < 0.0) continue;
+            double sqrtDisc = Math.sqrt(disc);
+            double tEnter = (-qB - sqrtDisc) / (2.0 * qA);
+            if (tEnter >= ta - 1.0E-9 && tEnter <= tb + 1.0E-9) {
+                return start.add(delta.scale(Math.clamp(tEnter, ta, tb)));
+            }
+        }
+        return null;
+    }
+
+    private static double crossSectionDistSqr(double r, double u, double f, double halfWidth, double halfHeight) {
+        double ex = Math.max(0.0, Math.abs(r) - halfWidth);
+        double ey = Math.max(0.0, Math.abs(u) - halfHeight);
+        return ex * ex + ey * ey + f * f;
+    }
+
     private static boolean finite(Vec3 value) {
         return value != null && Double.isFinite(value.x)
                 && Double.isFinite(value.y) && Double.isFinite(value.z);

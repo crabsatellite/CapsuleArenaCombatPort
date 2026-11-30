@@ -21,6 +21,8 @@ import java.util.List;
 public final class SourceMeleeCollision {
     public static final float DEFAULT_SPEED_MULTIPLIER = 1.0f;
     public static final int SOURCE_SAMPLES_PER_MINECRAFT_TICK = 3;
+    /** Maximum targets admitted in one melee pulse (0x006B2126). */
+    public static final int MAX_TARGETS_PER_PULSE = SourceMeleeTrackingRuntime.MAX_TARGETS_PER_PULSE;
     /** Maximum {@code Unit+0x31E * Unit+0x25B / 40} in the 753-unit corpus. */
     public static final float MAX_CURRENT_TARGET_SPHERE_RADIUS_BLOCKS = 2.8f;
     private static final float FALLBACK_FORWARD_AND_HEIGHT_FACTOR = 10.0f;
