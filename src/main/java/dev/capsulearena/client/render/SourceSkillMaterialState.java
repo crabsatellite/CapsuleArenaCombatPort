@@ -1,14 +1,8 @@
 package dev.capsulearena.client.render;
 
-import dev.capsulearena.content.ContentIdentity;
-
-import com.google.gson.JsonParser;
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.HashMap;
 
 /** CSkill Type2 admission/release material commands, independent of form-model
  * pointer swaps. Other visual types/ZFX producers and original pixels stay open. */
@@ -18,7 +12,7 @@ public final class SourceSkillMaterialState {
     private List<Integer> active=List.of();
     private final java.util.Set<Long> initializedBanks=new HashSet<>();
     private long admissions,releases;
-    public static boolean hasMaterialProducer(int skill){return TYPES.getOrDefault(skill,-1)==2;}
+    public static boolean hasMaterialProducer(int skill){return dev.capsulearena.combat.SourceSkillVisualTypes.visualTypeRaw(skill)==2;}
     public record Snapshot(List<Integer> active,long admissions,long releases,int initializedBanks) { }
     public Snapshot snapshot(){return new Snapshot(active,admissions,releases,initializedBanks.size());}
     public void clear(){active=List.of();initializedBanks.clear();admissions=releases=0;}
@@ -46,19 +40,7 @@ public final class SourceSkillMaterialState {
         if(activation)material.writeSkillEmission(index,EMISSION);else material.restoreSkillMaterial(index);
     }
     private static Map<Integer,Integer> load(){
-        String path=("assets/"+ContentIdentity.namespace()+"/"+ContentIdentity.root()+"/runtime/skill_materials.json");
-        try(var stream=dev.capsulearena.content.PrivateContentStreams.open(path)){
-            if(stream==null)throw new IllegalStateException("missing source skill material carrier");
-            var root=JsonParser.parseString(new String(stream.readAllBytes(),StandardCharsets.UTF_8)).getAsJsonObject();
-            if(root.get("schemaVersion").getAsInt()!=1||!dev.capsulearena.content.RuntimeTableIdentity.wellFormed(root.get("sourceExeSha256").getAsString()))
-                throw new IllegalStateException("skill material source identity differs");
-            var types=new HashMap<Integer,Integer>();
-            for(var e:root.getAsJsonObject("profiles").entrySet()){
-                var p=e.getValue().getAsJsonObject();int id=Integer.parseInt(e.getKey());
-                if(p.get("skillId").getAsInt()!=id)throw new IllegalStateException("skill material id differs");
-                types.put(id,p.get("visualTypeRaw").getAsInt());
-            }
-            return Map.copyOf(types);
-        }catch(Exception e){throw new IllegalStateException("source skill materials unavailable",e);}
+        dev.capsulearena.combat.SourceSkillVisualTypes.visualTypeRaw(0);
+        return Map.of();
     }
 }

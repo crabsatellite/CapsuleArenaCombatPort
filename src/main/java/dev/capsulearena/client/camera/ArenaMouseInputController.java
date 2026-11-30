@@ -56,7 +56,7 @@ public final class ArenaMouseInputController {
         var result=SourceInputClock.advance(clock,(float)elapsedSeconds);
         clock=result.state();
         Boolean pendingScope = ArenaSniperKeyInput.localScope(g);
-        float inputScale = pendingScope == null ? g.getSourceCameraInputScale()
+        float inputScale = pendingScope == null ? g.getPilotCameraInputScale()
                 : pendingScope ? SourceCameraInputState.SNIPER_SCALE : SourceCameraInputState.DEFAULT_SCALE;
         int debtSteps=0;
         while(result.accepted()) {

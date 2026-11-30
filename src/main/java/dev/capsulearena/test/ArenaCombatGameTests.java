@@ -26018,4 +26018,173 @@ public final class ArenaCombatGameTests {
         owner.discard(); target.discard();
         helper.succeed();
     }
+
+    @GameTest(template = EMPTY_TEMPLATE, batch = "arenaWave0144", timeoutTicks = 90)
+    public static void wave0144_mode1_transform_entry_and_deferred_replay_emit_knockdown_pulse(GameTestHelper helper) {
+        var immediateOwner = spawn(helper, new BlockPos(2, 2, 2), "17017");
+        var nearEnemy = spawn(helper, new BlockPos(2, 2, 4), "10001");
+        var farEnemy = spawn(helper, new BlockPos(2, 2, 8), "10001");
+        for (var unit : List.of(immediateOwner, nearEnemy, farEnemy)) {
+            unit.setNoAi(true);
+            unit.setNoGravity(true);
+        }
+        nearEnemy.moveTo(immediateOwner.getX(), immediateOwner.getY(), immediateOwner.getZ() + 1.8);
+        farEnemy.moveTo(immediateOwner.getX(), immediateOwner.getY(), immediateOwner.getZ() + 4.8);
+        immediateOwner.setHealth(immediateOwner.getMaxHealth() * 0.4f);
+        immediateOwner.setSourceSpForTest(20000);
+        consumeVictimMoveForSynchronousContactFixture(nearEnemy);
+        assertTrue(immediateOwner.getUnitId().equals("17018") && immediateOwner.getSourceMode1PulseSequence() == 1,
+                "Mode-1 automatic entry must emit radial pulse");
+        assertTrue(nearEnemy.getCurrentSourceUnitStatus() == SourceUnitHurtState.KNOCKDOWN
+                        && nearEnemy.isSourceReactionKnockdown(),
+                "nearby enemy inside 100-source-unit radius must enter KNOCKDOWN");
+        assertTrue(farEnemy.getCurrentSourceUnitStatus() == SourceUnitHurtState.NORMAL
+                        && !farEnemy.isSourceReactionKnockdown(),
+                "distant enemy outside 100-source-unit radius must remain NORMAL");
+        finishType1FormClock(immediateOwner);
+        immediateOwner.setSourceSpForTest(0);
+        assertTrue(immediateOwner.getSourceMode1PulseSequence() == 1,
+                "Mode-1 leave back to base form must not emit entry pulse");
+        finishType1FormClock(immediateOwner);
+        immediateOwner.discard();
+        nearEnemy.discard();
+        farEnemy.discard();
+
+        var deferredOwner = spawn(helper, new BlockPos(6, 2, 2), "17017");
+        var replayTarget = spawn(helper, new BlockPos(6, 2, 4), "10001");
+        deferredOwner.setNoAi(true);
+        deferredOwner.setNoGravity(true);
+        replayTarget.setNoAi(true);
+        replayTarget.setNoGravity(true);
+        replayTarget.moveTo(deferredOwner.getX(), deferredOwner.getY(), deferredOwner.getZ() + 1.8);
+        deferredOwner.setHealth(deferredOwner.getMaxHealth() * 0.4f);
+        deferredOwner.enterSourceSpecialHurt(replayTarget.getId());
+        deferredOwner.setSourceSpForTest(20000);
+        assertTrue(deferredOwner.getUnitId().equals("17017") && deferredOwner.getSourceMode1PulseSequence() == 0,
+                "Mode-1 pulse must wait while deferred in SPECIAL_HURT");
+        deferredOwner.endSourceSpecialHurt(false, Vec3.ZERO);
+        consumeVictimMoveForSynchronousContactFixture(replayTarget);
+        assertTrue(deferredOwner.getUnitId().equals("17018") && deferredOwner.getSourceMode1PulseSequence() == 1
+                        && replayTarget.getCurrentSourceUnitStatus() == SourceUnitHurtState.KNOCKDOWN,
+                "deferred NORMAL replay into Mode-1 form must emit radial knockdown pulse");
+        finishType1FormClock(deferredOwner);
+        deferredOwner.discard();
+        replayTarget.discard();
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY_TEMPLATE, batch = "arenaWave0144", timeoutTicks = 90)
+    public static void wave0144_room_bound_mode1_disadvantage_and_overlay_profiles(GameTestHelper helper) {
+        var carrier = new dev.capsulearena.battle.SourceBattleLifeRuntime.UnitCarrier(3, 334, 6, 1001);
+        var timeMatch = new dev.capsulearena.battle.SourceTimeMatchController(helper.getLevel(), 1, 180, 2);
+        var p1 = java.util.UUID.randomUUID();
+        var p2 = java.util.UUID.randomUUID();
+        var at = Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(2, 2, 2)));
+        String unitBase = UnitRegistry.getUnit("15210") != null && UnitRegistry.getUnit("15211") != null ? "15210" : "17017";
+        String unitAlt = unitBase.equals("15210") ? "15211" : "17018";
+        var a = timeMatch.spawn(p1, 1, unitBase, java.util.Map.of(unitBase, carrier, unitAlt, carrier), at, 0);
+        var b = timeMatch.spawn(p2, 2, "10001", carrier, at.add(8, 0, 0), 180);
+        assertTrue(a != null && b != null && timeMatch.start(), "bound match spawns and starts");
+        a.setNoAi(true); a.setNoGravity(true); b.setNoAi(true); b.setNoGravity(true);
+
+        if (unitBase.equals("15210")) {
+            a.setSourceSpForTest(20000);
+            assertTrue(a.getUnitId().equals("15210") && !a.isSourceUnitSkillActive(71224),
+                    "type-4 skill 71224 stays inactive before -14 star disadvantage");
+            for (int seq = 1; seq <= 3; seq++) {
+                timeMatch.session().death(timeMatch.session().authorityId(), p1, seq);
+                timeMatch.session().admitRespawn(timeMatch.session().authorityId(), p1, seq);
+            }
+            helper.runAfterDelay(2, () -> {
+                assertTrue(a.isSourceUnitSkillActive(71224) && a.isSourceServerAlternateForm()
+                                && a.getUnitId().equals("15211"),
+                        "disadvantage -18 stars must activate 71224 and swap 15210 -> 15211 inside bound room");
+                for (int seq = 1; seq <= 4; seq++) {
+                    timeMatch.session().death(timeMatch.session().authorityId(), p2, seq);
+                    timeMatch.session().admitRespawn(timeMatch.session().authorityId(), p2, seq);
+                }
+                helper.runAfterDelay(2, () -> {
+                    assertTrue(!a.isSourceUnitSkillActive(71224) && !a.isSourceServerAlternateForm(),
+                            "recovering to +6 stars must release 71224 server bank before delayed return visual");
+                    finishType1FormClock(a);
+                    assertTrue(a.getUnitId().equals("15210"),
+                            "recovering to +6 stars must restore 15211 -> 15210");
+                    timeMatch.close();
+                    runOverlayAndRoomSevenChecks(helper, carrier);
+                });
+            });
+        } else {
+            a.setHealth(a.getMaxHealth() * 0.4f);
+            a.setSourceSpForTest(20000);
+            assertTrue(a.getUnitId().equals("17018") && a.isSourceServerAlternateForm(),
+                    "bound non-room7 match must admit Mode-1 automatic form transition");
+            timeMatch.close();
+            runOverlayAndRoomSevenChecks(helper, carrier);
+        }
+    }
+
+    private static void runOverlayAndRoomSevenChecks(
+            GameTestHelper helper, dev.capsulearena.battle.SourceBattleLifeRuntime.UnitCarrier carrier) {
+        var at = Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(2, 2, 2)));
+        var tagUnit = dev.capsulearena.battle.SourceRoomUnitBanks.bank("17017") != null ? "17017" : "10021";
+        var tagForms = tagUnit.equals("17017")
+                ? java.util.Map.of("17017", carrier, "17018", carrier)
+                : java.util.Map.of("10021", carrier, "10043", carrier);
+        var tagMatch = new dev.capsulearena.battle.SourceTagMatchController(helper.getLevel(), 180, 2);
+        var p1 = java.util.UUID.randomUUID();
+        var p2 = java.util.UUID.randomUUID();
+        var t1 = tagMatch.spawnBanks(p1, 1,
+                List.of(new dev.capsulearena.battle.SourceTagMatchController.Sortie(tagUnit, tagForms)),
+                0, 0, at, 0);
+        var t2 = tagMatch.spawnBanks(p2, 2,
+                List.of(new dev.capsulearena.battle.SourceTagMatchController.Sortie("10001", java.util.Map.of("10001", carrier))),
+                0, 0, at.add(8, 0, 0), 180);
+        assertTrue(t1 != null && t2 != null && tagMatch.start(), "room mode 7 match starts");
+        t1.setNoAi(true); t1.setNoGravity(true); t2.setNoAi(true); t2.setNoGravity(true);
+        t1.setHealth(t1.getMaxHealth() * 0.4f);
+        t1.setSourceSpForTest(20000);
+        assertTrue(t1.getUnitId().equals(tagUnit) && !t1.isSourceServerAlternateForm(),
+                "room mode 7 must refuse automatic Mode-1 form transition");
+        assertTrue(dev.capsulearena.combat.SourceType1SkillState.route(
+                new dev.capsulearena.combat.SourceType1SkillState.Transition(1, 70068, 2),
+                false, 7, 400, "17017", "17018") == null,
+                "route must always refuse room mode 7");
+        tagMatch.close();
+
+        if (UnitRegistry.getUnit("15411") != null && UnitRegistry.getUnit("15412") != null) {
+            var ov = spawn(helper, new BlockPos(4, 2, 2), "15411");
+            ov.setNoAi(true); ov.setNoGravity(true);
+            ov.setSourceSpForTest(30000);
+            assertTrue(ov.isSourceUnitSkillActive(71285) && ov.getUnitId().equals("15411"),
+                    "overlay type-0 stat skill 71285 must not auto-transform 15411 at full HP");
+            ov.setHealth(ov.getMaxHealth() * 0.6f);
+            ov.setSourceSpForTest(20000);
+            assertTrue(ov.isSourceUnitSkillActive(71284) && ov.getUnitId().equals("15412"),
+                    "overlay type-2 Mode-1 skill 71284 must transform 15411 -> 15412 at <=70% HP and 20,000 SP");
+            finishType1FormClock(ov);
+            ov.discard();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY_TEMPLATE, batch = "arenaWave0144", timeoutTicks = 40)
+    public static void wave0144_special_hurt_camera_sequence_pairs_disable_and_enable(GameTestHelper helper) {
+        var attacker = spawn(helper, new BlockPos(2, 2, 2), "10001");
+        var victim = spawn(helper, new BlockPos(2, 2, 4), "10001");
+        attacker.setNoAi(true); attacker.setNoGravity(true);
+        victim.setNoAi(true); victim.setNoGravity(true);
+        int seqBefore = victim.getSourceCameraDisableSequence();
+        assertTrue(victim.isSourceCameraInputEnabled(), "initial camera input enabled");
+        victim.enterSourceSpecialHurt(attacker.getId());
+        assertTrue(!victim.isSourceCameraInputEnabled() && victim.getSourceCameraDisableSequence() == seqBefore + 1
+                        && victim.getSourceSpecialHurtOwnerId() == attacker.getId(),
+                "SPECIAL_HURT capture must disable camera input and advance sequence");
+        victim.endSourceSpecialHurt(false, Vec3.ZERO);
+        assertTrue(victim.isSourceCameraInputEnabled() && victim.getSourceCameraDisableSequence() == seqBefore + 1
+                        && victim.getSourceSpecialHurtOwnerId() == -1,
+                "SPECIAL_HURT release must re-enable camera input without advancing disable sequence");
+        attacker.discard();
+        victim.discard();
+        helper.succeed();
+    }
 }

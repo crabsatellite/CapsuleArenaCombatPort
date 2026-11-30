@@ -41,16 +41,22 @@ public final class ArenaCombatParityClientTest {
     public static final String FUNNEL_TAIL_VISUAL = "runtime_render_funnel_tail_visual";
     public static final String FUNNEL_GATE_FEEL = "runtime_input_funnel_gate_feel";
     public static final String FANG_TAIL_VISUAL = "runtime_render_fang_tail_visual";
+    public static final String MODE1_PULSE_DEFERRED = "runtime_input_mode1_pulse_deferred";
+    public static final String DISADVANTAGE_MODE1_SWAP = "runtime_input_disadvantage_mode1_swap";
+    public static final String SPECIAL_MELEE_CAMERA_RELEASE = "runtime_input_special_melee_camera_release";
+    public static final String ROOM_MODE1_OVERLAY_SWAP = "runtime_input_room_mode1_overlay_swap";
 
     private static String scenario = "";
     private static int phase, ticks, generation;
     private static boolean forward, jump, primaryHeld, useHeld, crashEffectObserved;
     private static long wordsBefore;
-    private static float targetHpAfterBreak, gaugeAtLand;
+    private static float targetHpAfterBreak, gaugeAtLand, initialYawSample;
     private static int waveActorA = -1, waveActorB = -1, waveActorC = -1;
     private static double pullStartDistance;
     private static final List<Integer> postBreakWordIds = new ArrayList<>();
     private static CompletableFuture<String> serverFuture;
+    private static dev.capsulearena.battle.SourceTimeMatchController activeMatch;
+    private static ParityCameraGate parityCameraGate;
 
     private ArenaCombatParityClientTest() {}
 
@@ -61,7 +67,9 @@ public final class ArenaCombatParityClientTest {
                 || SWORD_LIGHT_SHADER_PACK.equals(id) || SHIELD_CRASH_VISUAL.equals(id)
                 || WIDE_NONPIERCE_BEAM.equals(id)
                 || FUNNEL_TAIL_VISUAL.equals(id) || FUNNEL_GATE_FEEL.equals(id)
-                || FANG_TAIL_VISUAL.equals(id);
+                || FANG_TAIL_VISUAL.equals(id)
+                || MODE1_PULSE_DEFERRED.equals(id) || DISADVANTAGE_MODE1_SWAP.equals(id)
+                || SPECIAL_MELEE_CAMERA_RELEASE.equals(id) || ROOM_MODE1_OVERLAY_SWAP.equals(id);
     }
 
     public static void resetForBatch(String id) {
@@ -70,7 +78,7 @@ public final class ArenaCombatParityClientTest {
         phase = ticks = generation = 0;
         crashEffectObserved = false;
         wordsBefore = 0;
-        targetHpAfterBreak = gaugeAtLand = 0.0f;
+        targetHpAfterBreak = gaugeAtLand = initialYawSample = 0.0f;
         waveActorA = waveActorB = waveActorC = -1;
         pullStartDistance = 0.0;
         postBreakWordIds.clear();
@@ -87,6 +95,16 @@ public final class ArenaCombatParityClientTest {
         if (primaryHeld) {
             ArenaRuntimeTests.releasePrimaryAttack();
             primaryHeld = false;
+        }
+        if (parityCameraGate != null) {
+            parityCameraGate.replay();
+            parityCameraGate = null;
+        }
+        if (activeMatch != null) {
+            var match = activeMatch;
+            activeMatch = null;
+            var server = Minecraft.getInstance().getSingleplayerServer();
+            if (server != null) server.execute(match::close);
         }
         dev.capsulearena.client.camera.ArenaMouseInputController.endDeterministicTest();
     }
@@ -113,6 +131,10 @@ public final class ArenaCombatParityClientTest {
             case FUNNEL_TAIL_VISUAL -> tickFunnelTailVisual(mc, server, unit);
             case FUNNEL_GATE_FEEL -> tickFunnelGateFeel(mc, server, unit);
             case FANG_TAIL_VISUAL -> tickFangTailVisual(mc, server, unit);
+            case MODE1_PULSE_DEFERRED -> tickMode1PulseDeferred(mc, server, unit);
+            case DISADVANTAGE_MODE1_SWAP -> tickDisadvantageMode1Swap(mc, server, unit);
+            case SPECIAL_MELEE_CAMERA_RELEASE -> tickSpecialMeleeCameraRelease(mc, server, unit);
+            case ROOM_MODE1_OVERLAY_SWAP -> tickRoomMode1OverlaySwap(mc, server, unit);
             default -> finish("unknown scenario " + scenario);
         };
     }
@@ -1461,5 +1483,408 @@ public final class ArenaCombatParityClientTest {
         if (failure == null) return 0;
         CapsuleArena.LOGGER.error("[Arena combat parity] {}", failure);
         return 1;
+    }
+
+    private static Integer tickMode1PulseDeferred(
+            Minecraft mc, net.minecraft.server.MinecraftServer server, UnitEntity unit) {
+        switch (phase) {
+            case 0 -> {
+                var fixture = new BareMetalCombatFixturePayload("17017", "beam_rifle");
+                generation = fixture.generation();
+                PacketDistributor.sendToServer(fixture);
+                advance();
+            }
+            case 1 -> {
+                if (unit == null || !unit.hasAppliedUnitDefinition() || ticks < 16) return null;
+                var targets = findTargets(unit);
+                if (targets.size() != 1) return null;
+                int ownerId = unit.getId();
+                int victimId = targets.getFirst().getId();
+                waveActorA = victimId;
+                serverFuture = new CompletableFuture<>();
+                server.execute(() -> {
+                    var level = server.overworld();
+                    if (level.getEntity(ownerId) instanceof UnitEntity owner
+                            && level.getEntity(victimId) instanceof UnitEntity victim) {
+                        owner.setNoAi(true); owner.setNoGravity(true);
+                        victim.setNoAi(true); victim.setNoGravity(true);
+                        victim.setPos(owner.getX(), owner.getY(), owner.getZ() + 1.8);
+                        victim.setYRot(180.0f); victim.yRotO = 180.0f;
+                        victim.setHealth(victim.getMaxHealth());
+                        if (dev.capsulearena.data.UnitRegistry.getUnit("3607027") != null) {
+                            var npc = ModEntities.UNIT_ENTITY.get().create(level);
+                            if (npc != null) {
+                                npc.setUnitId("3607027");
+                                npc.setNoAi(true); npc.setNoGravity(true);
+                                npc.moveTo(owner.getX() + 1.8, owner.getY(), owner.getZ() + 3.0, 180.0f, 0.0f);
+                                level.addFreshEntity(npc);
+                                npc.setSourceSpForTest(20000);
+                                waveActorB = npc.getId();
+                            }
+                        }
+                        owner.setHealth(owner.getMaxHealth() * 0.4f);
+                        owner.enterSourceSpecialHurt(victim.getId());
+                        owner.setSourceSpForTest(20000);
+                        serverFuture.complete("ready");
+                    } else {
+                        serverFuture.completeExceptionally(new IllegalStateException("mode1 pulse fixture missing"));
+                    }
+                });
+                dev.capsulearena.client.camera.ArenaMouseInputController.beginDeterministicTest(
+                        dev.capsulearena.client.camera.SourceMouseProfile.load());
+                advance();
+            }
+            case 2 -> {
+                if (!serverFuture.isDone()) return null;
+                serverFuture.join();
+                if (unit == null || ticks < 6) return null;
+                mc.player.setYRot(0.0f); mc.player.setXRot(10.0f); unit.setYRot(0.0f);
+                ArenaEvidenceCapture.still("mode1-pulse-before");
+                int ownerId = unit.getId();
+                serverFuture = new CompletableFuture<>();
+                server.execute(() -> {
+                    if (server.overworld().getEntity(ownerId) instanceof UnitEntity owner) {
+                        owner.endSourceSpecialHurt(false, Vec3.ZERO);
+                        serverFuture.complete("released");
+                    } else {
+                        serverFuture.completeExceptionally(new IllegalStateException("mode1 pulse owner lost"));
+                    }
+                });
+                advance();
+            }
+            case 3 -> {
+                if (!serverFuture.isDone()) return null;
+                serverFuture.join();
+                if (unit == null || ticks < 10) return null;
+                var victim = mc.level.getEntity(waveActorA) instanceof UnitEntity u ? u : null;
+                ArenaEvidenceCapture.still("mode1-pulse-after");
+                boolean knocked = victim != null && victim.isSourceReactionKnockdown();
+                CapsuleArena.LOGGER.info("[Arena combat parity] scenario={} unit={} victimKnocked={} victimStatus={} npc78005={}",
+                        scenario, unit.getUnitId(), knocked,
+                        victim == null ? null : victim.getCurrentSourceUnitStatus(),
+                        mc.level.getEntity(waveActorB) instanceof UnitEntity npc ? npc.isSourceUnitSkillActive(78005) : null);
+                int npcId = waveActorB;
+                server.execute(() -> {
+                    if (npcId >= 0 && server.overworld().getEntity(npcId) instanceof UnitEntity npc) npc.discard();
+                });
+                if (!"17018".equals(unit.getUnitId()) || !knocked) {
+                    return finish("deferred Mode-1 entry did not knock down nearby victim unit="
+                            + unit.getUnitId() + " knocked=" + knocked);
+                }
+                return finish(null);
+            }
+            default -> throw new IllegalStateException("unknown phase " + phase);
+        }
+        return null;
+    }
+
+    private static Integer tickDisadvantageMode1Swap(
+            Minecraft mc, net.minecraft.server.MinecraftServer server, UnitEntity unit) {
+        switch (phase) {
+            case 0 -> {
+                var fixture = new BareMetalCombatFixturePayload("15210", "beam_rifle");
+                generation = fixture.generation();
+                PacketDistributor.sendToServer(fixture);
+                advance();
+            }
+            case 1 -> {
+                if (unit == null || !unit.hasAppliedUnitDefinition() || ticks < 16) return null;
+                int oldOwnerId = unit.getId();
+                var oldTargets = findTargets(unit);
+                int oldTargetId = oldTargets.isEmpty() ? -1 : oldTargets.getFirst().getId();
+                int gen = generation;
+                serverFuture = new CompletableFuture<>();
+                server.execute(() -> {
+                    var level = server.overworld();
+                    if (!(level.getEntity(oldOwnerId) instanceof UnitEntity oldOwner)
+                            || !(oldOwner.getControllingPassenger() instanceof net.minecraft.server.level.ServerPlayer sp)) {
+                        serverFuture.completeExceptionally(new IllegalStateException("match pilot missing"));
+                        return;
+                    }
+                    Vec3 pos = oldOwner.position();
+                    sp.stopRiding();
+                    oldOwner.discard();
+                    if (oldTargetId >= 0 && level.getEntity(oldTargetId) instanceof UnitEntity ot) ot.discard();
+                    var carrier = new dev.capsulearena.battle.SourceBattleLifeRuntime.UnitCarrier(3, 334, 6, 1001);
+                    var match = new dev.capsulearena.battle.SourceTimeMatchController(level, 1, 180, 2);
+                    var p1 = sp.getUUID();
+                    var p2 = java.util.UUID.randomUUID();
+                    var u1 = match.spawn(p1, 1, "15210", java.util.Map.of("15210", carrier, "15211", carrier), pos, 0.0f);
+                    var u2 = match.spawn(p2, 2, "10001", java.util.Map.of("10001", carrier), pos.add(0, 0, 8), 180.0f);
+                    u1.setNoAi(true); u1.setNoGravity(true);
+                    u2.setNoAi(true); u2.setNoGravity(true);
+                    u1.setTestFixtureGeneration(gen);
+                    match.start();
+                    sp.startRiding(u1, true);
+                    u1.setSourceSpForTest(20000);
+                    activeMatch = match;
+                    waveActorA = u1.getId();
+                    serverFuture.complete(p1.toString());
+                });
+                dev.capsulearena.client.camera.ArenaMouseInputController.beginDeterministicTest(
+                        dev.capsulearena.client.camera.SourceMouseProfile.load());
+                advance();
+            }
+            case 2 -> {
+                if (!serverFuture.isDone()) return null;
+                String p1Id = serverFuture.join();
+                if (unit == null || ticks < 10) return null;
+                mc.player.setYRot(0.0f); mc.player.setXRot(12.0f); unit.setYRot(0.0f);
+                ArenaEvidenceCapture.still("disadvantage-mode1-before");
+                serverFuture = new CompletableFuture<>();
+                server.execute(() -> {
+                    var match = activeMatch;
+                    if (match != null) {
+                        var p1 = java.util.UUID.fromString(p1Id);
+                        for (int seq = 1; seq <= 3; seq++) {
+                            match.session().death(match.session().authorityId(), p1, seq);
+                            match.session().admitRespawn(match.session().authorityId(), p1, seq);
+                        }
+                    }
+                    serverFuture.complete("deficit");
+                });
+                advance();
+            }
+            case 3 -> {
+                if (!serverFuture.isDone()) return null;
+                serverFuture.join();
+                if (unit == null || ticks < 10) return null;
+                ArenaEvidenceCapture.still("disadvantage-mode1-after");
+                boolean swapped = "15211".equals(unit.getUnitId()) && unit.isSourceUnitSkillActive(71224);
+                CapsuleArena.LOGGER.info("[Arena combat parity] scenario={} unit={} skill71224Active={} slots={}",
+                        scenario, unit.getUnitId(), unit.isSourceUnitSkillActive(71224),
+                        unit.getSyncedWeaponHudSourceWeaponId(0) + "," + unit.getSyncedWeaponHudSourceWeaponId(1));
+                if (!swapped) {
+                    return finish("disadvantage type-4 skill 71224 did not swap 15210 -> 15211 unit="
+                            + unit.getUnitId() + " active=" + unit.isSourceUnitSkillActive(71224));
+                }
+                return finish(null);
+            }
+            default -> throw new IllegalStateException("unknown phase " + phase);
+        }
+        return null;
+    }
+
+    private static Integer tickSpecialMeleeCameraRelease(
+            Minecraft mc, net.minecraft.server.MinecraftServer server, UnitEntity unit) {
+        switch (phase) {
+            case 0 -> {
+                var fixture = new BareMetalCombatFixturePayload("10001", "special_melee");
+                generation = fixture.generation();
+                PacketDistributor.sendToServer(fixture);
+                advance();
+            }
+            case 1 -> {
+                if (unit == null || !unit.hasAppliedUnitDefinition() || ticks < 16) return null;
+                mc.player.setYRot(0.0f); mc.player.setXRot(0.0f); unit.setYRot(0.0f);
+                dev.capsulearena.client.camera.ArenaMouseInputController.beginDeterministicTest(
+                        dev.capsulearena.client.camera.SourceMouseProfile.load());
+                ArenaKeyboardFixture.tapSlot(3);
+                advance();
+            }
+            case 2 -> {
+                if (unit == null || unit.getWeaponSlot() != 3 || unit.getSourceSp() < 30000
+                        || unit.getSyncedAttackFsmState() != AttackState.IDLE || ticks < 10) return null;
+                var targets = findTargets(unit);
+                if (targets.isEmpty()) return null;
+                aimAt(mc, unit, targets.getFirst());
+                parityCameraGate = installParityCameraGate(mc, unit);
+                if (parityCameraGate == null) return finish("could not install camera packet gate");
+                ArenaRuntimeTests.pressPrimaryAttack(6);
+                primaryHeld = true;
+                advance();
+            }
+            case 3 -> {
+                if (unit == null) return null;
+                if (ticks >= 4 && primaryHeld) {
+                    ArenaRuntimeTests.releasePrimaryAttack();
+                    primaryHeld = false;
+                }
+                if (unit.getSyncedAttackFsmState() == AttackState.SPECIAL_MELEE_ATTACK
+                        && "CINEMATIC".equals(unit.getSpecialAttackPhase().name())) {
+                    ((dev.capsulearena.client.camera.SourceMouseTestAccess) (Object) mc.mouseHandler)
+                            .capsulearena$injectMouseMotion(40, 0, 1.0 / 60.0);
+                    gaugeAtLand = dev.capsulearena.client.camera.ArenaMouseInputController.rates().yawRate();
+                    ArenaEvidenceCapture.still("special-melee-camera-before");
+                    initialYawSample = mc.player.getYRot();
+                    advance();
+                }
+            }
+            case 4 -> {
+                if (unit == null || unit.getSyncedAttackFsmState() != AttackState.IDLE) return null;
+                if (!parityCameraGate.held || unit.isSourceCameraInputEnabled()) {
+                    return finish("camera enable packet was not held at special melee release");
+                }
+                for (int i = 0; i < 3; i++) {
+                    ((dev.capsulearena.client.camera.SourceMouseTestAccess) (Object) mc.mouseHandler)
+                            .capsulearena$injectMouseMotion(120, 0, 1.0 / 60.0);
+                }
+                float rate = dev.capsulearena.client.camera.ArenaMouseInputController.rates().yawRate();
+                targetHpAfterBreak = Math.abs(net.minecraft.util.Mth.wrapDegrees(mc.player.getYRot() - initialYawSample));
+                ArenaEvidenceCapture.still("special-melee-camera-after");
+                CapsuleArena.LOGGER.info("[Arena combat parity] scenario={} cinematicRate={} releaseRate={} yawDelta={} serverCameraEnabled={}",
+                        scenario, gaugeAtLand, rate, targetHpAfterBreak, unit.isSourceCameraInputEnabled());
+                parityCameraGate.replay();
+                parityCameraGate = null;
+                if (Math.abs(gaugeAtLand) > 0.0001f || Math.abs(rate) <= 0.0001f || targetHpAfterBreak <= 1.0f) {
+                    return finish("special melee camera release waited for server packet cinematicRate="
+                            + gaugeAtLand + " releaseRate=" + rate + " yawDelta=" + targetHpAfterBreak);
+                }
+                return finish(null);
+            }
+            default -> throw new IllegalStateException("unknown phase " + phase);
+        }
+        return null;
+    }
+
+    private static Integer tickRoomMode1OverlaySwap(
+            Minecraft mc, net.minecraft.server.MinecraftServer server, UnitEntity unit) {
+        switch (phase) {
+            case 0 -> {
+                var fixture = new BareMetalCombatFixturePayload("15411", "beam_rifle");
+                generation = fixture.generation();
+                PacketDistributor.sendToServer(fixture);
+                advance();
+            }
+            case 1 -> {
+                if (unit == null || !unit.hasAppliedUnitDefinition() || ticks < 16) return null;
+                int oldOwnerId = unit.getId();
+                var oldTargets = findTargets(unit);
+                int oldTargetId = oldTargets.isEmpty() ? -1 : oldTargets.getFirst().getId();
+                int gen = generation;
+                serverFuture = new CompletableFuture<>();
+                server.execute(() -> {
+                    var level = server.overworld();
+                    if (!(level.getEntity(oldOwnerId) instanceof UnitEntity oldOwner)
+                            || !(oldOwner.getControllingPassenger() instanceof net.minecraft.server.level.ServerPlayer sp)) {
+                        serverFuture.completeExceptionally(new IllegalStateException("overlay room pilot missing"));
+                        return;
+                    }
+                    Vec3 pos = oldOwner.position();
+                    sp.stopRiding();
+                    oldOwner.discard();
+                    if (oldTargetId >= 0 && level.getEntity(oldTargetId) instanceof UnitEntity ot) ot.discard();
+                    var carrier = new dev.capsulearena.battle.SourceBattleLifeRuntime.UnitCarrier(3, 334, 6, 1001);
+                    var match = new dev.capsulearena.battle.SourceTimeMatchController(level, 1, 180, 2);
+                    var u1 = match.spawn(sp.getUUID(), 1, "15411",
+                            java.util.Map.of("15411", carrier, "15412", carrier), pos, 0.0f);
+                    var u2 = match.spawn(java.util.UUID.randomUUID(), 2, "10001",
+                            java.util.Map.of("10001", carrier), pos.add(0, 0, 8), 180.0f);
+                    u1.setNoAi(true); u1.setNoGravity(true);
+                    u2.setNoAi(true); u2.setNoGravity(true);
+                    u1.setTestFixtureGeneration(gen);
+                    match.start();
+                    sp.startRiding(u1, true);
+                    activeMatch = match;
+                    waveActorA = u1.getId();
+                    serverFuture.complete("ready");
+                });
+                dev.capsulearena.client.camera.ArenaMouseInputController.beginDeterministicTest(
+                        dev.capsulearena.client.camera.SourceMouseProfile.load());
+                advance();
+            }
+            case 2 -> {
+                if (!serverFuture.isDone()) return null;
+                serverFuture.join();
+                if (unit == null || ticks < 10) return null;
+                mc.player.setYRot(0.0f); mc.player.setXRot(12.0f); unit.setYRot(0.0f);
+                ArenaEvidenceCapture.still("room-mode1-before");
+                int entityId = waveActorA;
+                serverFuture = new CompletableFuture<>();
+                server.execute(() -> {
+                    if (server.overworld().getEntity(entityId) instanceof UnitEntity u) {
+                        u.setHealth(u.getMaxHealth() * 0.6f);
+                        u.setSourceSpForTest(20000);
+                    }
+                    serverFuture.complete("sp");
+                });
+                advance();
+            }
+            case 3 -> {
+                if (!serverFuture.isDone()) return null;
+                serverFuture.join();
+                if (unit == null || ticks < 10) return null;
+                ArenaEvidenceCapture.still("room-mode1-after");
+                boolean ok = "15412".equals(unit.getUnitId()) && unit.isSourceUnitSkillActive(71284);
+                CapsuleArena.LOGGER.info("[Arena combat parity] scenario={} unit={} skill71284Active={}",
+                        scenario, unit.getUnitId(), unit.isSourceUnitSkillActive(71284));
+                if (!ok) {
+                    return finish("room-bound overlay Mode-1 type-2 did not transform 15411 -> 15412 unit="
+                            + unit.getUnitId() + " active=" + unit.isSourceUnitSkillActive(71284));
+                }
+                return finish(null);
+            }
+            default -> throw new IllegalStateException("unknown phase " + phase);
+        }
+        return null;
+    }
+
+    private static ParityCameraGate installParityCameraGate(Minecraft mc, UnitEntity owner) {
+        if (mc.getConnection() == null) return null;
+        try {
+            var field = UnitEntity.class.getDeclaredField("CAMERA_INPUT_ENABLED");
+            field.setAccessible(true);
+            int id = ((net.minecraft.network.syncher.EntityDataAccessor<?>) field.get(null)).id();
+            var conn = mc.getConnection().getConnection();
+            io.netty.channel.Channel channel = conn.channel();
+            var ctx = channel.pipeline().context(conn);
+            if (ctx == null) return null;
+            var gate = new ParityCameraGate(channel, owner.getId(), id);
+            channel.pipeline().addBefore(ctx.name(), "arena_parity_camera_gate", gate);
+            return gate;
+        } catch (ReflectiveOperationException e) {
+            return null;
+        }
+    }
+
+    private static final class ParityCameraGate extends io.netty.channel.ChannelInboundHandlerAdapter {
+        private final io.netty.channel.Channel channel;
+        private final int entityId, fieldId;
+        private boolean sawDisabled;
+        private final List<net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket> delayed = new ArrayList<>();
+        private volatile boolean held;
+
+        ParityCameraGate(io.netty.channel.Channel channel, int entityId, int fieldId) {
+            this.channel = channel;
+            this.entityId = entityId;
+            this.fieldId = fieldId;
+        }
+
+        @Override
+        public void channelRead(io.netty.channel.ChannelHandlerContext ctx, Object msg) {
+            if (!(msg instanceof net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket pkt)
+                    || pkt.id() != entityId) {
+                ctx.fireChannelRead(msg);
+                return;
+            }
+            var all = pkt.packedItems();
+            var selected = all.stream()
+                    .filter(item -> item.id() == fieldId && Boolean.TRUE.equals(item.value()))
+                    .toList();
+            if (sawDisabled && !selected.isEmpty()) {
+                var remaining = all.stream().filter(item -> item.id() != fieldId).toList();
+                delayed.add(new net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket(entityId, selected));
+                held = true;
+                if (!remaining.isEmpty()) {
+                    ctx.fireChannelRead(new net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket(entityId, remaining));
+                }
+                return;
+            }
+            for (var item : all) {
+                if (item.id() == fieldId && Boolean.FALSE.equals(item.value())) sawDisabled = true;
+            }
+            ctx.fireChannelRead(msg);
+        }
+
+        void replay() {
+            channel.eventLoop().execute(() -> {
+                var ctx = channel.pipeline().context(this);
+                if (ctx == null) return;
+                delayed.forEach(ctx::fireChannelRead);
+                delayed.clear();
+                held = false;
+                channel.pipeline().remove(this);
+            });
+        }
     }
 }

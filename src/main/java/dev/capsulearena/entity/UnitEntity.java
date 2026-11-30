@@ -557,6 +557,8 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> SOURCE_TRANSFORM_JUMP_RESET =
             SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> SOURCE_MODE1_PULSE_SEQUENCE =
+            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
 
     private static final EntityDataAccessor<String> SPECIAL_ATTACK_FAMILY =
             SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.STRING);
@@ -1778,6 +1780,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         builder.define(SOURCE_TRANSFORM_LOCAL_READY_TICKS, 0);
         builder.define(CONTENT_ACTOR_INPUTS, "");
         builder.define(SOURCE_AMMO_RESETS_USED, 0);
+        builder.define(SOURCE_MODE1_PULSE_SEQUENCE, 0);
     }
 
     /**
@@ -1795,6 +1798,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         if(level().isClientSide){
             reconcileLocalMeleeStart();
             observeLocalMapCameraClock();
+            observeLocalSpecialCameraWindow();
             boolean formCommandChanged=values.stream().anyMatch(value->value.id()==SOURCE_FORM_PRESENTATION_COMMAND.id());
             var command=sourceAutoFormClientBaseline&&!formCommandChanged?null
                     :dev.capsulearena.combat.SourceFormPresentationCommand.decode(entityData.get(SOURCE_FORM_PRESENTATION_COMMAND));
@@ -1983,6 +1987,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         sourceRestoredFormTarget="";
         entityData.set(SOURCE_SERVER_FORM_BANK,false);
         entityData.set(SOURCE_AUTO_FORM_SEQUENCE,0);entityData.set(SOURCE_AUTO_FORM_TARGET,"");
+        entityData.set(SOURCE_MODE1_PULSE_SEQUENCE,0);
         publishSourceTransformNotificationState();
         entityData.set(SOURCE_ACTIVE_UNIT_SKILLS, "");
         entityData.set(SOURCE_ACTIVE_UNIT_SKILL_MASK, 0);
@@ -2222,6 +2227,44 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     private record LocalRangedCameraPoint(int rider, String form, int playback, int slot,
                                           int firstSourceUpdate, int observedClientTick, int attackPoint) {}
     private LocalRangedCameraPoint localRangedCameraPoint;
+    private boolean localSpecialCameraWindowLatched;
+    private int localSpecialCameraDisableSequence = -1;
+
+    private boolean inLocalClosedSpecialOrHurtCameraWindow() {
+        var pilot = getRiderPlayer();
+        if (!level().isClientSide || !isControlledByLocalInstance() || pilot == null
+                || !isAlive() || isSourceRespawning()) {
+            return false;
+        }
+        if (getCurrentSourceUnitStatus() == SourceUnitHurtState.SPECIAL_HURT
+                || getSyncedAttackFsmState() == AttackState.SPECIAL_HURT
+                || getSourceSpecialHurtOwnerId() != -1) {
+            return true;
+        }
+        if (!isSourceMatchCombatActive() || isSourceReactionMovementLocked()) {
+            return false;
+        }
+        AttackState state = getSyncedAttackFsmState();
+        if (state == AttackState.SPECIAL_MELEE_ATTACK) {
+            return getSpecialAttackPhase() == SpecialAttackPhase.CINEMATIC;
+        }
+        if (state == AttackState.SPECIAL_RANGED_ATTACK) {
+            return getSpecialAttackPhase() == SpecialAttackPhase.CINEMATIC || passedLocalRangedCameraPoint();
+        }
+        return false;
+    }
+
+    private void observeLocalSpecialCameraWindow() {
+        if (!level().isClientSide || !isControlledByLocalInstance() || getRiderPlayer() == null || !isAlive()) {
+            localSpecialCameraWindowLatched = false;
+            localSpecialCameraDisableSequence = -1;
+            return;
+        }
+        if (inLocalClosedSpecialOrHurtCameraWindow()) {
+            localSpecialCameraWindowLatched = true;
+            localSpecialCameraDisableSequence = getSourceCameraDisableSequence();
+        }
+    }
 
     /**
      * Map combo's first authored attack point re-enables input (6C73B0).
@@ -2259,7 +2302,26 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             // An admitted combo already owns the closed input window (6C2160);
             // its first attack point restores it (6C73B0).
             if (tickCount >= resume.resumeTick()) return true;
-            if (getSourceMapAttackPointCount() == 0) return false;
+            if (getSourceMapAttackPointCount() == 0) {
+                localSpecialCameraWindowLatched = true;
+                localSpecialCameraDisableSequence = getSourceCameraDisableSequence();
+                return false;
+            }
+        }
+        if (!level().isClientSide || !isControlledByLocalInstance() || pilot == null || !isAlive()) {
+            localSpecialCameraWindowLatched = false;
+            localSpecialCameraDisableSequence = -1;
+        } else if (inLocalClosedSpecialOrHurtCameraWindow()) {
+            localSpecialCameraWindowLatched = true;
+            localSpecialCameraDisableSequence = getSourceCameraDisableSequence();
+            return false;
+        } else if (localSpecialCameraWindowLatched) {
+            if (isSourceCameraInputEnabled() || getSourceCameraDisableSequence() != localSpecialCameraDisableSequence) {
+                localSpecialCameraWindowLatched = false;
+                localSpecialCameraDisableSequence = -1;
+            } else {
+                return true;
+            }
         }
         return isSourceCameraInputEnabled() && !passedLocalRangedCameraPoint();
     }
@@ -2304,6 +2366,15 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     }
 
     public float getSourceCameraInputScale() {return entityData.get(CAMERA_INPUT_SCALE);}
+    public float getPilotCameraInputScale() {
+        float synced = getSourceCameraInputScale();
+        if (level().isClientSide && getSyncedAttackFsmState() != AttackState.SPECIAL_MAP_WEAPON_COMBO
+                && getSyncedAttackFsmState() != AttackState.SNIPING && !isSourceCameraScoped()
+                && Float.compare(synced, dev.capsulearena.client.camera.SourceCameraInputState.SNIPER_SCALE) == 0) {
+            return dev.capsulearena.client.camera.SourceCameraInputState.DEFAULT_SCALE;
+        }
+        return synced;
+    }
     public int getSourceCameraDisableSequence() {return entityData.get(CAMERA_INPUT_DISABLE_SEQUENCE);}
     public int getSourceCameraScopeSequence() {return entityData.get(CAMERA_SCOPE_SEQUENCE);}
     public boolean isSourceCameraScoped() {return entityData.get(CAMERA_SCOPED);}
@@ -3893,9 +3964,66 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     }
     public int getSourceAutoFormSequence() {return entityData.get(SOURCE_AUTO_FORM_SEQUENCE);}
     public String getSourceAutoFormTarget() {return entityData.get(SOURCE_AUTO_FORM_TARGET);}
+    public int getSourceMode1PulseSequence() {return entityData.get(SOURCE_MODE1_PULSE_SEQUENCE);}
     public int getSourceTransformNotifyMode() {return entityData.get(SOURCE_TRANSFORM_NOTIFY_MODE);}
     public boolean isSourceTransformDeferred() {return entityData.get(SOURCE_TRANSFORM_DEFERRED);}
     public int getSourceTransformJumpResetSequence() {return entityData.get(SOURCE_TRANSFORM_JUMP_RESET);}
+    private boolean hasSourceMode1TransformPulse() {
+        var def = getUnitDefinition();
+        var refs = def == null ? List.<Integer>of() : def.getSourceSkillRefs();
+        int visual = 0;
+        for (int slot = 0; slot < Math.min(2, refs.size()); slot++) {
+            int v = dev.capsulearena.combat.SourceSkillVisualTypes.visualTypeRaw(refs.get(slot));
+            if (v > 0) {
+                visual = v;
+                break;
+            }
+        }
+        return visual == 1 && !SourceUnitSkillStats.hasFeature(getSourceEffectiveUnitSkillIds(), 23);
+    }
+    private void triggerSourceMode1TransformPulse() {
+        if (level().isClientSide) {
+            return;
+        }
+        entityData.set(SOURCE_MODE1_PULSE_SEQUENCE, getSourceMode1PulseSequence() + 1);
+        Vec3 center = position().add(0.0, 50.0 / 40.0, 0.0);
+        double radius = 100.0 / 40.0;
+        var pulseSphere = new dev.capsulearena.combat.SourceMeleeCollision.Sphere(center, (float) radius);
+        for (LivingEntity target : level().getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(4.0))) {
+            if (target == this || !isValidCombatTarget(target) || target.isInvulnerable()) continue;
+            if (target instanceof UnitEntity enemyUnit) {
+                if (enemyUnit.isSourceRespawning() || enemyUnit.isSourceStealthActive()
+                        || enemyUnit.getCurrentSourceUnitStatus() != SourceUnitHurtState.NORMAL
+                        || enemyUnit.getAttackFSM() == null) continue;
+                var targetSphere = sourceMeleeTargetSphere(enemyUnit);
+                boolean hit = targetSphere != null
+                        ? pulseSphere.intersects(targetSphere)
+                        : enemyUnit.getBoundingBox().distanceToSqr(center) <= radius * radius;
+                if (!hit) continue;
+                Vec3 dir = knockbackDirectionTo(enemyUnit);
+                if (!hasSourceRoomBinding() && !enemyUnit.hasSourceRoomBinding()) {
+                    float nextHp = Math.max(0.0f, enemyUnit.getHealth() - ArenaStatAdapter.toMinecraftDamage(4));
+                    enemyUnit.setHealth(nextHp);
+                }
+                if (enemyUnit.isAlive()) {
+                    enemyUnit.writeSourceServerHurtState(SourceUnitHurtState.KNOCKDOWN,
+                            dev.capsulearena.combat.SourceServerHurtRecord.TimestampWrite.WRITE_VALUE,
+                            sourceServerHurtClock.getAsInt());
+                    enemyUnit.getAttackFSM().applySourceNoDamageKnockdown(dir);
+                    enemyUnit.setCurrentSourceUnitStatus(SourceUnitHurtState.KNOCKDOWN);
+                    enemyUnit.getAttackFSM().publishCommittedState();
+                    enemyUnit.setAttackState(mapAttackFsmStateToLegacy(enemyUnit.getAttackFSM().getCurrentState()));
+                    enemyUnit.syncAttackFsmSnapshot();
+                    enemyUnit.setDeltaMovement(dir.x * 0.2, enemyUnit.getDeltaMovement().y, dir.z * 0.2);
+                    enemyUnit.hasImpulse = true;
+                }
+            } else if (target.getBoundingBox().distanceToSqr(center) <= radius * radius) {
+                Vec3 dir = knockbackDirectionTo(target);
+                target.setDeltaMovement(dir.x * 0.2, target.getDeltaMovement().y, dir.z * 0.2);
+                target.hasImpulse = true;
+            }
+        }
+    }
     private void publishSourceTransformNotificationState() {
         if(level().isClientSide)return;
         entityData.set(SOURCE_TRANSFORM_NOTIFY_MODE,sourceTransformNotifications.mode());
@@ -3926,8 +4054,12 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 resetReady=queue&&transformation.resetsLocalReadyOnAccept();
             }
             // 6DD900 consumes mode1 even on an already-active Transform record.
-            if((queue||movementFSM.getCurrentState()==MovementState.TRANSFORM)&&sourceTransformNotifications.mode()==1)
-                beginSourceTransform(paired,resetReady,true);
+            if((queue||movementFSM.getCurrentState()==MovementState.TRANSFORM)&&sourceTransformNotifications.mode()==1) {
+                boolean pulseEligible = !entityData.get(SOURCE_ALTERNATE_COMBAT_MODE) && hasSourceMode1TransformPulse();
+                if (beginSourceTransform(paired,resetReady,true) && pulseEligible) {
+                    triggerSourceMode1TransformPulse();
+                }
+            }
             resetSourceTransformJump();
         }
         publishSourceTransformNotificationState();
@@ -14674,30 +14806,45 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         syncSourceSp();
     }
 
+    public void onSourceBattleDisadvantageChanged(dev.capsulearena.battle.SourceBattleMatchController owner) {
+        if (level().isClientSide || owner == null || owner != sourceDeathMatchController) return;
+        syncSourceUnitSkillActivation();
+        evaluateSourceFormSkills();
+    }
+
+    private void evaluateSourceFormSkills() {
+        var definition = getUnitDefinition();
+        var transitions = sourceType1SkillState.onSpOperation(
+                definition == null ? List.of() : definition.getSourceSkillRefs(),
+                sourceSpSystem.getCurrentSp(), sourceHpForFormSkill(getHealth()), sourceHpForFormSkill(getMaxHealth()),
+                () -> sourceDeathMatchController != null && sourceDeathMatchController.admitDisadvantageSkill(this));
+        // All server latches/actions are computed before any form dispatch.
+        for (var edge : transitions) {
+            String base = sourceServerBaseForm.isBlank() ? getModelOriginFormId() : sourceServerBaseForm;
+            var pair = SourceWeaponBank.definition(base);
+            String alternate = pair == null ? "" : pair.alternateFormId();
+            int roomRaw = 0;
+            if (hasSourceRoomBinding()) {
+                if (sourceDeathMatchController == null
+                        || !sourceDeathMatchController.supportsForm(this, base)
+                        || !sourceDeathMatchController.supportsForm(this, alternate)) continue;
+                roomRaw = sourceDeathMatchController.roomModeRaw();
+            }
+            var notification = dev.capsulearena.combat.SourceType1SkillState.route(edge, isSourceServerAlternateForm(),
+                    roomRaw, sourceHpForFormSkill(getHealth()), base, alternate);
+            if (notification == null) continue;
+            entityData.set(SOURCE_SERVER_FORM_BANK, notification.alternateBank());
+            entityData.set(SOURCE_AUTO_FORM_TARGET, notification.targetUnitId());
+            entityData.set(SOURCE_AUTO_FORM_SEQUENCE, getSourceAutoFormSequence() + 1);
+            receiveSourceAutomaticForm(notification.targetUnitId());
+        }
+    }
+
     private void syncSourceSp() {
         if (!level().isClientSide) {
-            var definition=getUnitDefinition();
-            var transitions=sourceType1SkillState.onSpOperation(definition==null?List.of():definition.getSourceSkillRefs(),
-                    sourceSpSystem.getCurrentSp(),sourceHpForFormSkill(getHealth()),sourceHpForFormSkill(getMaxHealth()));
             publishSourceSpSnapshot();
             if (practiceBotController != null) practiceBotController.onAiSpCommitted(this);
-            // All server latches/actions are computed before any form dispatch.
-            for(var edge:transitions){
-                // The simplified world adapter admits raw room0. Bound source
-                // rooms have a distinct raw+2EEB0 contract still to be mapped;
-                // do not confuse it with roomModeByte or guess room7's name.
-                if(hasSourceRoomBinding())continue;
-                String base=sourceServerBaseForm.isBlank()?getModelOriginFormId():sourceServerBaseForm;
-                var pair=SourceWeaponBank.definition(base);
-                String alternate=pair==null?"":pair.alternateFormId();
-                var notification=dev.capsulearena.combat.SourceType1SkillState.route(edge,isSourceServerAlternateForm(),0,
-                        sourceHpForFormSkill(getHealth()),base,alternate);
-                if(notification==null)continue;
-                entityData.set(SOURCE_SERVER_FORM_BANK,notification.alternateBank());
-                entityData.set(SOURCE_AUTO_FORM_TARGET,notification.targetUnitId());
-                entityData.set(SOURCE_AUTO_FORM_SEQUENCE,getSourceAutoFormSequence()+1);
-                receiveSourceAutomaticForm(notification.targetUnitId());
-            }
+            evaluateSourceFormSkills();
         }
     }
     private static int sourceHpForFormSkill(float hp){

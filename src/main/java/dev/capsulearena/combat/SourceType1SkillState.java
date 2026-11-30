@@ -25,6 +25,14 @@ public final class SourceType1SkillState {
                     / Integer.toUnsignedLong(maximumRaw));
             return percent <= activationValueRaw;
         }
+        public boolean admits(int hpRaw, int maximumRaw, java.util.function.BooleanSupplier disadvantageAdmitted) {
+            return switch (activationTypeRaw) {
+                case 0, 6 -> true;
+                case 2 -> admitsHp(hpRaw, maximumRaw);
+                case 4 -> disadvantageAdmitted.getAsBoolean();
+                default -> false;
+            };
+        }
         public int spThreshold(int slot) {
             int index = thresholdIndex(slot);
             if (index < 0 || index > 3) throw new IllegalStateException("unresolved server SP index");
@@ -44,7 +52,16 @@ public final class SourceType1SkillState {
     private List<Integer> slots = List.of();
     private int activeMask;
 
-    public static Profile profile(int skillId) { return LIBRARY.profiles().get(skillId); }
+    public static Profile profile(int skillId) {
+        Profile explicit = LIBRARY.profiles().get(skillId);
+        if (explicit != null) return explicit;
+        if (SourceSkillVisualTypes.visualTypeRaw(skillId) != 1) return null;
+        var activation = SourceUnitSkillActivation.profile(skillId);
+        if (activation == null) return null;
+        int type = activation.type();
+        if (type != 2 && type != 4) return null;
+        return new Profile(skillId, type, activation.threshold(), 0, 1, 0);
+    }
     public static List<Form> forms() { return LIBRARY.forms(); }
     public int mask() { return activeMask; }
     public void clear() { slots = List.of(); activeMask = 0; }
@@ -62,8 +79,13 @@ public final class SourceType1SkillState {
         return mask;
     }
 
-    /** Ascending physical slots; evaluate the whole result before dispatching any action. */
     public List<Transition> onSpOperation(List<Integer> refs, int sp, int hpRaw, int maximumRaw) {
+        return onSpOperation(refs, sp, hpRaw, maximumRaw, () -> false);
+    }
+
+    /** Ascending physical slots; evaluate the whole result before dispatching any action. */
+    public List<Transition> onSpOperation(List<Integer> refs, int sp, int hpRaw, int maximumRaw,
+                                          java.util.function.BooleanSupplier disadvantageAdmitted) {
         if (!slots.equals(refs)) restore(refs, 0);
         var result = new ArrayList<Transition>();
         for (int slot = 0; slot < slots.size() && slot < 4; slot++) {
@@ -71,13 +93,13 @@ public final class SourceType1SkillState {
             if (p == null) continue; // unrelated server skills have their own consumers
             // 4ACF39..4ACF4E skips dead non-Type6 slots entirely, including
             // insufficient-SP release. This differs from 47A580 alone.
-            if (hpRaw == 0) continue;
+            if (hpRaw == 0 && p.activationTypeRaw() != 6) continue;
             // 4ACF80: invalid PartSpLevel/slot table indices also retain the
             // previous latch; there is no fourth 40000 threshold entry.
             if (p.thresholdIndex(slot) < 0 || p.thresholdIndex(slot) >= 4) continue;
             boolean wasActive = (activeMask & (1 << slot)) != 0;
             boolean active = Integer.compareUnsigned(sp, p.spThreshold(slot)) >= 0
-                    && p.admitsHp(hpRaw, maximumRaw);
+                    && p.admits(hpRaw, maximumRaw, disadvantageAdmitted);
             if (active == wasActive) continue;
             if (active) activeMask |= 1 << slot;
             else activeMask &= ~(1 << slot);

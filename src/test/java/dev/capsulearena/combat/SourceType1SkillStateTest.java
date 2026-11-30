@@ -144,4 +144,39 @@ class SourceType1SkillStateTest {
         assertTrue(state.onSpOperation(List.of(0,0,0,70068),0,1,10000).isEmpty());
         assertEquals(8,state.mask(),"fourth PartSpLevel0 slot is skipped, not a fabricated40000 tier");
     }
+
+    @Test void type0Type4AndType6VisualMode1ProfilesFollowServerEvaluatorPredicates() {
+        var type0 = new SourceType1SkillState.Profile(900001, 0, 0, 0, 1, 0);
+        assertTrue(type0.admits(10000, 10000, () -> false));
+        assertTrue(type0.admits(1, 10000, () -> false));
+
+        var type4 = new SourceType1SkillState.Profile(900002, 4, 0, 0, 1, 0);
+        assertFalse(type4.admits(10000, 10000, () -> false));
+        assertTrue(type4.admits(10000, 10000, () -> true));
+
+        var type6 = new SourceType1SkillState.Profile(900003, 6, 0, 0, 1, 0);
+        assertTrue(type6.admits(0, 10000, () -> false));
+
+        assertNull(SourceType1SkillState.profile(71285));
+        assertNull(SourceType1SkillState.profile(71296));
+        if (SourceSkillVisualTypes.visualTypeRaw(71284) == 1) {
+            var p71284 = SourceType1SkillState.profile(71284);
+            assertNotNull(p71284);
+            assertEquals(2, p71284.activationTypeRaw());
+            assertEquals(70, p71284.activationValueRaw());
+            assertEquals(1, p71284.battleModeRaw());
+        }
+        if (SourceSkillVisualTypes.visualTypeRaw(71224) == 1) {
+            var p71224 = SourceType1SkillState.profile(71224);
+            assertNotNull(p71224);
+            assertEquals(4, p71224.activationTypeRaw());
+            assertEquals(1, p71224.battleModeRaw());
+            var state = new SourceType1SkillState();
+            assertTrue(state.onSpOperation(List.of(0, 71224), 20000, 10000, 10000, () -> false).isEmpty());
+            var enter = state.onSpOperation(List.of(0, 71224), 20000, 10000, 10000, () -> true);
+            assertEquals(List.of(new SourceType1SkillState.Transition(1, 71224, 2)), enter);
+            var leave = state.onSpOperation(List.of(0, 71224), 20000, 10000, 10000, () -> false);
+            assertEquals(List.of(new SourceType1SkillState.Transition(1, 71224, 1)), leave);
+        }
+    }
 }

@@ -40,6 +40,7 @@ public class SourceBattleMatchController implements AutoCloseable {
     public record ReceivedSkill(int id, boolean linkedToCaster) {}
     private final Map<UUID, Map<Integer, ReceivedSkill>> receivedGroupSkills = new HashMap<>();
     private final Set<UUID> disadvantagedPilots = new java.util.HashSet<>();
+    private final Map<UUID, Boolean> observedDisadvantage = new HashMap<>();
     private boolean settled;
 
     protected SourceBattleMatchController(ServerLevel level, SourceBattleSession session) {
@@ -192,6 +193,15 @@ public class SourceBattleMatchController implements AutoCloseable {
         return session instanceof SourceDeathMatchSession
                 && participant.life().remainingBudgetWordRaw() == 0;
     }
+    public int roomModeRaw() { return session.roomModeRaw(); }
+
+    public boolean supportsForm(UnitEntity entity, String unitId) {
+        UUID pilot = pilotFor(entity);
+        var seat = pilot == null ? null : seats.get(pilot);
+        return seat != null && unitId != null && !unitId.isBlank()
+                && activeFormCarrier(pilot, unitId, seat.forms()) != null;
+    }
+
     /** Mode-specific outbound views run after the authoritative scene fence. */
     protected void publishState() {}
 
@@ -234,6 +244,18 @@ public class SourceBattleMatchController implements AutoCloseable {
         if (session.phase() == SourceBattleSession.Phase.RESULTS) {
             settle();
             return;
+        }
+        for (var seat : seats.values()) {
+            var entity = seat.entity();
+            if (!entity.isAlive() || entity.isSourceRespawning()) {
+                observedDisadvantage.remove(seat.pilotId());
+                continue;
+            }
+            boolean disadvantaged = admitDisadvantageSkill(entity);
+            Boolean previous = observedDisadvantage.put(seat.pilotId(), disadvantaged);
+            if (previous == null ? disadvantaged : previous != disadvantaged) {
+                entity.onSourceBattleDisadvantageChanged(this);
+            }
         }
         syncGroupSkills();
         for (var seat : seats.values()) {
@@ -357,6 +379,7 @@ public class SourceBattleMatchController implements AutoCloseable {
         activeGroupSkills.clear();
         receivedGroupSkills.clear();
         disadvantagedPilots.clear();
+        observedDisadvantage.clear();
         for (var seat : seats.values()) seat.entity().setSourceMatchCombatActive(this, false);
         discardOwnedProjectiles();
     }

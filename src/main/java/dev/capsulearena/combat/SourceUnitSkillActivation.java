@@ -99,7 +99,8 @@ public final class SourceUnitSkillActivation {
                 int id=Integer.parseInt(e.getKey());var p=e.getValue().getAsJsonObject();
                 if(id!=p.get("skillId").getAsInt())throw new IllegalStateException("skill activation identity drift");
                 int type = p.get("activationTypeRaw").getAsInt();
-                boolean battle = p.has("battleAdmissionKnown") && p.get("battleAdmissionKnown").getAsBoolean();
+                boolean battle = (p.has("battleAdmissionKnown") && p.get("battleAdmissionKnown").getAsBoolean())
+                        || (type == 4 && SourceSkillVisualTypes.visualTypeRaw(id) == 1);
                 if (battle && type != 4) throw new IllegalStateException("battle admission requires a type-4 skill");
                 result.put(id,new Profile(id,type,p.get("activationValueRaw").getAsInt(),
                         p.get("localAdmissionKnown").getAsBoolean(),battle));
