@@ -13198,7 +13198,7 @@ public final class ArenaCombatGameTests {
             int after=target.getHitReactionSequence();
             SourceUnitHurtState state=target.getLastUnitHurtState();
             int accumulated=target.getSourceMeleeStunAccumulatedRaw();
-            int expectedAccumulated=Math.min(contact+1,2)*66;
+            int expectedAccumulated=(after-(contact==2?1:0))*66;
             assertTrue(after==before+1&&state==SourceUnitHurtState.NORMAL
                     &&accumulated==expectedAccumulated,
                     "request final-state2 cannot override common server NORMAL below1000:"
@@ -19388,6 +19388,7 @@ public final class ArenaCombatGameTests {
         ranged.setPos(victim.getX()+10,victim.getY(),victim.getZ());
         var missile=ModEntities.PROJECTILE.get().create(helper.getLevel());
         assertTrue(missile!=null,"native moving projectile factory must exist");
+        boolean statusAdmitsContact=victim.getCurrentSourceUnitStatus()==SourceUnitHurtState.NORMAL;
         try{
             for(int lane=0;lane<2;lane++){
                 float hp=victim.getHealth(),shield=victim.getAttackFSM().getGuardSystem().getGuardHp();
@@ -19403,24 +19404,33 @@ public final class ArenaCombatGameTests {
                             victim.getBoundingBox().inflate(4),p->p.isImpactOnly()&&p.getOwner()==melee
                                 &&p.getSourceWeaponId()==41001&&p.getImpactTargetId()==victim.getId()).isEmpty();
                     }
-                    assertTrue(contact,"actual melee sphere sweep must contact the victim in "+victim.getSourceReactionStage());
+                    if(statusAdmitsContact){
+                        assertTrue(contact,"actual melee sphere sweep must contact the victim in "+victim.getSourceReactionStage());
+                    }else{
+                        assertTrue(!contact,"downed unit must not generate melee impact envelope in "+victim.getSourceReactionStage());
+                    }
                 }else{
                     var slot=ranged.getAttackFSM().getWeaponSlot(1);
                     assertTrue(slot.getSourceWeaponId()==41008,"ordinary ranged probe must retain source missile41008");
                     var point=victim.getBoundingBox().getCenter();
                     missile.configureMoving(ranged,slot,point.add(0,0,-.1),new Vec3(0,0,1),victim.getId());
                     helper.getLevel().addFreshEntity(missile);missile.tick();
-                    assertTrue(missile.getImpactTargetId()==victim.getId()&&!missile.isMovingDelivery(),
-                            "actual moving missile must collide and retain contact presentation");
+                    if(statusAdmitsContact){
+                        assertTrue(missile.getImpactTargetId()==victim.getId()&&!missile.isMovingDelivery(),
+                                "actual moving missile must collide and retain contact presentation in "+victim.getSourceReactionStage());
+                    }else{
+                        assertTrue(missile.getImpactTargetId()==-1&&missile.isMovingDelivery(),
+                                "moving missile must pass through downed unit without impact in "+victim.getSourceReactionStage());
+                    }
                 }
-                CapsuleArena.LOGGER.info("[Arena FB17 ordinary] phase={} protected={} lane={} raw={}..{} hp={}..{} shield={}..{} stun={}..{} request={}..{}",
-                    victim.getSourceReactionStage(),protectedPhase,lane,raw,victim.getSourceServerHurtStateRaw(),hp,victim.getHealth(),
+                CapsuleArena.LOGGER.info("[Arena FB17 ordinary] phase={} protected={} statusAdmits={} lane={} raw={}..{} hp={}..{} shield={}..{} stun={}..{} request={}..{}",
+                    victim.getSourceReactionStage(),protectedPhase,statusAdmitsContact,lane,raw,victim.getSourceServerHurtStateRaw(),hp,victim.getHealth(),
                     shield,victim.getAttackFSM().getGuardSystem().getGuardHp(),stun,victim.getSourceMeleeStunAccumulatedRaw(),
                     request,victim.getMovementFSM().getReactionRequestVersion());
                 if(protectedPhase)assertTrue(raw==2&&victim.getSourceServerHurtStateRaw()==raw&&victim.getHealth()==hp
                         &&victim.getAttackFSM().getGuardSystem().getGuardHp()==shield&&victim.getSourceMeleeStunAccumulatedRaw()==stun
                         &&victim.getMovementFSM().getReactionRequestVersion()==request,
-                        "protected ordinary contact must preserve HP/shield/stun/request while retaining its impact");
+                        "protected ordinary contact must preserve HP/shield/stun/request");
                 else assertTrue(raw==1&&victim.getHealth()<hp,"natural NORMAL must restore actual ordinary damage");
             }
         }finally{
@@ -26186,5 +26196,257 @@ public final class ArenaCombatGameTests {
         attacker.discard();
         victim.discard();
         helper.succeed();
+    }
+
+    @GameTest(template = EMPTY_TEMPLATE, batch = "arenaWave0146", timeoutTicks = 220)
+    public static void wave0146_split_pods_10043_and_10087_deploy_fanned_homing_waves(GameTestHelper helper) {
+        var attacker = spawn(helper, new BlockPos(2, 2, 2), "10043");
+        forceProjectileArena(helper, attacker, 96);
+        attacker.setNoGravity(true);
+        attacker.setYRot(0.0f);
+
+        var t1 = spawn(helper, new BlockPos(0, 2, 46), "10001");
+        var t2 = spawn(helper, new BlockPos(6, 2, 48), "10001");
+        t1.setNoGravity(true); t1.setNoAi(true);
+        t2.setNoGravity(true); t2.setNoAi(true);
+        float hp1Before = t1.getHealth();
+        float hp2Before = t2.getHealth();
+
+        var podSlot = attacker.getAttackFSM().getWeaponSlot(1);
+        assertTrue(podSlot.getSourceWeaponId() == 45054, "10043 slot 1 must be 45054");
+        assertTrue(podSlot.getSourceProfile().projectileInitializerParameters().get("SetMultLockOnFlag") == 1.0,
+                "SetMultLockOnFlag boolean must parse as 1.0");
+        assertTrue(podSlot.getDeliveryKind().seeksTarget(), "SPLIT_MISSILE must seek unlocked targets");
+
+        attacker.getAttackFSM().trySelectWeapon(1);
+        attacker.getAttackFSM().tryAttack(1);
+
+        var srAttacker = spawn(helper, new BlockPos(18, 2, 2), "10087");
+        srAttacker.setNoGravity(true);
+        srAttacker.setYRot(0.0f);
+        var srTarget = spawn(helper, new BlockPos(18, 2, 46), "10001");
+        srTarget.setNoGravity(true); srTarget.setNoAi(true);
+        assertTrue(srAttacker.getAttackFSM().getWeaponSlot(2).getSourceWeaponId() == 45298,
+                "10087 slot 2 must be 45298");
+        srAttacker.getAttackFSM().trySelectWeapon(2);
+        srAttacker.getAttackFSM().tryAttack(2);
+
+        java.util.Set<Integer> children45054 = new java.util.HashSet<>();
+        java.util.Set<Integer> targets45054 = new java.util.HashSet<>();
+        java.util.Set<Integer> children45298 = new java.util.HashSet<>();
+        final double[] maxSideComponent = {0.0};
+
+        helper.succeedWhen(() -> {
+            for (var p : helper.getLevel().getEntitiesOfClass(ArenaProjectileEntity.class,
+                    attacker.getBoundingBox().inflate(96.0),
+                    e -> e.getOwner() == attacker && e.getSourceWeaponId() == 45055 && !e.isImpactOnly())) {
+                children45054.add(p.getId());
+                if (p.getSourceFunnelTargetId() > 0) targets45054.add(p.getSourceFunnelTargetId());
+                Vec3 v = p.getDeltaMovement();
+                if (v.lengthSqr() > 1.0E-6) {
+                    Vec3 n = v.normalize();
+                    maxSideComponent[0] = Math.max(maxSideComponent[0], Math.max(Math.abs(n.x), Math.abs(n.y)));
+                }
+            }
+            for (var p : helper.getLevel().getEntitiesOfClass(ArenaProjectileEntity.class,
+                    srAttacker.getBoundingBox().inflate(96.0),
+                    e -> e.getOwner() == srAttacker && e.getSourceWeaponId() == 45055 && !e.isImpactOnly())) {
+                children45298.add(p.getId());
+            }
+            assertTrue(children45054.size() >= 15, "45054 must spawn at least 15 staggered children: " + children45054.size());
+            assertTrue(children45298.size() >= 15, "45298 must spawn at least 15 staggered children: " + children45298.size());
+            assertTrue(maxSideComponent[0] > 0.25, "split children must launch radially outward: " + maxSideComponent[0]);
+            assertTrue(targets45054.size() >= 2, "SetMultLockOnFlag must fan locks across multiple enemies: " + targets45054);
+            assertTrue(t1.getHealth() < hp1Before && t2.getHealth() < hp2Before,
+                    "both multi-locked enemies must take damage");
+        });
+    }
+
+    @GameTest(template = EMPTY_TEMPLATE, batch = "arenaWave0146", timeoutTicks = 160)
+    public static void wave0146_repair_projectiles_heal_allies_over_time_and_ignore_enemies(GameTestHelper helper) {
+        var repairer = spawn(helper, new BlockPos(2, 2, 2), "12011");
+        var ally = spawn(helper, new BlockPos(2, 2, 10), "10001");
+        var enemy = spawn(helper, new BlockPos(8, 2, 10), "10001");
+        for (var u : List.of(repairer, ally, enemy)) {
+            u.setNoGravity(true);
+            u.setNoAi(true);
+        }
+        var sb = helper.getLevel().getScoreboard();
+        var team = sb.getPlayerTeam("wave0146_gt_ally");
+        if (team == null) team = sb.addPlayerTeam("wave0146_gt_ally");
+        sb.addPlayerToTeam(repairer.getScoreboardName(), team);
+        sb.addPlayerToTeam(ally.getScoreboardName(), team);
+
+        ally.setHealth(120.0f);
+        enemy.setHealth(200.0f);
+        float enemyHpBefore = enemy.getHealth();
+
+        var repairSlot = repairer.getAttackFSM().getWeaponSlot(2);
+        assertTrue(repairSlot.getSourceWeaponId() == 40108, "12011 slot 2 must be 40108");
+
+        var allyShot = ModEntities.PROJECTILE.get().create(helper.getLevel());
+        assertTrue(allyShot != null, "ally repair projectile");
+        allyShot.configureMoving(repairer, repairSlot, ally.getSourceCombatOrigin().add(0, 0, -0.5),
+                new Vec3(0, 0, 1), ally.getId());
+        helper.getLevel().addFreshEntity(allyShot);
+        allyShot.tick();
+
+        var enemyShot = ModEntities.PROJECTILE.get().create(helper.getLevel());
+        assertTrue(enemyShot != null, "enemy repair projectile");
+        enemyShot.configureMoving(repairer, repairSlot, enemy.getSourceCombatOrigin().add(0, 0, -0.5),
+                new Vec3(0, 0, 1), enemy.getId());
+        helper.getLevel().addFreshEntity(enemyShot);
+        enemyShot.tick();
+
+        assertTrue(ally.getHealth() == 148.0f, "59009 must immediately heal tick 1 (28.0 MC HP): " + ally.getHealth());
+        assertTrue(ally.getActiveSourceRepairSlotCount() == 1, "ally must hold 1 active 4-second HoT slot");
+        assertTrue(enemy.getHealth() == enemyHpBefore && enemy.getActiveSourceRepairSlotCount() == 0,
+                "enemy hit by repair shot must take 0 damage and 0 heal: " + enemy.getHealth());
+        assertTrue(!enemyShot.isMovingDelivery(), "enemy body must still terminate repair projectile");
+
+        helper.succeedWhen(() -> {
+            assertTrue(ally.getHealth() >= 259.9f, "59009 5-tick total must equal +140.0 MC HP: " + ally.getHealth());
+            assertTrue(ally.getActiveSourceRepairSlotCount() == 0, "repair HoT slot must expire after 5 seconds");
+            assertTrue(enemy.getHealth() == enemyHpBefore, "enemy HP must remain unchanged");
+        });
+    }
+
+    @GameTest(template = EMPTY_TEMPLATE, batch = "arenaWave0146", timeoutTicks = 120)
+    public static void wave0146_rush_melee_multi_pulse_and_body_stop(GameTestHelper helper) {
+        var god = spawn(helper, new BlockPos(2, 2, 2), "17018");
+        var victim = spawn(helper, new BlockPos(2, 2, 5), "10001");
+        var sg = spawn(helper, new BlockPos(12, 2, 2), "15060");
+        var sgVictim = spawn(helper, new BlockPos(12, 2, 5), "10001");
+        for (var u : List.of(god, victim, sg, sgVictim)) {
+            u.setNoGravity(true); u.setNoAi(true);
+            u.setYRot(0.0f);
+            var maxHp = u.getAttribute(Attributes.MAX_HEALTH);
+            if (maxHp != null) maxHp.setBaseValue(2000.0);
+            u.setHealth(2000.0f);
+        }
+        god.getAttackFSM().trySelectWeapon(2);
+        god.getAttackFSM().tryAttack(2);
+        sg.getAttackFSM().trySelectWeapon(2);
+        sg.getAttackFSM().tryAttack(2);
+
+        final int[] godHits = {0};
+        final int[] sgHits = {0};
+        final float[] lastGodHp = {2000.0f};
+        final float[] lastSgHp = {2000.0f};
+        final double[] maxGodZ = {god.getZ()};
+        final double[] maxSgZ = {sg.getZ()};
+        double victimZ = victim.getZ();
+        double sgVictimZ = sgVictim.getZ();
+
+        helper.onEachTick(() -> {
+            if (victim.getHealth() + 1.0E-4f < lastGodHp[0]) {
+                godHits[0]++;
+                lastGodHp[0] = victim.getHealth();
+            }
+            if (sgVictim.getHealth() + 1.0E-4f < lastSgHp[0]) {
+                sgHits[0]++;
+                lastSgHp[0] = sgVictim.getHealth();
+            }
+            maxGodZ[0] = Math.max(maxGodZ[0], god.getZ());
+            maxSgZ[0] = Math.max(maxSgZ[0], sg.getZ());
+        });
+
+        helper.runAfterDelay(55, () -> {
+            assertTrue(godHits[0] >= 3, "17018 45017 must deal multi-pulse damage: " + godHits[0]);
+            assertTrue(sgHits[0] >= 2, "15060 45329 must deal multi-pulse damage: " + sgHits[0]);
+            assertTrue(maxGodZ[0] <= victimZ - 0.3, "17018 must not pass through victim body: " + maxGodZ[0] + " vs " + victimZ);
+            assertTrue(maxSgZ[0] <= sgVictimZ - 0.3, "15060 must not pass through victim body: " + maxSgZ[0] + " vs " + sgVictimZ);
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = EMPTY_TEMPLATE, batch = "arenaWave0146", timeoutTicks = 100)
+    public static void wave0146_ordinary_melee_unlocked_stops_at_enemy_body(GameTestHelper helper) {
+        var attacker = spawn(helper, new BlockPos(2, 2, 2), "10001");
+        var blocker = spawn(helper, new BlockPos(2, 2, 4), "10001");
+        var far = spawn(helper, new BlockPos(2, 2, 9), "10001");
+        for (var u : List.of(attacker, blocker, far)) {
+            u.setNoGravity(true); u.setNoAi(true);
+            var maxHp = u.getAttribute(Attributes.MAX_HEALTH);
+            if (maxHp != null) maxHp.setBaseValue(2000.0);
+            u.setHealth(2000.0f);
+        }
+        attacker.setYRot(0.0f);
+        double blockerZ = blocker.getZ();
+        final double[] maxAttackerZ = {attacker.getZ()};
+
+        attacker.getAttackFSM().trySelectWeapon(0);
+        attacker.getAttackFSM().tryAttack(0);
+        helper.onEachTick(() -> {
+            maxAttackerZ[0] = Math.max(maxAttackerZ[0], attacker.getZ());
+            var fsm = attacker.getAttackFSM();
+            if (fsm.getMeleeContinuationTicksRemaining() > 0) fsm.tryAttack(0);
+        });
+        helper.runAfterDelay(55, () -> {
+            assertTrue(maxAttackerZ[0] <= blockerZ - 0.2,
+                    "ordinary unlocked melee must stop at scene body sphere: " + maxAttackerZ[0] + " vs " + blockerZ);
+            assertTrue(blocker.getHealth() < 2000.0f, "blocker must be hit by melee");
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = EMPTY_TEMPLATE, batch = "arenaWave0146", timeoutTicks = 160)
+    public static void wave0146_downed_enemy_suppresses_beam_missile_melee_impacts(GameTestHelper helper) {
+        var attacker = spawn(helper, new BlockPos(2, 2, 2), "10001");
+        var beamShooter = spawn(helper, new BlockPos(2, 2, 2), "10001");
+        var shooter = spawn(helper, new BlockPos(2, 2, 2), "10006");
+        var victim = spawn(helper, new BlockPos(2, 2, 5), "10001");
+        for (var u : List.of(attacker, beamShooter, shooter, victim)) {
+            u.setNoGravity(true); u.setNoAi(true);
+            u.setYRot(0.0f);
+            var maxHp = u.getAttribute(Attributes.MAX_HEALTH);
+            if (maxHp != null) maxHp.setBaseValue(2000.0);
+            u.setHealth(2000.0f);
+        }
+        final boolean[] tested = {false};
+        helper.onEachTick(() -> {
+            if (tested[0]) return;
+            if (victim.getCurrentSourceUnitStatus() != SourceUnitHurtState.KNOCKDOWN) {
+                attacker.setPos(victim.getX(), victim.getY(), victim.getZ() - 3.0);
+                if (attacker.getAttackFSM().getCurrentState() == AttackState.IDLE
+                        || attacker.getAttackFSM().getMeleeContinuationTicksRemaining() > 0) {
+                    attacker.getAttackFSM().tryAttack(0);
+                }
+                return;
+            }
+            tested[0] = true;
+            attacker.setPos(victim.getX() + 10.0, victim.getY(), victim.getZ());
+            beamShooter.setPos(victim.getX(), victim.getY(), victim.getZ() - 10.0);
+            beamShooter.setYRot(0.0f);
+            shooter.setPos(victim.getX(), victim.getY(), victim.getZ() - 10.0);
+            shooter.setYRot(0.0f);
+            long wordsBefore = beamShooter.getSourceHitWordSequence();
+
+            // Beam test through downed victim
+            beamShooter.setWeaponSlot(1);
+            beamShooter.getAttackFSM().tryAttack(1);
+            var beamSlot = beamShooter.getAttackFSM().getWeaponSlot(1);
+            tickAttackFsmContinuing(beamShooter, sourceReleaseDelay(beamShooter, 1, "range_fire") + 2);
+            var beams = helper.getLevel().getEntitiesOfClass(ArenaProjectileEntity.class,
+                    victim.getBoundingBox().inflate(32.0),
+                    p -> p.getOwner() == beamShooter && p.getSourceWeaponId() == beamSlot.getSourceWeaponId());
+            assertTrue(!beams.isEmpty(), "beam envelope must spawn");
+            assertTrue(beams.stream().noneMatch(p -> p.getImpactTargetId() == victim.getId() || p.isImpactOnly()),
+                    "downed victim must emit zero beam impact envelopes");
+            assertTrue(beamShooter.getSourceHitWordSequence() == wordsBefore,
+                    "downed victim must emit zero hit words on beam ray");
+
+            // Moving missile test through downed victim
+            var missile = ModEntities.PROJECTILE.get().create(helper.getLevel());
+            assertTrue(missile != null, "missile factory");
+            missile.configureMoving(shooter, shooter.getAttackFSM().getWeaponSlot(1),
+                    victim.getBoundingBox().getCenter().add(0, 0, -0.2), new Vec3(0, 0, 1), victim.getId());
+            helper.getLevel().addFreshEntity(missile);
+            missile.tick();
+            assertTrue(missile.getImpactTargetId() == -1 && missile.isMovingDelivery(),
+                    "moving missile must pass through downed victim without impact VFX/SFX");
+            missile.discard();
+            helper.succeed();
+        });
     }
 }

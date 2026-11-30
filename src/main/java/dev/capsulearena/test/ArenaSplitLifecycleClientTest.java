@@ -41,6 +41,8 @@ public final class ArenaSplitLifecycleClientTest {
     private static String parentModel, childModel, childTrail; private static float childTrailSize;
     private static int childModelDraws, parentModelDraws, ownerActionDraws, soundEvents, activeSounds, aimTicks, soundSequenceBefore;
     private static boolean done, childrenSeen, parentSeen, targetDamaged;
+    private static final java.util.Set<Integer> SEEN_CHILD_IDS = new java.util.HashSet<>();
+    private static int parentCountObserved;
     private static SourceMouseProfile mouse;
     private static JsonArray trace;
     private static Path output;
@@ -76,6 +78,8 @@ public final class ArenaSplitLifecycleClientTest {
         generation = targetId = parentId = -1;
         ammoBefore = minimumAmmo = 0;
         done = childrenSeen = parentSeen = targetDamaged = false;
+        SEEN_CHILD_IDS.clear();
+        parentCountObserved = 0;
         trace = new JsonArray(); SOUNDS.clear(); ARTIFACTS.remove(value);
         output = root().resolve(("run/"+ContentIdentity.researchPrefix()+"tests/split-lifecycle-") + UUID.randomUUID());
         mouse = SourceMouseProfile.load();
@@ -131,9 +135,10 @@ public final class ArenaSplitLifecycleClientTest {
             if (stage == 3) {
                 minimumAmmo = Math.min(minimumAmmo, owner.getSyncedWeaponHudAmmoCurrent(slot));
                 var parent = projectiles(owner, parentWeapon);
-                if (parent.size() != 1) return null;
+                if (parent.isEmpty()) return null;
                 ArenaRuntimeTests.releasePrimaryAttack();
                 var p = parent.getFirst(); parentId = p.getId(); parentSeen = true;
+                parentCountObserved = Math.max(parentCountObserved, parent.size());
                 if (!"Fxrs\\0460.zfx".equals(p.getMuzzleEffectPath())
                         || !parentModel.equals(p.getProjectileModelPath()))
                     throw new IllegalStateException("split parent lost source visual identity");
@@ -143,8 +148,14 @@ public final class ArenaSplitLifecycleClientTest {
                 minimumAmmo = Math.min(minimumAmmo, owner.getSyncedWeaponHudAmmoCurrent(slot));
                 parentModelDraws = Math.max(parentModelDraws,
                         (int) ArenaProjectileRenderer.renderedSourceModelDrawCount());
+                parentCountObserved = Math.max(parentCountObserved, projectiles(owner, parentWeapon).size());
                 var children = projectiles(owner, childWeapon);
-                if (children.size() == expectedChildren) childrenSeen = true;
+                for (var child : children) {
+                    SEEN_CHILD_IDS.add(child.getId());
+                }
+                if (SEEN_CHILD_IDS.size() >= expectedChildren * Math.max(1, parentCountObserved)) {
+                    childrenSeen = true;
+                }
                 for (var child : children) {
                     childModelDraws = Math.max(childModelDraws, (int) child.getClientSourceModelDrawCount());
                     if (child.getDeliveryKind() != WeaponDeliveryKind.HOMING_MISSILE

@@ -1886,9 +1886,13 @@ public final class UnitDefinition {
         if (!object.has(key) || !object.get(key).isJsonObject()) return Map.of();
         Map<String, Double> result = new LinkedHashMap<>();
         for (Map.Entry<String, JsonElement> entry : object.getAsJsonObject(key).entrySet()) {
-            if (entry.getValue().isJsonPrimitive()
-                    && entry.getValue().getAsJsonPrimitive().isNumber()) {
-                result.put(entry.getKey(), entry.getValue().getAsDouble());
+            if (entry.getValue().isJsonPrimitive()) {
+                var prim = entry.getValue().getAsJsonPrimitive();
+                if (prim.isNumber()) {
+                    result.put(entry.getKey(), prim.getAsDouble());
+                } else if (prim.isBoolean()) {
+                    result.put(entry.getKey(), prim.getAsBoolean() ? 1.0 : 0.0);
+                }
             }
         }
         return result;

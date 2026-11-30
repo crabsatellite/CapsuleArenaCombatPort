@@ -266,6 +266,10 @@ public final class ArenaProjectileEntity extends Projectile {
             SynchedEntityData.defineId(ArenaProjectileEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> HIT_TYPE_RAW =
             SynchedEntityData.defineId(ArenaProjectileEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> SOURCE_ATTACK_STYLE_RAW =
+            SynchedEntityData.defineId(ArenaProjectileEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> SOURCE_SPECIAL_FEATURE_ID =
+            SynchedEntityData.defineId(ArenaProjectileEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<String> DELIVERY_KIND =
             SynchedEntityData.defineId(ArenaProjectileEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Float> WIDTH =
@@ -512,8 +516,13 @@ public final class ArenaProjectileEntity extends Projectile {
         if (candidate.getVehicle() instanceof UnitEntity) {
             return false;
         }
-        if (getOwner() instanceof UnitEntity owner && !owner.acceptsSourceCombatTarget(candidate)) {
-            return false;
+        if (getOwner() instanceof UnitEntity owner) {
+            if (isSourceRepairProjectile()) {
+                return owner.acceptsSourceRepairContact(candidate) && super.canHitEntity(candidate);
+            }
+            if (!owner.acceptsSourceHitTarget(candidate)) {
+                return false;
+            }
         }
         return super.canHitEntity(candidate);
     }
@@ -560,6 +569,8 @@ public final class ArenaProjectileEntity extends Projectile {
         builder.define(DYNAMIC_SPEED_ADD_RAW, 0);
         builder.define(EFFECTIVE_SPEED_RATE_RAW, 0);
         builder.define(HIT_TYPE_RAW, -1);
+        builder.define(SOURCE_ATTACK_STYLE_RAW, 0);
+        builder.define(SOURCE_SPECIAL_FEATURE_ID, 0);
         builder.define(DELIVERY_KIND, WeaponDeliveryKind.UNRESOLVED.getId());
         builder.define(WIDTH, 0.08f);
         builder.define(SOURCE_COLLISION_WIDTH_RAW, 0.0f);
@@ -826,6 +837,8 @@ public final class ArenaProjectileEntity extends Projectile {
                 slot.getSourceProfile().projectileVisualLifetimeMsRaw(),
                 slot.getSourceProfile().projectileVisualFlag42Raw(),
                 slot.getSourceProfile().projectileVisualFlag43Raw());
+        entityData.set(SOURCE_ATTACK_STYLE_RAW, slot.getSourceProfile().attackStyleRaw());
+        entityData.set(SOURCE_SPECIAL_FEATURE_ID, slot.getSourceProfile().specialFeatureId());
         int speedAddRaw = sourceProjectileSpeedAddRaw(
                 owner, slot.getSourceProfile().attackStyleRaw(),
                 slot.getSourceProfile().rangeTypeRaw());
@@ -847,10 +860,16 @@ public final class ArenaProjectileEntity extends Projectile {
             configureSourceFunnelProfile(slot.getSourceWeaponId(), direction, targetId);
         }
         if (slot.getDeliveryKind() == WeaponDeliveryKind.SPLIT_MISSILE) {
+            var splitParams = slot.getSourceProfile().projectileInitializerParameters();
             splitSubWeapon = slot.getSourceProfile().projectileSubWeapon();
             splitSubWeaponCount = initializerInt(slot, "SetSubWeaponNum");
+            splitDiffuseRaw = initializerDiffuseRaw(splitParams);
+            splitMultiLockOn = initializerInt(splitParams, "SetHomingMode") != 0
+                    || initializerInt(splitParams, "SetMultLockOnFlag") != 0;
+            splitDeployment = dev.capsulearena.combat.SourceSplitMissileRuntime.resolveDeployment(
+                    slot.getSourceProfile().projectileModelPath(), splitSubWeaponCount);
             int maxLengthRaw = initializerInt(slot, "SetMaxLength");
-            if (splitSubWeapon.isResolved() && splitSubWeaponCount > 0 && maxLengthRaw > 0) {
+            if (maxLengthRaw > 0) {
                 splitAtTravel = ArenaCombatSpatialAdapter.toMinecraftRange(maxLengthRaw);
             } else {
                 CapsuleArena.LOGGER.error(
@@ -965,6 +984,12 @@ public final class ArenaProjectileEntity extends Projectile {
     private int initializerInt(WeaponSlot slot, String key) {
         Double value = slot.getSourceProfile().projectileInitializerParameters().get(key);
         return value != null ? (int) Math.round(value) : 0;
+    }
+
+    private static int initializerDiffuseRaw(java.util.Map<String, Double> parameters) {
+        return parameters != null && parameters.containsKey("SetDiffuse")
+                ? initializerInt(parameters, "SetDiffuse")
+                : 10;
     }
 
     private static int initializerInt(java.util.Map<String, Double> parameters,
@@ -1180,6 +1205,8 @@ public final class ArenaProjectileEntity extends Projectile {
                 profile.projectileTexturePath(), profile.projectileVisualScaleRaw(),
                 profile.projectileVisualLifetimeMsRaw(), profile.projectileVisualFlag42Raw(),
                 profile.projectileVisualFlag43Raw());
+        entityData.set(SOURCE_ATTACK_STYLE_RAW, profile.attackStyleRaw());
+        entityData.set(SOURCE_SPECIAL_FEATURE_ID, 0);
         applySourceMissileModelProfile(profile.weaponId());
         float range = Math.max(1.0f,
                 ArenaCombatSpatialAdapter.toMinecraftRange(profile.rangeRaw()));
@@ -1219,6 +1246,8 @@ public final class ArenaProjectileEntity extends Projectile {
         entityData.set(SOURCE_WEAPON_ID, sourceWeaponId);
         setSourceCombatItemOrigin(0, 0, 0);
         entityData.set(HIT_TYPE_RAW, hitType.getSourceRaw());
+        entityData.set(SOURCE_ATTACK_STYLE_RAW, 0);
+        entityData.set(SOURCE_SPECIAL_FEATURE_ID, 0);
         entityData.set(DELIVERY_KIND, deliveryKind.getId());
         entityData.set(PACKET_DAMAGE, packetDamage);
         entityData.set(KNOCKBACK_RAW, knockbackRaw);
@@ -1749,10 +1778,17 @@ public final class ArenaProjectileEntity extends Projectile {
              slotIndex++) {
             WeaponSlot slot = owner.getAttackFSM().getWeaponSlot(slotIndex);
             if (slot == null || slot.getSourceWeaponId() != getSourceWeaponId()) continue;
+            var splitParams = slot.getSourceProfile().projectileInitializerParameters();
             splitSubWeapon = slot.getSourceProfile().projectileSubWeapon();
             if (splitSubWeaponCount <= 0) {
                 splitSubWeaponCount = initializerInt(slot, "SetSubWeaponNum");
             }
+            splitDiffuseRaw = initializerDiffuseRaw(splitParams);
+            splitMultiLockOn = initializerInt(splitParams, "SetHomingMode") != 0
+                    || initializerInt(splitParams, "SetMultLockOnFlag") != 0;
+            splitDeployment = dev.capsulearena.combat.SourceSplitMissileRuntime.resolveDeployment(
+                    slot.getSourceProfile().projectileModelPath(),
+                    Math.max(1, splitSubWeaponCount));
             if (!Float.isFinite(splitAtTravel) || splitAtTravel <= 0.0f) {
                 int maxLengthRaw = initializerInt(slot, "SetMaxLength");
                 splitAtTravel = maxLengthRaw > 0
@@ -1843,7 +1879,9 @@ public final class ArenaProjectileEntity extends Projectile {
     private void spawnSplitChild(int index, boolean sourceDeployment) {
         List<net.minecraft.world.entity.LivingEntity> targets = new ArrayList<>();
         net.minecraft.world.entity.Entity locked = level().getEntity(entityData.get(TARGET_ID));
-        if (locked instanceof net.minecraft.world.entity.LivingEntity living && living.isAlive()) {
+        boolean itemSplit = isSourceCombatItemProjectile();
+        if (locked instanceof net.minecraft.world.entity.LivingEntity living && living.isAlive()
+                && (itemSplit || !(getOwner() instanceof UnitEntity o) || o.acceptsSourceHitTarget(living))) {
             targets.add(living);
         }
         if (splitMultiLockOn && getOwner() instanceof UnitEntity owner) {
@@ -1854,41 +1892,78 @@ public final class ArenaProjectileEntity extends Projectile {
                     getBoundingBox().inflate(searchRange),
                     candidate -> candidate != owner && candidate.isAlive()
                             && candidate != owner.getControllingPassenger()
-                            && !targets.contains(candidate))) {
+                            && !targets.contains(candidate)
+                            && (itemSplit || (owner.acceptsSourceHitTarget(candidate)
+                                    && owner.isSourceSplitMultiLockCandidate(candidate))))) {
                 targets.add(candidate);
             }
         }
 
-        Vec3 retainedDirection = getBeamEnd().subtract(position());
+        Vec3 modelForward = entityData.get(SOURCE_MODEL_BASIS_READY)
+                ? getSourceModelForward() : Vec3.ZERO;
+        Vec3 retainedDirection = position().subtract(getBeamEnd());
         Vec3 baseDirection = getDeltaMovement().lengthSqr() > 1.0E-8
                 ? getDeltaMovement().normalize()
+                : modelForward.lengthSqr() > 1.0E-8
+                ? modelForward.normalize()
                 : retainedDirection.lengthSqr() > 1.0E-8
                 ? retainedDirection.normalize() : new Vec3(0, 0, 1);
         net.minecraft.world.entity.LivingEntity target = targets.isEmpty()
                 ? null : targets.get(index % targets.size());
-        Vec3 direction = target != null
-                ? target.getBoundingBox().getCenter().subtract(position())
-                : baseDirection;
+        Vec3 spawnPosition = position();
+        Vec3 direction;
         boolean terminalFallback = sourceDeployment
                 && index >= splitDeployment.launches().size();
-        if (terminalFallback && splitDiffuseRaw > 0
-                && getOwner() instanceof UnitEntity owner) {
-            int half = -(splitDiffuseRaw / 2);
-            direction = new Vec3(
-                    baseDirection.x + owner.nextSourceSplitDiffuseRaw(
-                            splitDiffuseRaw, half) * 0.03,
-                    baseDirection.y + owner.nextSourceSplitDiffuseRaw(
-                            splitDiffuseRaw, half) * 0.03,
-                    baseDirection.z + owner.nextSourceSplitDiffuseRaw(
-                            splitDiffuseRaw, half) * 0.03).normalize();
+        if (!itemSplit && sourceDeployment) {
+            String nodeName = String.format(java.util.Locale.ROOT, "missile_%02d", index + 1);
+            int launchFrame = sourceDeployment && index < splitDeployment.launches().size()
+                    ? splitDeployment.launches().get(index).frame() : 0;
+            var nodePose = dev.capsulearena.combat.SourceSplitMissileRuntime.sampleNodePose(
+                    getProjectileModelPath(), nodeName, launchFrame);
+            if (nodePose != null) {
+                var worldLaunch = dev.capsulearena.combat.SourceSplitMissileRuntime.transformToWorld(
+                        nodePose, position(), baseDirection, getProjectileScaleRaw());
+                spawnPosition = worldLaunch.position();
+                direction = worldLaunch.direction();
+            } else if (splitDiffuseRaw > 0 && getOwner() instanceof UnitEntity owner) {
+                int half = -(splitDiffuseRaw / 2);
+                direction = new Vec3(
+                        baseDirection.x + owner.nextSourceSplitDiffuseRaw(
+                                splitDiffuseRaw, half) * 0.03,
+                        baseDirection.y + owner.nextSourceSplitDiffuseRaw(
+                                splitDiffuseRaw, half) * 0.03,
+                        baseDirection.z + owner.nextSourceSplitDiffuseRaw(
+                                splitDiffuseRaw, half) * 0.03).normalize();
+            } else {
+                direction = baseDirection;
+            }
+        } else {
+            direction = target != null
+                    ? target.getBoundingBox().getCenter().subtract(position())
+                    : baseDirection;
+            if (terminalFallback && splitDiffuseRaw > 0
+                    && getOwner() instanceof UnitEntity owner) {
+                int half = -(splitDiffuseRaw / 2);
+                direction = new Vec3(
+                        baseDirection.x + owner.nextSourceSplitDiffuseRaw(
+                                splitDiffuseRaw, half) * 0.03,
+                        baseDirection.y + owner.nextSourceSplitDiffuseRaw(
+                                splitDiffuseRaw, half) * 0.03,
+                        baseDirection.z + owner.nextSourceSplitDiffuseRaw(
+                                splitDiffuseRaw, half) * 0.03).normalize();
+            }
         }
         ArenaProjectileEntity child = dev.capsulearena.ModEntities.PROJECTILE.get().create(level());
         if (child == null || !(getOwner() instanceof net.minecraft.world.entity.LivingEntity owner)) {
+            if (sourceDeployment) {
+                entityData.set(SPLIT_LAUNCHED_COUNT,
+                        Math.max(entityData.get(SPLIT_LAUNCHED_COUNT), index + 1));
+            }
             return;
         }
         int childTargetId = target != null
-                ? target.getId() : entityData.get(TARGET_ID);
-        child.configureFromSubWeapon(owner, splitSubWeapon, position(), direction,
+                ? target.getId() : (itemSplit ? entityData.get(TARGET_ID) : -1);
+        child.configureFromSubWeapon(owner, splitSubWeapon, spawnPosition, direction,
                 childTargetId);
         if (isSourceCombatItemProjectile()) {
             child.setSourceCombatItemOrigin(getSourceCombatItemId(),
@@ -1898,9 +1973,12 @@ public final class ArenaProjectileEntity extends Projectile {
             child.setOrdinaryShotKey(new dev.capsulearena.combat.OrdinaryShotKey(birth.ownerUuid(),child.getUUID(),
                     birth.actionSequence(),child.getSourceWeaponId(),index,dev.capsulearena.combat.OrdinaryShotKey.Origin.DELIVERY));
         }
-        if (level().addFreshEntity(child)) {
+        boolean added = level().addFreshEntity(child);
+        if (added || sourceDeployment) {
             entityData.set(SPLIT_LAUNCHED_COUNT,
-                    entityData.get(SPLIT_LAUNCHED_COUNT) + 1);
+                    sourceDeployment
+                            ? Math.max(entityData.get(SPLIT_LAUNCHED_COUNT), index + 1)
+                            : entityData.get(SPLIT_LAUNCHED_COUNT) + 1);
         }
         CapsuleArena.LOGGER.info(
                 "[Arena projectile] split-child parent={} weapon={} subWeapon={} index={} sourceNode={} fallbackSpread={} target={} launched={}",
@@ -3190,12 +3268,27 @@ public final class ArenaProjectileEntity extends Projectile {
             return;
         }
         if (!level().isClientSide && getOwner() instanceof UnitEntity owner
-                && !damageApplied
-                && result.getEntity() instanceof net.minecraft.world.entity.LivingEntity target) {
-            // Only the direct living collision owns this visual contact. Splash
-            // recipients keep independent keys, not a terrain blast's last victim.
-            setOrdinaryContactKey(applyOwnedSourceHit(owner, target),target);
-            damageApplied = true;
+                && !damageApplied) {
+            if (isSourceRepairProjectile()) {
+                net.minecraft.world.entity.LivingEntity repairLiving =
+                        result.getEntity() instanceof net.minecraft.world.entity.LivingEntity living
+                                ? living : null;
+                var repairContact = repairLiving != null ? beginOrdinaryContact(repairLiving) : null;
+                owner.applySourceRepairProjectileContact(
+                        result.getEntity(),
+                        getSourceWeaponId(),
+                        entityData.get(SOURCE_SPECIAL_FEATURE_ID),
+                        repairContact);
+                if (repairContact != null && repairLiving != null) {
+                    setOrdinaryContactKey(repairContact, repairLiving);
+                }
+                damageApplied = true;
+            } else if (result.getEntity() instanceof net.minecraft.world.entity.LivingEntity target) {
+                // Only the direct living collision owns this visual contact. Splash
+                // recipients keep independent keys, not a terrain blast's last victim.
+                setOrdinaryContactKey(applyOwnedSourceHit(owner, target),target);
+                damageApplied = true;
+            }
         }
         CapsuleArena.LOGGER.info(
                 "[Arena projectile] entity-impact entity={} weapon={} target={} position={}",
@@ -3502,6 +3595,10 @@ public final class ArenaProjectileEntity extends Projectile {
             return level().getEntity(entityData.get(FUNNEL_STEALING_OWNER_ID));
         return super.getOwner();
     }
+    public boolean isSourceRepairProjectile() {
+        return !isSourceCombatItemProjectile() && entityData.get(SOURCE_ATTACK_STYLE_RAW) == 3;
+    }
+
     public int getBaseSpeedRateRaw() { return entityData.get(BASE_SPEED_RATE_RAW); }
     public int getDynamicSpeedAddRaw() { return entityData.get(DYNAMIC_SPEED_ADD_RAW); }
     public int getEffectiveSpeedRateRaw() { return entityData.get(EFFECTIVE_SPEED_RATE_RAW); }
@@ -3823,6 +3920,8 @@ public final class ArenaProjectileEntity extends Projectile {
         tag.putInt("DynamicSpeedAddRaw", getDynamicSpeedAddRaw());
         tag.putInt("EffectiveSpeedRateRaw", getEffectiveSpeedRateRaw());
         tag.putInt("HitTypeRaw", entityData.get(HIT_TYPE_RAW));
+        tag.putInt("SourceAttackStyleRaw", entityData.get(SOURCE_ATTACK_STYLE_RAW));
+        tag.putInt("SourceSpecialFeatureId", entityData.get(SOURCE_SPECIAL_FEATURE_ID));
         tag.putString("DeliveryKind", entityData.get(DELIVERY_KIND));
         tag.putFloat("Width", getBeamWidth());
         tag.putFloat("SourceCollisionWidthRaw", getSourceCollisionWidthRaw());
@@ -4092,6 +4191,8 @@ public final class ArenaProjectileEntity extends Projectile {
         entityData.set(EFFECTIVE_SPEED_RATE_RAW,
                 tag.getInt("EffectiveSpeedRateRaw"));
         entityData.set(HIT_TYPE_RAW, tag.getInt("HitTypeRaw"));
+        entityData.set(SOURCE_ATTACK_STYLE_RAW, tag.getInt("SourceAttackStyleRaw"));
+        entityData.set(SOURCE_SPECIAL_FEATURE_ID, tag.getInt("SourceSpecialFeatureId"));
         entityData.set(DELIVERY_KIND, tag.getString("DeliveryKind"));
         entityData.set(WIDTH, tag.getFloat("Width"));
         entityData.set(SOURCE_COLLISION_WIDTH_RAW,

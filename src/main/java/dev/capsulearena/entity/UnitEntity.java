@@ -1240,6 +1240,19 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     /** Ordered server truth mirroring the current client's active-item list. */
     private final LinkedHashMap<Integer, Integer> sourceCombatItemStatuses =
             new LinkedHashMap<>();
+    private static final int MAX_CONCURRENT_SOURCE_REPAIRS = 3;
+    private static final class ActiveSourceRepairSlot {
+        final float healPerSecondMc;
+        int remainingTicks;
+        int tickCountdown;
+        ActiveSourceRepairSlot(float healPerSecondMc, int remainingTicks, int tickCountdown) {
+            this.healPerSecondMc = healPerSecondMc;
+            this.remainingTicks = remainingTicks;
+            this.tickCountdown = tickCountdown;
+        }
+    }
+    private final List<ActiveSourceRepairSlot> sourceRepairSlots =
+            new ArrayList<>(MAX_CONCURRENT_SOURCE_REPAIRS);
     private final SpecialAttackSession specialAttackSession = new SpecialAttackSession();
 
     // Provisional Minecraft-space adapters. The source family, 12-target ceiling,
@@ -3022,6 +3035,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         entityData.set(SOURCE_MATCH_COMBAT_ACTIVE, active);
         syncSourceMapTerrainFlags(owner);
         if (!active) {
+            sourceRepairSlots.clear();
             sourceMapDefeatAt = -1;
             clearSourceBattleRespawnVehicleAnchor();
             setSourceMatchReceivedUnitSkills(owner, List.of());
@@ -5254,6 +5268,96 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         tickSourceCombatItemStatus();
     }
 
+    private void tickSourceWeaponRepairSlots() {
+        if (level().isClientSide || sourceRepairSlots.isEmpty()) return;
+        if (!isAlive() || getHealth() <= 0.0f) {
+            sourceRepairSlots.clear();
+            return;
+        }
+        var iterator = sourceRepairSlots.iterator();
+        while (iterator.hasNext()) {
+            ActiveSourceRepairSlot slot = iterator.next();
+            slot.tickCountdown--;
+            if (slot.tickCountdown <= 0) {
+                if (getHealth() > 0.0f && getHealth() < getMaxHealth()) {
+                    setHealth(Math.min(getMaxHealth(), getHealth() + slot.healPerSecondMc));
+                }
+                slot.remainingTicks--;
+                if (slot.remainingTicks <= 0) {
+                    iterator.remove();
+                } else {
+                    slot.tickCountdown = 20;
+                }
+            }
+        }
+    }
+
+    public int getActiveSourceRepairSlotCount() {
+        return sourceRepairSlots.size();
+    }
+
+    public boolean acceptsSourceRepairAlly(@Nullable Entity candidate) {
+        if (!(candidate instanceof UnitEntity ally) || ally == this || ally.level() != level()
+                || !ally.isAlive() || !isAlliedTo(ally)) {
+            return false;
+        }
+        if ((sourceDeathMatchOwned && !isSourceMatchCombatActive())
+                || (ally.sourceDeathMatchOwned && !ally.isSourceMatchCombatActive())) {
+            return false;
+        }
+        SourceUnitHurtState status = ally.getCurrentSourceUnitStatus();
+        return status == SourceUnitHurtState.NORMAL || status == SourceUnitHurtState.KNOCKDOWN;
+    }
+
+    public boolean acceptsSourceRepairContact(@Nullable Entity candidate) {
+        return acceptsSourceRepairAlly(candidate) || acceptsSourceHitTarget(candidate);
+    }
+
+    boolean receiveSourceWeaponRepair(@Nullable SourceCombatItemRegistry.Profile profile) {
+        if (level().isClientSide || profile == null || !profile.isSourceWeaponRepairStatus()
+                || !isAlive() || getHealth() <= 0.0f || getHealth() >= getMaxHealth()
+                || sourceRepairSlots.size() >= MAX_CONCURRENT_SOURCE_REPAIRS) {
+            return false;
+        }
+        int totalSeconds = Math.max(1, profile.durationSourceUpdates() / 60);
+        int tickHealRaw = profile.hpRaw() / totalSeconds;
+        if (tickHealRaw <= 0) return false;
+        float tickHealMc = ArenaStatAdapter.toMinecraftHealth(tickHealRaw);
+        setHealth(Math.min(getMaxHealth(), getHealth() + tickHealMc));
+        if (totalSeconds > 1) {
+            sourceRepairSlots.add(new ActiveSourceRepairSlot(tickHealMc, totalSeconds - 1, 20));
+        }
+        sendContactStatusEffects(profile.itemId());
+        return true;
+    }
+
+    void applySourceRepairProjectileContact(
+            @Nullable Entity target,
+            int weaponId,
+            int specialFeatureId,
+            @Nullable dev.capsulearena.combat.OrdinaryContactKey contactKey) {
+        if (level().isClientSide || !(target instanceof UnitEntity ally) || !acceptsSourceRepairAlly(ally)) {
+            return;
+        }
+        WeaponSlot slot = findWeaponSlotBySourceId(weaponId);
+        int resolvedFeatureId = specialFeatureId > 0
+                ? specialFeatureId : (slot != null ? slot.getSourceProfile().specialFeatureId() : 0);
+        SourceCombatItemRegistry.Profile profile = resolvedFeatureId > 0
+                ? SourceCombatItemRegistry.getStatusProfile(resolvedFeatureId) : null;
+        ally.receiveSourceWeaponRepair(profile);
+        publishSourceHitConfirmationSound(ally, slot, null, getUUID(), contactKey);
+        sourceHitWordSequence++;
+        lastSourceHitWordGuard = false;
+        if (getRiderPlayer() instanceof net.minecraft.server.level.ServerPlayer player) {
+            int healWord = dev.capsulearena.combat.SourceHitWord.select(
+                    0, true, false, false, 1.0f, 1.0f);
+            net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player,
+                    new dev.capsulearena.network.HitWordPayload(
+                            getId(), ally.getId(), healWord, 0,
+                            ally.getSourceCombatOrigin(), 0, isSourceCameraScoped(), contactKey));
+        }
+    }
+
     public boolean setSourceSpForTest(int value) {
         if (level().isClientSide) return false;
         sourceSpSystem.restore(value);
@@ -6432,6 +6536,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         }
         entityData.set(SOURCE_COMBAT_ITEM_APPLICATION_SEQUENCE,Math.max(0,tag.getInt("SourceCombatItemApplicationSequence")));
         sourceCombatItemStatuses.clear();
+        sourceRepairSlots.clear();
         if (tag.contains("SourceCombatItemStatuses")) {
             sourceCombatItemStatuses.putAll(parseSourceCombatItemStatuses(
                     tag.getString("SourceCombatItemStatuses")));
@@ -6928,6 +7033,11 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             MeleeTrackingSweep sweep = sweepMeleeTrackingContact(target, displacement);
             displacement = sweep.displacement();
             targetContact = sweep.targetContact();
+            Vec3 sceneSwept = sweepRushSceneBodies(position(), displacement);
+            if (sceneSwept.lengthSqr() + 1.0E-10 < displacement.lengthSqr()) {
+                displacement = sceneSwept;
+                targetContact = true;
+            }
         }
         queueClientCombatTravel(displacement);
         if (Boolean.getBoolean("capsulearena.tests.enabled")) {
@@ -7005,7 +7115,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             Vec3 step = new Vec3(d.x(), d.y(), d.z());
             Entity target = level().getEntity(event.targetId());
             int targetId = target != null && target.getUUID().equals(event.targetUuid()) ? target.getId() : -1;
-            Vec3 swept = event.melee() ? sweepMeleeOwnerMotion(targetId, step, permitted) : step;
+            Vec3 swept = event.melee() ? sweepRushSceneBodies(position().add(permitted), step) : step;
             permitted = permitted.add(swept);
             sourceMeleeOwnerMotionEventCount++;
             sourceMeleeOwnerMotionRequestedRaw += event.motion().distanceRaw();
@@ -8495,6 +8605,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     private void emitSourceDestructionOnce() {
         if (sourceDestructionEmitted) return;
         sourceDestructionEmitted = true;
+        sourceRepairSlots.clear();
         if (sourceMapDefeat && isPracticeBot()) return;
         var definition = getUnitDefinition();
         if (definition == null || definition.getSourceMovementProfile() == null)
@@ -9031,6 +9142,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         // one adapted Minecraft attack update rather than disappearing before
         // the target's FSM can consume it.
         tickSourceCombatItemStatus();
+        tickSourceWeaponRepairSlots();
 
         // Push server-side boost gauge to synched data for client HUD rendering
         setBoostGauge(boostSystem.getBoostGauge());
@@ -10255,16 +10367,17 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             List<LivingEntity> targets = level().getEntitiesOfClass(
                     LivingEntity.class,
                     searchBox,
-                    UnitEntity.this::isValidCombatTarget);
+                    UnitEntity.this::acceptsSourceHitTarget);
             targets.sort(Comparator
                     .comparingInt((LivingEntity target) -> target.getId() == preferredTargetId ? 0 : 1)
                     .thenComparingDouble(target -> target.distanceToSqr(UnitEntity.this)));
 
             int remainingHits = Math.max(1, hitCount);
             List<CombatHit> contacts = new ArrayList<>();
+            Set<Integer> hitEntitiesThisPulse = new HashSet<>();
             var release=ordinaryShot(slot,java.util.UUID.randomUUID(),dev.capsulearena.combat.OrdinaryShotKey.Origin.MELEE,-1);
             for (LivingEntity target : targets) {
-                if (meleeHitEntitiesThisAction.contains(target.getId())) {
+                if (hitEntitiesThisPulse.contains(target.getId())) {
                     continue;
                 }
                 SourceMeleeCollision.Sphere sourceTargetSphere =
@@ -10290,7 +10403,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                         SourceHitReactionProfile.fromComboContact(slot, comboIndex), true, null,slot,sourceAttackFeedbackSnapshot(),
                         sourceNormalPacketSnapshot(target,slot),firstContact.center(),release==null?null:
                         new dev.capsulearena.combat.OrdinaryContactKey(release,contacts.size()+1L,target.getUUID())));
-                meleeHitEntitiesThisAction.add(target.getId());
+                hitEntitiesThisPulse.add(target.getId());
                 contacted = true;
                 remainingHits--;
                 if (remainingHits <= 0) {
@@ -10326,7 +10439,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             }
             Vec3 planned = sourceOwnerAxisDisplacement(motions);
             Vec3 permitted = state == AttackState.MELEE_ATTACK
-                    ? sweepMeleeOwnerMotion(preferredTargetId, planned) : planned;
+                    ? sweepRushSceneBodies(position(), planned) : planned;
             Vec3 before = position();
             move(MoverType.SELF, permitted);
             sourceMeleeOwnerMotionEventCount += motions.size();
@@ -10472,6 +10585,14 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                     ? sweepMeleeTrackingContact(target, planned)
                     : new MeleeTrackingSweep(planned, false);
             planned = targetSweep.displacement();
+            boolean blockedBySceneBody = false;
+            if (state == AttackState.MELEE_TRACKING) {
+                Vec3 sceneSwept = sweepRushSceneBodies(position(), planned);
+                if (sceneSwept.lengthSqr() + 1.0E-10 < planned.lengthSqr()) {
+                    planned = sceneSwept;
+                    blockedBySceneBody = true;
+                }
+            }
             Vec3 before = position();
             move(MoverType.SELF, planned);
             Vec3 actual = position().subtract(before);
@@ -10489,7 +10610,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             float distanceLimit = slot.getSourceProfile().rangeRaw()
                     * sourceCustomMovementLoadout.meleeTrackingRangeMultiplier();
             return state == AttackState.MELEE_TRACKING
-                    && (targetSweep.targetContact() || collided || sourceMeleeTrackingTravelled > distanceLimit);
+                    && (targetSweep.targetContact() || blockedBySceneBody || collided || sourceMeleeTrackingTravelled > distanceLimit);
         }
 
         @Override
@@ -12141,6 +12262,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         Vec3 permitted=displacement;
         for(var body:level().getEntitiesOfClass(LivingEntity.class,bounds,
                 candidate->candidate!=this&&candidate.isAlive()&&!candidate.isSpectator()
+                        &&!(candidate.getVehicle() instanceof UnitEntity)
                         &&!hasPassenger(candidate)&&!candidate.hasPassenger(this))){
             var swept=sweepMeleeOwnerMotion(body.getId(),displacement,offset);
             if(swept.lengthSqr()<permitted.lengthSqr())permitted=swept;
@@ -13056,7 +13178,9 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         var block=SourceLoadedTerrainClip.clip(level(),new ClipContext(muzzle,far,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,this));
         Vec3 end=block.getType()==HitResult.Type.MISS?far:block.getLocation();
         var volume=dev.capsulearena.combat.SourceRangedMultiRuntime.volume(profile,sourceAimVector(muzzle),sourceAimVector(end),halveScopedBeam);
-        var targets=sourceVolumeTargets(volume);
+        var targets=sourceVolumeTargets(volume).stream()
+                .filter(this::acceptsSourceHitTarget)
+                .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
         // Native scene enumeration is unavailable. Declare deterministic MC
         // id order BEFORE the source12 cap/distance sort, never closest-first
         // before the cap or extra target padding to manufacture beam hits.
@@ -13229,7 +13353,13 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             // +0x200 from the first unit hit along the ray toward the camera aim point, within the
             // weapon range; the birth direction stays the camera-muzzle one, and homing steers later.
             // Unlike the original's unit pass, Minecraft terrain blocks this ray.
-            CombatRay aimed = traceRangedTarget(slot, sourceRange);
+            float seekRange = sourceRange;
+            if (slot.getDeliveryKind() == WeaponDeliveryKind.SPLIT_MISSILE
+                    && slot.getSourceProfile().projectileSubWeapon().isResolved()) {
+                seekRange = Math.max(seekRange, ArenaCombatSpatialAdapter.toMinecraftRange(
+                        slot.getSourceProfile().projectileSubWeapon().rangeRaw()));
+            }
+            CombatRay aimed = traceRangedTarget(slot, seekRange);
             if (aimed != null && aimed.target() != null) ray = new CombatRay(aimed.target(), ray.endpoint());
         }
         long birthTimingStart = clientCombatTestsEnabled() ? System.nanoTime() : 0;
@@ -13387,7 +13517,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         for (LivingEntity target : level().getEntitiesOfClass(
                 LivingEntity.class,
                 searchBox,
-                this::isValidCombatTarget)) {
+                this::acceptsSourceHitTarget)) {
             // Minecraft adapter: use the target's real collision volume. The
             // former .75-block padding manufactured hits outside the body and
             // placed the literal contact ZFX there. Camera/muzzle convergence
@@ -13539,6 +13669,29 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             return false;
         }
         return true;
+    }
+
+    public boolean acceptsSourceHitTarget(@Nullable Entity candidate) {
+        if (candidate == null || candidate == this || candidate.level() != level()
+                || !candidate.isAlive() || candidate.getVehicle() instanceof UnitEntity) {
+            return false;
+        }
+        if (!(candidate instanceof LivingEntity living)) {
+            return acceptsSourceCombatTarget(candidate);
+        }
+        if (!isValidCombatTarget(living)) {
+            return false;
+        }
+        if (living instanceof UnitEntity victim) {
+            return dev.capsulearena.combat.SourceHitWord.ordinaryContactWordAllowed(
+                    victim.getCurrentSourceUnitStatus(),
+                    victim.getSourceSpecialHurtOwnerId() == getId());
+        }
+        return true;
+    }
+
+    public boolean isSourceSplitMultiLockCandidate(@Nullable LivingEntity candidate) {
+        return isValidCombatTarget(candidate) && isDefaultAutoLockTarget(candidate);
     }
 
     private boolean isDefaultAutoLockTarget(@Nullable LivingEntity target) {

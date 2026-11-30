@@ -159,6 +159,7 @@ public final class SourceCombatItemRegistry {
                 fields.get("useTypeRaw").getAsInt(),
                 fields.get("useTargetRaw").getAsInt(),
                 fields.get("durationSourceUpdates").getAsInt(),
+                intOr(fields, "hpRaw", 0),
                 fields.get("hpRecoveryRaw").getAsInt(),
                 fields.get("moveLevelDelta").getAsInt(),
                 fields.get("dashLevelDelta").getAsInt(),
@@ -266,9 +267,13 @@ public final class SourceCombatItemRegistry {
         Map<String, Double> result = new LinkedHashMap<>();
         for (Map.Entry<String, JsonElement> entry
                 : object.getAsJsonObject(key).entrySet()) {
-            if (entry.getValue().isJsonPrimitive()
-                    && entry.getValue().getAsJsonPrimitive().isNumber()) {
-                result.put(entry.getKey(), entry.getValue().getAsDouble());
+            if (entry.getValue().isJsonPrimitive()) {
+                var prim = entry.getValue().getAsJsonPrimitive();
+                if (prim.isNumber()) {
+                    result.put(entry.getKey(), prim.getAsDouble());
+                } else if (prim.isBoolean()) {
+                    result.put(entry.getKey(), prim.getAsBoolean() ? 1.0 : 0.0);
+                }
             }
         }
         return Map.copyOf(result);
@@ -368,6 +373,7 @@ public final class SourceCombatItemRegistry {
             int useTypeRaw,
             int useTargetRaw,
             int durationSourceUpdates,
+            int hpRaw,
             int hpRecoveryRaw,
             int moveLevelDelta,
             int dashLevelDelta,
@@ -427,6 +433,10 @@ public final class SourceCombatItemRegistry {
         public boolean sourceSpDeltaConsumed() {
             return durationSourceUpdates == 0 && spDeltaRaw != 0
                     && "source-sp-delta-runtime-consumed".equals(runtimeStatus);
+        }
+
+        public boolean isSourceWeaponRepairStatus() {
+            return featureRaw == 18 && hpRaw > 0 && durationSourceUpdates >= 60;
         }
 
         public boolean sourceHpRecoveryConsumed() {

@@ -49,8 +49,8 @@ public enum WeaponDeliveryKind {
 
     /** Families whose source initializer/name identifies a target-seeking flight phase. */
     public boolean seeksTarget() {
-        return this == HOMING_MISSILE || this == BOOMERANG_HOMING || this == CHAIN_ARM
-                || this == FUNNEL || this == REMOTE_MELEE;
+        return this == HOMING_MISSILE || this == SPLIT_MISSILE || this == BOOMERANG_HOMING
+                || this == CHAIN_ARM || this == FUNNEL || this == REMOTE_MELEE;
     }
 
     /** A family name is not authority to install an owner-return state. CFang has its own FSM. */
