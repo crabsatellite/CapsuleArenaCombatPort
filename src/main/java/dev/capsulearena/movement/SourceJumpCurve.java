@@ -200,14 +200,14 @@ public final class SourceJumpCurve {
         return minecraftDiveTick(previousStep, dynamicDiveScale, 0);
     }
 
-    /** DiveControl substeps integrated with the terrain's falling scale (0x6D5240). */
+    /** DiveControl substeps integrated directly; 0x6D5BB0 skips 0x500 falling damping while diving. */
     public static ReleasedTick minecraftDiveTick(float previousStep,
                                                  float dynamicDiveScale, int terrainFlags) {
         float step = previousStep;
         double sourceDelta = 0.0;
         for (int substep = 0; substep < SOURCE_STEPS_PER_MINECRAFT_TICK; substep++) {
             step = sourceDiveVerticalStep(step, dynamicDiveScale);
-            sourceDelta += integratedStep(step, terrainFlags);
+            sourceDelta += step;
         }
         return new ReleasedTick(
                 step, sourceDelta / SOURCE_WORLD_UNITS_PER_MINECRAFT_BLOCK);

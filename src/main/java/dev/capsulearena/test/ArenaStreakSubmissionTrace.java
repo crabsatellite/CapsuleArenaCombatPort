@@ -12,14 +12,16 @@ public final class ArenaStreakSubmissionTrace {
     private static int discarded;
     private ArenaStreakSubmissionTrace(){}
     public static void beginWorldFrame(){DRAWS.clear();OBSERVED.clear();discarded=0;}
-    private static boolean admission(){return ArenaSwordLightAdmissionClientTest.handles(
-            System.getProperty(ArenaScenarioTests.SCENARIOS_PROP,""));}
+    private static boolean admission(){return dev.capsulearena.util.ArenaTestFlags.captureDiagnostics()
+            &&ArenaSwordLightAdmissionClientTest.handles(dev.capsulearena.util.ArenaTestFlags.activeScenarios());}
     private static boolean mediaAttribution(){return dev.capsulearena.showcase.ArenaShowcaseRecorder.traceRenderSubmissions();}
     private static boolean exactAttribution(){return admission()||mediaAttribution();}
-    private static boolean active(){
-        String scenario=System.getProperty(ArenaScenarioTests.SCENARIOS_PROP,"");
-        return Boolean.getBoolean("capsulearena.tests.enabled")&&(ArenaCinematicSelectionClientTest.handles(scenario)
-                ||ArenaRangedInitClientTest.handles(scenario)||admission()||mediaAttribution());
+    public static boolean active(){
+        boolean media=mediaAttribution();
+        if(!dev.capsulearena.util.ArenaTestFlags.captureDiagnostics()&&!media)return false;
+        String scenario=dev.capsulearena.util.ArenaTestFlags.activeScenarios();
+        return media||(ArenaCinematicSelectionClientTest.handles(scenario)
+                ||ArenaRangedInitClientTest.handles(scenario)||admission());
     }
     private static void retain(JsonObject row){
         DRAWS.add(row);

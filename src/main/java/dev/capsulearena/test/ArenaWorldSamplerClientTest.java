@@ -102,6 +102,7 @@ public final class ArenaWorldSamplerClientTest {
     }
     /** Only active during this isolated renderer diagnostic. Caller parameters
      * are restored even if the production scope/draw/verification throws. */
+    public static boolean isRendering(){return rendering;}
     public static Perturbation perturb(ResourceLocation texture){return rendering?new Perturbation(texture):null;}
     public static void beginDraw(WorldParticleTextureSampling scope,boolean mesh){if(rendering){submittedScope=scope;submittedMesh=mesh;}}
     public static void endDraw(){submittedScope=null;}

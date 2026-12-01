@@ -111,7 +111,7 @@ public final class ContentPacks {
     private static Loaded clipCacheContent;
     /** Materialised models of one loaded content, shared by every reader: a spawn asks for the same model
      * from several readers in a row. Engine models are immutable (final fields, no writer of their arrays). */
-    private static final Map<String, MaterializedModel> MODEL_CACHE = new LinkedHashMap<>(8, .75f, true);
+    private static final Map<String, MaterializedModel> MODEL_CACHE = new LinkedHashMap<>(128, .75f, true);
     private static Loaded modelCacheContent;
     private ContentPacks() { }
 
@@ -605,7 +605,7 @@ public final class ContentPacks {
         synchronized (MODEL_CACHE) {
             if (modelCacheContent == content) {
                 MODEL_CACHE.put(key, materialized);
-                while (MODEL_CACHE.size() > 8) MODEL_CACHE.remove(MODEL_CACHE.keySet().iterator().next());
+                while (MODEL_CACHE.size() > 96) MODEL_CACHE.remove(MODEL_CACHE.keySet().iterator().next());
             }
         }
         return materialized;

@@ -34,8 +34,13 @@ public final class SourceTerrainFlags {
     private static final String NAMESPACE = dev.capsulearena.CapsuleArena.MODID;
     private static final java.util.Map<net.minecraft.resources.ResourceLocation, TerrainFlagSource> SOURCES =
             new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.concurrent.atomic.AtomicInteger EPOCH = new java.util.concurrent.atomic.AtomicInteger();
 
     private SourceTerrainFlags() {}
+
+    public static int epoch() {
+        return EPOCH.get();
+    }
 
     /**
      * Adds a code-defined source of terrain flags under an id; registering the same id again
@@ -43,10 +48,12 @@ public final class SourceTerrainFlags {
      */
     public static void registerSource(net.minecraft.resources.ResourceLocation id, TerrainFlagSource source) {
         SOURCES.put(java.util.Objects.requireNonNull(id), java.util.Objects.requireNonNull(source));
+        EPOCH.incrementAndGet();
     }
 
     public static void unregisterSource(net.minecraft.resources.ResourceLocation id) {
         SOURCES.remove(id);
+        EPOCH.incrementAndGet();
     }
 
     public static int at(Level level, BlockPos position) {

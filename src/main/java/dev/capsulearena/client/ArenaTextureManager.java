@@ -250,6 +250,11 @@ public final class ArenaTextureManager {
     }
 
     private static final Map<ResourceLocation,Boolean> SOURCE_FILE_PRESENT = new HashMap<>();
+    private static volatile int sourceTextureCacheEpoch;
+
+    public static int sourceTextureCacheEpoch() {
+        return sourceTextureCacheEpoch;
+    }
 
     /**
      * Whether a source texture's file exists at all (pack resource or external override), as
@@ -290,6 +295,7 @@ public final class ArenaTextureManager {
         REGISTERED.clear();
         MISSING_ALIASES.clear();
         SOURCE_FILE_PRESENT.clear();
+        sourceTextureCacheEpoch++;
         LOGGER.info("texture cache cleared");
     }
 }

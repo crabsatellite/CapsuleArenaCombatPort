@@ -3105,12 +3105,37 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 ? sourceDeathMatchController.mapSpace() : null;
     }
 
+    private int cachedTerrainFlagsTick = Integer.MIN_VALUE;
+    private long cachedTerrainFlagsBlockPos = Long.MIN_VALUE;
+    private int cachedTerrainFlagsEpoch = Integer.MIN_VALUE;
+    private boolean cachedTerrainFlagsClientSide;
+    private int cachedTerrainFlagsValue;
+
     public int sourceTerrainFlags() {
         if (level().isClientSide) {
             long sample = entityData.get(SOURCE_MAP_TERRAIN_FLAGS);
             if ((sample & AUTHORED_TERRAIN_SAMPLE) != 0) return (int)sample;
         }
-        return sourceTerrainFlagsAt(position());
+        var space = sourceMapSpace();
+        if (space == null) {
+            long posKey = blockPosition().asLong();
+            int epoch = dev.capsulearena.movement.SourceTerrainFlags.epoch();
+            boolean clientSide = level().isClientSide;
+            if (tickCount == cachedTerrainFlagsTick
+                    && posKey == cachedTerrainFlagsBlockPos
+                    && epoch == cachedTerrainFlagsEpoch
+                    && clientSide == cachedTerrainFlagsClientSide) {
+                return cachedTerrainFlagsValue;
+            }
+            int flags = dev.capsulearena.movement.SourceTerrainFlags.at(level(), blockPosition());
+            cachedTerrainFlagsTick = tickCount;
+            cachedTerrainFlagsBlockPos = posKey;
+            cachedTerrainFlagsEpoch = epoch;
+            cachedTerrainFlagsClientSide = clientSide;
+            cachedTerrainFlagsValue = flags;
+            return flags;
+        }
+        return space.terrainFlags(position());
     }
 
     public int sourceTerrainFlagsAt(Vec3 point) {
@@ -3387,6 +3412,15 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         return definition!=null && definition.getCombatWeapon(3)!=null
                 && definition.getCombatWeapon(3).getSourceWeaponId()>0;
     }
+    private List<Integer> lastSyncedActiveUnitSkills;
+    private int lastSyncedActiveSkillMask = Integer.MIN_VALUE;
+    private String lastClientActiveSkillsRaw;
+    private List<Integer> lastClientActiveSkillsList = List.of();
+    private List<Integer> cachedEffectiveOwn;
+    private boolean cachedEffectiveMatch;
+    private String cachedEffectiveReceived = "";
+    private List<Integer> cachedEffectiveResult = List.of();
+
     private void syncSourceUnitSkillActivation() {
         if(level().isClientSide)return;
         var definition=getUnitDefinition();
@@ -3394,9 +3428,27 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 definition==null?List.of():definition.getSourceSkillRefs(),
                 hasSourceSpecialSkill(definition),getSourceSp(),getHealth(),getMaxHealth(),
                 () -> sourceDeathMatchController != null && sourceDeathMatchController.admitDisadvantageSkill(this));
-        entityData.set(SOURCE_ACTIVE_UNIT_SKILLS,String.join(",",active.stream().map(String::valueOf).toList()));
-        entityData.set(SOURCE_ACTIVE_UNIT_SKILL_MASK,sourceUnitSkillActivation.mask());
-        for(var admission:sourceUnitSkillActivation.drainAdmissions()){
+        if (lastSyncedActiveUnitSkills == null || (lastSyncedActiveUnitSkills != active && !lastSyncedActiveUnitSkills.equals(active))) {
+            lastSyncedActiveUnitSkills = active;
+            if (active.isEmpty()) {
+                entityData.set(SOURCE_ACTIVE_UNIT_SKILLS, "");
+            } else {
+                var sb = new StringBuilder(active.size() * 6);
+                for (int i = 0; i < active.size(); i++) {
+                    if (i > 0) sb.append(',');
+                    sb.append(active.get(i));
+                }
+                entityData.set(SOURCE_ACTIVE_UNIT_SKILLS, sb.toString());
+            }
+        }
+        int mask = sourceUnitSkillActivation.mask();
+        if (mask != lastSyncedActiveSkillMask) {
+            lastSyncedActiveSkillMask = mask;
+            entityData.set(SOURCE_ACTIVE_UNIT_SKILL_MASK, mask);
+        }
+        var admissions = sourceUnitSkillActivation.drainAdmissions();
+        for(int i = 0; i < admissions.size(); i++){
+            var admission = admissions.get(i);
             // Normal local-world SP producer supplies notify1. Saved latches
             // and AddEntity active snapshots are deliberately not replayed.
             if(definition!=null&&hasAppliedUnitDefinition())net.neoforged.neoforge.network.PacketDistributor.sendToPlayersTrackingEntityAndSelf(this,
@@ -3417,12 +3469,17 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     /** S2C activation identity, not merely a skill reference or current HP. */
     public List<Integer> getSourceActiveUnitSkillIds() {
         if(!level().isClientSide) { syncSourceUnitSkillActivation();return sourceUnitSkillActivation.activeIds(); }
+        String raw = entityData.get(SOURCE_ACTIVE_UNIT_SKILLS);
+        if (raw.equals(lastClientActiveSkillsRaw)) return lastClientActiveSkillsList;
         var result=new ArrayList<Integer>();
-        for(String token:entityData.get(SOURCE_ACTIVE_UNIT_SKILLS).split(",")) {
-            try {int id=Integer.parseInt(token);if(SourceUnitSkillActivation.profile(id)!=null && !result.contains(id))result.add(id);}
+        for(String token:raw.split(",")) {
+            try {int id=Integer.parseInt(token);if(SourceUnitSkillStats.profile(id)!=null && !result.contains(id))result.add(id);}
             catch(NumberFormatException ignored) { }
         }
-        return List.copyOf(result);
+        List<Integer> list = List.copyOf(result);
+        lastClientActiveSkillsRaw = raw;
+        lastClientActiveSkillsList = list;
+        return list;
     }
 
     /** Battle effects are distinct from the recipient's three selected slots. */
@@ -3432,6 +3489,10 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
 
     private List<Integer> effectiveUnitSkills(List<Integer> own) {
         boolean match = !getSourceMatchAuthority().isEmpty();
+        String received = match ? entityData.get(SOURCE_MATCH_RECEIVED_UNIT_SKILLS) : "";
+        if (own == cachedEffectiveOwn && match == cachedEffectiveMatch && received.equals(cachedEffectiveReceived)) {
+            return cachedEffectiveResult;
+        }
         var installed = new java.util.LinkedHashSet<Integer>();
         for (int id : own) {
             var effect = SourceUnitSkillStats.profile(id);
@@ -3445,8 +3506,15 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                     || !match && effect.recipient() == 1 && group))
                 installed.add(effect.linkedSkillId());
         }
-        if (!match) return List.copyOf(installed);
-        for (String token : entityData.get(SOURCE_MATCH_RECEIVED_UNIT_SKILLS).split(",")) {
+        if (!match) {
+            List<Integer> out = List.copyOf(installed);
+            cachedEffectiveOwn = own;
+            cachedEffectiveMatch = false;
+            cachedEffectiveReceived = "";
+            cachedEffectiveResult = out;
+            return out;
+        }
+        for (String token : received.split(",")) {
             if (token.isEmpty()) continue;
             try {
                 boolean linked = token.startsWith("linked:");
@@ -3454,7 +3522,12 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 if (linked ? SourceUnitSkillStats.profile(id) != null : SourceUnitSkillStats.isMatchDispatched(id)) installed.add(id);
             } catch (NumberFormatException ignored) { }
         }
-        return List.copyOf(installed);
+        List<Integer> out = List.copyOf(installed);
+        cachedEffectiveOwn = own;
+        cachedEffectiveMatch = true;
+        cachedEffectiveReceived = received;
+        cachedEffectiveResult = out;
+        return out;
     }
     public boolean isSourceUnitSkillActive(int skillId) { return getSourceActiveUnitSkillIds().contains(skillId); }
     public int getSourceActiveUnitSkillMask() {
@@ -4438,12 +4511,28 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     /** 0x0067C480 DiveControl eligibility: ordinary ground MS is a complete no-op. */
     public boolean isSourceDiveEligible() {
         int terrain = sourceTerrainFlags();
-        if ((terrain & 0x500) != 0 || isSourceNativeCarrierAdmitted()) return true;
+        if ((terrain & 0x500) != 0 || sourceEnvironment.inWater() || isSourceNativeCarrierAdmitted()) return true;
         int form = getSourceTransformIndexRaw();
         if (form == 2) return true;
         if (form == 1 && !"22074".equals(getUnitId()) && !"16056".equals(getUnitId())) return true;
         if (Float.compare(getSourceDiveAccelerationScale(), 1.0f) != 0) return true;
-        return getSyncedAttackFsmState() == AttackState.SPECIAL_RUSH_COMBO;
+        return isSourceRushDiveOverrideActive();
+    }
+
+    /** Native Attack+0xBC8 Rush active override for 0x0067C480 DiveControl. */
+    public boolean isSourceRushDiveOverrideActive() {
+        AttackState state = getSyncedAttackFsmState();
+        return getRushPhase() != RushRuntime.Phase.IDLE
+                || state == AttackState.SPECIAL_RUSH_ATTACK
+                || state == AttackState.SPECIAL_RUSH_COMBO;
+    }
+
+    /** Native 0x0067C480 inner bVar1 state gate (HURT / STOP block dive unless Rush is active). */
+    public boolean isSourceDiveAllowedByState() {
+        if (isSourceRushDiveOverrideActive()) return true;
+        return !isSourceReactionMovementLocked()
+                && !isSourceSelectionMoveStopped()
+                && !isSourceAttackMoveStopped();
     }
 
     private static boolean isThrustState(MovementState s) {
@@ -7503,7 +7592,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
      */
     private void clientTickMovement(Player rider) {
         boolean physicalJumpHeld = isJumpKeyDown();
-        boolean diveHeld = isDiveKeyDown() && isSourceDiveEligible();
+        boolean diveHeld = isDiveKeyDown() && isSourceDiveEligible() && isSourceDiveAllowedByState();
         updateClientMovement(rider, physicalJumpHeld, diveHeld);
         // Post may inject/read keys again. Never combine those newer keys with
         // the movement, first source direction or gauge from this physics tick.
@@ -7571,8 +7660,13 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                         physicalJumpHeld, !prevClientJump, wasJumpInputHeld, getBoostGauge());
         boolean jumpHeld = clientSourceJumpInputHeld;
         // Standing on the water surface (+0xD8D, the last move's) lands and counts as ground like an
-        // object contact; terrain contact (+BC) stays the block floor.
-        boolean onGround = this.onGround() || sourcePlatformLifted;
+        // object contact; terrain contact (+BC) stays the block floor. Also probe immediately below
+        // when grounded/not-ascending so clearing NoGravity at dy==0 cannot lose onGround for 1 tick
+        // and oscillate at 20 Hz on deep-water/low-gravity floors (native 0x6D5240 +0xBC).
+        boolean blockFloorContact = this.onGround()
+                || (!clientSourceJumpActive && getDeltaMovement().y <= 0.0
+                && !level().noCollision(this, getBoundingBox().move(0.0, -GROUND_FALL_PROBE, 0.0)));
+        boolean onGround = blockFloorContact || sourcePlatformLifted;
         int sourceTerrainFlags = sourceTerrainFlags();
         boolean sourceFlightTerrain = SourceTerrainFlags.has(
                 sourceTerrainFlags, SourceTerrainFlags.FLIGHT);
@@ -7655,7 +7749,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         // Ground's update 0x6D53F0 starts a jump while the key is held, off the ground too.
         // Terrain contact (+BC) is ground contact on a block that is not a scene object (+D8C).
         boolean objectContact = dev.capsulearena.movement.SourceObjectContact.at(level(), getBoundingBox());
-        boolean terrainContact = this.onGround() && !objectContact;
+        boolean terrainContact = blockFloorContact && !objectContact;
         // Attack +AE0: the scope, guard start and funnel inits set it in the air; terrain
         // contact (0x6D5240) clears it.
         AttackState latchAttack = getSyncedAttackFsmState();
@@ -7913,6 +8007,12 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             clientSourceVerticalStep = 0.0f;
             this.setNoGravity(false);
             clientHoverTicks = 0;
+            // Keep resting downward probe velocity when clearing NoGravity on block contact
+            // so Entity.move sees downward vertical collision instead of clearing onGround.
+            if (blockFloorContact && !sourcePlatformLifted && this.getDeltaMovement().y == 0.0) {
+                Vec3 groundedMotion = this.getDeltaMovement();
+                this.setDeltaMovement(groundedMotion.x, -0.0784, groundedMotion.z);
+            }
             // Ground and the landing leave the clock (+B8) where the air state left it.
             if (onGround) {
                 doubleJumpUsedClient = false;
@@ -8905,6 +9005,9 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
 
     @Override
     public void tick() {
+        if (!isSourceRespawning() && isSourceMatchCombatActive()) {
+            refreshSourceEnvironment();
+        }
         super.tick();
         if(!level().isClientSide&&!sourceRestoredFormTarget.isBlank()){
             // MC persistence resumes an already accepted delivery, once; it
@@ -9157,6 +9260,8 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             return SourceJumpCurve.minecraftReleasedTick(clientSourceVerticalStep,
                     clientReleasedGravityContext(movementFSM.getCurrentState().getStateId(), terrain));
         if (clientSourceDiveLatched && (getSourceTransformIndexRaw() == 1
+                || getSourceTransformIndexRaw() == 2
+                || Float.compare(getSourceDiveAccelerationScale(), 1.0f) != 0
                 || SourceTerrainFlags.has(terrain, SourceTerrainFlags.DIVE_ENVIRONMENT)))
             return SourceJumpCurve.minecraftDiveTick(clientSourceVerticalStep, getSourceDiveAccelerationScale(), terrain);
         return SourceJumpCurve.minecraftReleasedTick(clientSourceVerticalStep, getSourceGravityScale(), terrain);
@@ -16587,7 +16692,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     /** Local pilot reads physical V immediately; remote clients consume server replication. */
     public boolean isSourceDiveInputHeld() {
         if (level().isClientSide && isControlledByLocalInstance()) {
-            return isDiveKeyDown();
+            return isDiveKeyDown() && isSourceDiveEligible() && isSourceDiveAllowedByState();
         }
         return entityData.get(SOURCE_DIVE_INPUT_HELD);
     }

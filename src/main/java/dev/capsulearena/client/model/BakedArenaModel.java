@@ -75,6 +75,22 @@ public class BakedArenaModel {
         public final boolean emissive;
         /** Texture ID extracted from material path (e.g. "0487"), or null if no texture. */
         public final @Nullable String textureId;
+        private transient @Nullable net.minecraft.resources.ResourceLocation cachedGroupTexture;
+        private transient int cachedGroupTextureEpoch = -1;
+
+        public @Nullable net.minecraft.resources.ResourceLocation resolveExistingGroupTexture() {
+            if (textureId == null) return null;
+            int epoch = dev.capsulearena.client.ArenaTextureManager.sourceTextureCacheEpoch();
+            if (cachedGroupTextureEpoch == epoch) return cachedGroupTexture;
+            var named = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
+                    dev.capsulearena.content.ContentIdentity.namespace(),
+                    ("textures/" + dev.capsulearena.content.ContentIdentity.root() + "/") + textureId + ".png");
+            net.minecraft.resources.ResourceLocation resolved =
+                    dev.capsulearena.client.ArenaTextureManager.sourceTextureFileExists(named) ? named : null;
+            cachedGroupTexture = resolved;
+            cachedGroupTextureEpoch = epoch;
+            return resolved;
+        }
 
         public BakedMeshGroup(float[] positions, float[] normals, float[] uvs,
                               short[] indices, int faceCount, int color, boolean emissive,
@@ -122,6 +138,7 @@ public class BakedArenaModel {
         public final float[] restScale;
         /** Preserve literal node header flags through baking to the renderer. */
         public final int sourceProperties;
+        public final dev.capsulearena.client.render.SourceNodeRenderPolicy nodePolicy;
         public final int sourceTextureFactor;
         /** Mesh groups for rendering (bone-local vertices), or null if no geometry. */
         public final @Nullable List<BakedMeshGroup> meshGroups;
@@ -145,6 +162,7 @@ public class BakedArenaModel {
             this.restScale = restScale;
             this.meshGroups = meshGroups;
             this.sourceProperties = sourceProperties;
+            this.nodePolicy = dev.capsulearena.client.render.SourceNodeRenderPolicy.fromProperties(sourceProperties);
             this.sourceTextureFactor = sourceTextureFactor;
         }
     }
@@ -638,8 +656,15 @@ public class BakedArenaModel {
         String baseName = (lastDot >= 0) ? filename.substring(0, lastDot) : filename;
 
         // Numeric ids and named TXRS leaves; SourceAssetNamespace folds the case.
-        if (baseName.matches("[A-Za-z0-9_-]+")) return baseName;
-        return null;
+        if (baseName.isEmpty()) return null;
+        for (int i = 0; i < baseName.length(); i++) {
+            char c = baseName.charAt(i);
+            if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+                    || (c >= '0' && c <= '9') || c == '_' || c == '-')) {
+                return null;
+            }
+        }
+        return baseName;
     }
 
     /**

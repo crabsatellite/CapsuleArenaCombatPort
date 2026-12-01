@@ -34,6 +34,8 @@ public final class SourceUnitAudio {
         SourceObsSoundInstance lastVoice;
         SourceMovementAudio.Mode movementMode = SourceMovementAudio.Mode.SILENT;
         SourceObsSoundInstance movementVoice;
+        String preparedUnitId = "";
+        boolean preparedPilotWarmed;
         Bank(int entityId, UUID uuid) {
             this.entityId = entityId; this.uuid = uuid;
             normal = SourceObsSoundInstance.prepareOwnedResource(entityId, ownerKey(uuid), SourceUnitSoundPolicy.NORMAL_FIELD, SourceUnitSoundPolicy.normalPath());
@@ -55,25 +57,46 @@ public final class SourceUnitAudio {
     public static void prepare(UnitEntity entity) {
         if (!entity.level().isClientSide) return;
         if (!ready(entity)) { PENDING.put(entity.getUUID(), entity); return; }
+        String unitId = entity.getUnitId();
+        boolean pilot = entity.getControllingPassenger() instanceof net.minecraft.world.entity.player.Player;
+        var bank = BANKS.get(entity.getUUID());
+        if (!reloadPending && bank != null && bank.entityId == entity.getId()
+                && unitId.equals(bank.preparedUnitId) && (!pilot || bank.preparedPilotWarmed)
+                && !PENDING.containsKey(entity.getUUID())) {
+            return;
+        }
         // Native CUnitSetup loads both CModelObs sound tables before E50/E54.
         // This closes the sound-allocation ordering only, not CEffect warmup.
         SourceModelSoundInitialization.prepare(entity);
-        if(entity.getControllingPassenger() instanceof net.minecraft.world.entity.player.Player){
+        if (pilot) {
             // Native unit setup retains the acquisition voice's bytes before acquisition.
             // This prepares host decoding only, not a pooled voice or delayed cue.
             SourceAudioBufferWarmup.prepare(SourceAcquiredSoundInstance.path());
-            var definition=entity.getUnitDefinition();var paired=dev.capsulearena.combat.SourceWeaponBank.definition(definition.getUnitId());
-            for(String form:paired==null||paired.alternateFormId().isBlank()?java.util.List.of(definition.getUnitId()):java.util.List.of(definition.getUnitId(),paired.alternateFormId())){
-                var source=dev.capsulearena.data.UnitRegistry.getUnit(form);if(source==null)continue;
-                for(int slot=0;slot<4;slot++){var weapon=source.getCombatWeapon(slot);if(weapon!=null)SourceAudioBufferWarmup.prepare(weapon.getSourceProfile().soundPath());}
+            var definition = entity.getUnitDefinition();
+            var paired = dev.capsulearena.combat.SourceWeaponBank.definition(definition.getUnitId());
+            for (String form : paired == null || paired.alternateFormId().isBlank()
+                    ? java.util.List.of(definition.getUnitId())
+                    : java.util.List.of(definition.getUnitId(), paired.alternateFormId())) {
+                var source = dev.capsulearena.data.UnitRegistry.getUnit(form);
+                if (source == null) continue;
+                for (int slot = 0; slot < 4; slot++) {
+                    var weapon = source.getCombatWeapon(slot);
+                    if (weapon != null) SourceAudioBufferWarmup.prepare(weapon.getSourceProfile().soundPath());
+                }
             }
         }
-        var bank = BANKS.get(entity.getUUID());
         if (bank != null && bank.entityId != entity.getId()) {
             bank.clearMovement();
-            SourceObsSoundInstance.releaseOwnedResources(bank.entityId, ownerKey(bank.uuid)); BANKS.remove(bank.uuid); bank = null;
+            SourceObsSoundInstance.releaseOwnedResources(bank.entityId, ownerKey(bank.uuid));
+            BANKS.remove(bank.uuid);
+            bank = null;
         }
-        if (bank == null) BANKS.put(entity.getUUID(), new Bank(entity.getId(), entity.getUUID()));
+        if (bank == null) {
+            bank = new Bank(entity.getId(), entity.getUUID());
+            BANKS.put(entity.getUUID(), bank);
+        }
+        bank.preparedUnitId = unitId;
+        if (pilot) bank.preparedPilotWarmed = true;
         PENDING.remove(entity.getUUID());
     }
     public static boolean ready(UnitEntity entity) {

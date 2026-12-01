@@ -7,11 +7,20 @@ package dev.capsulearena.client.render;
 public record SourceNodeRenderPolicy(Blend blend, boolean cull) {
     public enum Blend { NORMAL, SCREEN, ADDITIVE }
     public static final SourceNodeRenderPolicy DEFAULT = new SourceNodeRenderPolicy(Blend.NORMAL, true);
+    private static final SourceNodeRenderPolicy[] TABLE = {
+        DEFAULT,
+        new SourceNodeRenderPolicy(Blend.NORMAL, false),
+        new SourceNodeRenderPolicy(Blend.SCREEN, true),
+        new SourceNodeRenderPolicy(Blend.SCREEN, false),
+        new SourceNodeRenderPolicy(Blend.ADDITIVE, true),
+        new SourceNodeRenderPolicy(Blend.ADDITIVE, false)
+    };
 
     public static SourceNodeRenderPolicy fromProperties(int properties) {
         // Native bit4 takes precedence when both bit4 and bit8 are set.
-        return new SourceNodeRenderPolicy((properties & 4) != 0 ? Blend.SCREEN
-                : (properties & 8) != 0 ? Blend.ADDITIVE : Blend.NORMAL, (properties & 1) == 0);
+        int blendIndex = (properties & 4) != 0 ? 1 : (properties & 8) != 0 ? 2 : 0;
+        int cullIndex = (properties & 1) == 0 ? 0 : 1;
+        return TABLE[blendIndex * 2 + cullIndex];
     }
     public int sourceBlendRaw() { return switch (blend) { case NORMAL -> 5; case SCREEN -> 10; case ADDITIVE -> 2; }; }
     public int destinationBlendRaw() { return blend == Blend.NORMAL ? 6 : 2; }

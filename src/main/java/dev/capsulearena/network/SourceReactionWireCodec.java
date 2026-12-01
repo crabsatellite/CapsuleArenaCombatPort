@@ -136,6 +136,21 @@ public final class SourceReactionWireCodec {
         Integer status=bool(b)?varInt(b):null;var out=new FinalState(present,generation,unit,p,sample,status,varInt(b));SourceReactionWireEnvelope.validateFinal(out);return out;
     }
     private static void text(RegistryFriendlyByteBuf b,String text){
+        int len = text.length();
+        boolean asciiNonBlank = false;
+        if (len > 0 && len <= MAX_TEXT_BYTES) {
+            boolean allAscii = true;
+            for (int i = 0; i < len; i++) {
+                char c = text.charAt(i);
+                if (c >= 0x80) { allAscii = false; break; }
+                if (c > ' ') asciiNonBlank = true;
+            }
+            if (allAscii && asciiNonBlank) {
+                b.writeVarInt(len);
+                for (int i = 0; i < len; i++) b.writeByte(text.charAt(i));
+                return;
+            }
+        }
         if(!StandardCharsets.UTF_8.newEncoder().canEncode(text))throw bad("malformed source identity");
         var bytes=text.getBytes(StandardCharsets.UTF_8);if(bytes.length<1||bytes.length>MAX_TEXT_BYTES||text.isBlank())throw bad("source identity exceeds bound");
         b.writeVarInt(bytes.length);b.writeBytes(bytes);
@@ -143,6 +158,17 @@ public final class SourceReactionWireCodec {
     private static String text(RegistryFriendlyByteBuf b){
         int n=nonnegativeInt(b);if(n<1||n>MAX_TEXT_BYTES||n>b.readableBytes())throw bad("invalid source identity byte length");
         var bytes=new byte[n];b.readBytes(bytes);
+        boolean allAscii = true;
+        boolean nonBlank = false;
+        for (int i = 0; i < n; i++) {
+            byte ch = bytes[i];
+            if (ch < 0) { allAscii = false; break; }
+            if (ch > ' ') nonBlank = true;
+        }
+        if (allAscii) {
+            if (!nonBlank) throw bad("blank source identity");
+            return new String(bytes, StandardCharsets.US_ASCII);
+        }
         try{var out=StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString();
             if(out.isBlank())throw bad("blank source identity");return out;
         }catch(java.nio.charset.CharacterCodingException invalid){throw bad("invalid UTF-8 source identity",invalid);}

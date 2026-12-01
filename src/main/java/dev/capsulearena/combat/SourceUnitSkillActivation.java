@@ -22,20 +22,30 @@ public final class SourceUnitSkillActivation {
     private String identity="";
     private List<Integer> slots=List.of(0,0,0);
     private final ArrayList<Integer> activeSlots=new ArrayList<>();
+    private List<Integer> cachedActiveIds=List.of();
+    private boolean activeIdsDirty;
     public record Admission(int slot,int skillId) { }
     private final ArrayList<Admission> notifications=new ArrayList<>();
-    public List<Admission> drainAdmissions(){var result=List.copyOf(notifications);notifications.clear();return result;}
+    public List<Admission> drainAdmissions(){
+        if(notifications.isEmpty())return List.of();
+        var result=List.copyOf(notifications);notifications.clear();return result;
+    }
 
     public static Profile profile(int skillId) { return PROFILES.get(skillId); }
-    public void clear() { identity="";slots=List.of(0,0,0);activeSlots.clear();notifications.clear(); }
+    public void clear() { identity="";slots=List.of(0,0,0);activeSlots.clear();cachedActiveIds=List.of();activeIdsDirty=false;notifications.clear(); }
     private void bind(String form,List<Integer> refs,boolean special) {
-        var next=List.of(refs.isEmpty()?0:refs.getFirst(),refs.size()<2?0:refs.get(1),
-                refs.size()>2?refs.get(2):special?70072:0);
+        int s0=refs.isEmpty()?0:refs.getFirst();
+        int s1=refs.size()<2?0:refs.get(1);
+        int s2=refs.size()>2?refs.get(2):(special?70072:0);
+        boolean sameForm=identity.equals(form);
+        boolean sameSlots=slots.get(0)==s0&&slots.get(1)==s1&&slots.get(2)==s2;
+        if(sameForm&&sameSlots)return;
+        var next=List.of(s0,s1,s2);
         var previous=SourceWeaponBank.definition(identity);var current=SourceWeaponBank.definition(form);
         boolean paired=previous!=null&&previous.alternateFormId().equals(form)||current!=null&&current.alternateFormId().equals(identity);
         // 6798F0 swaps existing models and676C70 refreshes unit stats, not the
         // CSkill+3C latches. Unrelated form/new slot bindings still rebuild.
-        if(!identity.equals(form)&&!paired||!slots.equals(next)){activeSlots.clear();notifications.clear();}identity=form;slots=next;
+        if(!sameForm&&!paired||!sameSlots){activeSlots.clear();cachedActiveIds=List.of();activeIdsDirty=false;notifications.clear();}identity=form;slots=next;
     }
     public List<Integer> update(String form,List<Integer> refs,boolean special,int sp,float hp,float maximum) {
         return update(form, refs, special, sp, hp, maximum, () -> false);
@@ -54,14 +64,20 @@ public final class SourceUnitSkillActivation {
             }
         }
         boolean battleActive = hasEligibleBattleSlot && battleAdmission.getAsBoolean();
-        activeSlots.removeIf(slot -> !alive || sp < 10000 * (slot + 1)
-                || profile(slots.get(slot)).battleAdmissionKnown() && !battleActive);
+        for (int i = activeSlots.size() - 1; i >= 0; i--) {
+            int slot = activeSlots.get(i);
+            if (!alive || sp < 10000 * (slot + 1)
+                    || (profile(slots.get(slot)).battleAdmissionKnown() && !battleActive)) {
+                activeSlots.remove(i);
+                activeIdsDirty = true;
+            }
+        }
         // Native 6724F0 enters eligible virtual+28 in descending slot order.
         // Keep insertion order observable in clamped active-effect consumers.
         for(int slot=2;slot>=0;slot--) {
             int id=slots.get(slot);Profile p=profile(id);
             if(sp>=10000*(slot+1) && p!=null && (p.battleAdmissionKnown() ? battleActive : p.admits(hp,maximum))
-                    && !activeSlots.contains(slot)){activeSlots.add(slot);notifications.add(new Admission(slot,id));}
+                    && !activeSlots.contains(slot)){activeSlots.add(slot);activeIdsDirty=true;notifications.add(new Admission(slot,id));}
         }
         return activeIds();
     }
@@ -69,22 +85,41 @@ public final class SourceUnitSkillActivation {
         clear();bind(form,refs,special);
         for(int id:saved) {
             int slot=slots.indexOf(id);Profile p=profile(id);
-            if(slot>=0 && p!=null && p.known() && sp>=10000*(slot+1) && hp>0 && !activeSlots.contains(slot))activeSlots.add(slot);
+            if(slot>=0 && p!=null && p.known() && sp>=10000*(slot+1) && hp>0 && !activeSlots.contains(slot)){activeSlots.add(slot);activeIdsDirty=true;}
         }
         var result=update(form,refs,special,sp,hp,maximum);notifications.clear();return result; // saved/setup state is not a notify1 replay
     }
     /** Dummy70121 is duplicated in27 units; independent slots must not merge. */
-    public int mask() { return activeSlots.stream().mapToInt(slot->1<<slot).reduce(0,(a,b)->a|b); }
-    public List<Integer> activeIds() { return activeSlots.stream().map(slots::get).distinct().toList(); }
+    public int mask() {
+        int m=0;
+        for(int i=0,n=activeSlots.size();i<n;i++)m|=1<<activeSlots.get(i);
+        return m;
+    }
+    public List<Integer> activeIds() {
+        if(!activeIdsDirty)return cachedActiveIds;
+        int n=activeSlots.size();
+        if(n==0){cachedActiveIds=List.of();activeIdsDirty=false;return cachedActiveIds;}
+        var out=new ArrayList<Integer>(n);
+        for(int i=0;i<n;i++){
+            Integer id=slots.get(activeSlots.get(i));
+            if(!out.contains(id))out.add(id);
+        }
+        cachedActiveIds=List.copyOf(out);
+        activeIdsDirty=false;
+        return cachedActiveIds;
+    }
     public int[] snapshotSlotPairs() {
-        return activeSlots.stream().flatMapToInt(slot->java.util.stream.IntStream.of(slot,slots.get(slot))).toArray();
+        int n=activeSlots.size();
+        int[] pairs=new int[n*2];
+        for(int i=0;i<n;i++){int slot=activeSlots.get(i);pairs[i*2]=slot;pairs[i*2+1]=slots.get(slot);}
+        return pairs;
     }
     public void restoreSlotPairs(String form,List<Integer> refs,boolean special,int sp,float hp,float maximum,int[] pairs) {
         clear();bind(form,refs,special);
         for(int i=0;i+1<pairs.length;i+=2) {
             int slot=pairs[i],id=pairs[i+1];Profile p=profile(id);
             if(slot>=0 && slot<3 && slots.get(slot)==id && p!=null && p.known()
-                    && sp>=10000*(slot+1) && hp>0 && !activeSlots.contains(slot))activeSlots.add(slot);
+                    && sp>=10000*(slot+1) && hp>0 && !activeSlots.contains(slot)){activeSlots.add(slot);activeIdsDirty=true;}
         }
         update(form,refs,special,sp,hp,maximum);
         notifications.clear();

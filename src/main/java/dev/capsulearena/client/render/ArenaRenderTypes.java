@@ -53,7 +53,7 @@ public final class ArenaRenderTypes {
                             // the write-mask shard. Enforce the source-required
                             // mask at the actual pass boundary before sampling.
                             RenderSystem.depthMask(false);
-                            if(Boolean.getBoolean("capsulearena.tests.enabled"))dev.capsulearena.test.ArenaTerrainDecalClientTest.observeGpuDepthWrite(
+                            if(dev.capsulearena.util.ArenaTestFlags.captureDiagnostics())dev.capsulearena.test.ArenaTerrainDecalClientTest.observeGpuDepthWrite(
                                     org.lwjgl.opengl.GL11.glGetBoolean(org.lwjgl.opengl.GL11.GL_DEPTH_WRITEMASK));
                         },()->{})).createCompositeState(false)));
     }
@@ -194,13 +194,13 @@ public final class ArenaRenderTypes {
                         int destination=key.policy().blend()==SourceNodeRenderPolicy.Blend.NORMAL
                                 ?GlConst.GL_ONE_MINUS_SRC_ALPHA:GlConst.GL_ONE;
                         RenderSystem.blendFunc(source,destination);
-                        if(Boolean.getBoolean("capsulearena.tests.enabled"))dev.capsulearena.test.ArenaNodePassClientChecks.observeSetup(key.policy());
-                        if(Boolean.getBoolean("capsulearena.tests.enabled"))dev.capsulearena.test.ArenaDeliveryClientTest.observeSourceModelBlendSetup();
+                        if(dev.capsulearena.util.ArenaTestFlags.captureDiagnostics())dev.capsulearena.test.ArenaNodePassClientChecks.observeSetup(key.policy());
+                        if(dev.capsulearena.util.ArenaTestFlags.captureDiagnostics())dev.capsulearena.test.ArenaDeliveryClientTest.observeSourceModelBlendSetup();
                     },()->{RenderSystem.defaultBlendFunc();RenderSystem.disableBlend();}))
                     .setWriteMaskState(RenderStateShard.COLOR_DEPTH_WRITE)
                     .setCullState(key.policy().cull()?RenderStateShard.CULL:RenderStateShard.NO_CULL).setLightmapState(RenderStateShard.LIGHTMAP)
                     .setOutputState(new RenderStateShard.OutputStateShard("capsulearena_node_pass_observation",()->{
-                        if(Boolean.getBoolean("capsulearena.tests.enabled"))dev.capsulearena.test.ArenaNodePassClientChecks.observeGpu(key.texture(),key.policy());
+                        if(dev.capsulearena.util.ArenaTestFlags.captureDiagnostics())dev.capsulearena.test.ArenaNodePassClientChecks.observeGpu(key.texture(),key.policy());
                     },()->{}))
                     .setOverlayState(RenderStateShard.OVERLAY).createCompositeState(true);
             return RenderType.create("capsulearena_model_material_"+(key.sorted()?"alpha":"ordinary")+"_"+key.policy().blend()+"_"+key.policy().cull(),
@@ -299,11 +299,14 @@ public final class ArenaRenderTypes {
         OPAQUE_CACHE.clear();
         ALPHA_BLEND_CACHE.clear();
         TERRAIN_DECAL_CACHE.clear();
+        SHADER_PACK_MODEL_CACHE.clear();
         MODEL_CACHE.clear();
         ADDITIVE_CACHE.clear();
         MODULATED_CACHE.clear();
         DARKEN_CACHE.clear();
         BRIGHTEN_CACHE.clear();
+        dev.capsulearena.vfx.WorldParticleTextureSampling.clearCache();
+        TextureResolver.clearCaches();
     }
 
     // =========================================================================

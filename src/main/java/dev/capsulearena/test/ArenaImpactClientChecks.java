@@ -117,6 +117,10 @@ public final class ArenaImpactClientChecks {
             }
         } catch(Exception e){errors++;if(before!=null)before.close();before=null;pending=null;}
     }
+    public static boolean needsQuadObservation() {
+        return constructor && pending != null && !pending.has("actualQuad");
+    }
+
     /** Read exactly the first quad submitted by the production renderer. */
     public static void observeConstructorQuad(ArenaEffect effect,dev.capsulearena.vfx.ArenaLiveParticle particle,
             dev.capsulearena.vfx.SourceSpriteRenderAdapter.Vertex[] quad) {

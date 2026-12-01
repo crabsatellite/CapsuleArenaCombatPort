@@ -346,6 +346,28 @@ public final class AnimationClip {
                         sourceKeyed ? SOURCE_KEYED_EMPTY_POSITION : restPositions[boneIdx]));
     }
 
+    public void sampleSQTInto(int boneIdx, float frame, BoneTransform out) {
+        float clamped = Math.max(0, Math.min(frame, numFrames));
+        int lower = (int) clamped;
+        float[] s;
+        float[] q;
+        float[] p;
+        if (clamped == lower || lower >= numFrames) {
+            int f = Math.min(lower, numFrames);
+            s = frameScales[boneIdx][f];
+            q = frameQuats[boneIdx][f];
+            p = framePositions[boneIdx][f];
+        } else {
+            boolean sourceKeyed = hasSourceRotationKeys(boneIdx);
+            s = sampleSourceTrack(sourceScaleKeys.get(boneIdx), clamped, 3,
+                    sourceKeyed ? SOURCE_KEYED_EMPTY_SCALE : restScales[boneIdx]);
+            q = sampleSourceTrack(sourceRotationKeys.get(boneIdx), clamped, 4, restQuaternions[boneIdx]);
+            p = sampleSourceTrack(sourcePositionKeys.get(boneIdx), clamped, 3,
+                    sourceKeyed ? SOURCE_KEYED_EMPTY_POSITION : restPositions[boneIdx]);
+        }
+        out.setFromSQT(s, q, p);
+    }
+
     /** Duration in seconds at 30 FPS. */
     public float getDurationSeconds() {
         return numFrames / 30.0f;
@@ -452,6 +474,8 @@ public final class AnimationClip {
      */
     static float[] sampleSourceTrack(List<ZoaAniFile.AniKeyframe> keys, float frame,
                                     int valueCount, float[] emptyValue) {
+        if (keys.isEmpty()) return emptyValue;
+        if (keys.size() == 1) return keys.getFirst().values();
         return dev.combatcontent.protocol.IntervalSampling.sample(keys, INTERVAL_ACCESS, frame, valueCount,
                 emptyValue, valueCount == 4 ? dev.combatcontent.protocol.IntervalSampling.Interpolation.SPHERICAL_RAW32
                         : dev.combatcontent.protocol.IntervalSampling.Interpolation.LINEAR32);

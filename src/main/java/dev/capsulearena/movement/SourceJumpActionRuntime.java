@@ -71,6 +71,18 @@ public final class SourceJumpActionRuntime {
     // and the release write this update's dispatch applied, if any.
     private boolean previousJumpHeld;
     private ReleaseWrite.Kind lastReleaseWrite;
+    private Snapshot cachedSnapshot;
+    private int cachedSnapshotSourceUpdate;
+    private int cachedSnapshotFrameBits;
+    private int cachedSnapshotRateBits;
+
+    public int effectiveState() {
+        return pending != 0 ? pending : current;
+    }
+
+    public boolean available() {
+        return effectiveState() != UNKNOWN;
+    }
 
     /** Native Start init stores the returned jump_01 handle in B0. A missing
      * action cannot manufacture a clock or a zero-tick terminal receipt. */
@@ -84,6 +96,7 @@ public final class SourceJumpActionRuntime {
                 ||profile.controls().stream().anyMatch(c->c.type()!=17&&c.type()!=18)))
             throw new IllegalArgumentException("jump Start requires its supported exact source controls");
         epoch++;unit=nextUnit;driver=nextDriver;terminalObserved=false;pending=0;
+        cachedSnapshot = null;
         previousJumpHeld=true;lastReleaseWrite=null;
         stagedReplacement=null;unitReceipts=null;phaseOpen=false;sourceStep=0;lastExecutedState=UNKNOWN;firstTerminalSourceStep=-1;
         ordinaryContactStep=-1;landingProfile=null;rawLandingRetained=false;
@@ -104,8 +117,9 @@ public final class SourceJumpActionRuntime {
 
     /** 6899B0 model/receipt assembly, BEFORE this update's Attack query. */
     public void beginSourceUpdate(){
-        if(!snapshot().available())return;
+        if(!available())return;
         if(phaseOpen)throw new IllegalStateException("Jump source model phase already open");
+        cachedSnapshot = null;
         phaseOpen=true;sourceStep++;lastExecutedState=UNKNOWN;
         Terminal naturalReceipt=null;
         if(current!=UNKNOWN&&(rawStartRetained||current==LANDING&&rawLandingRetained)){
@@ -126,7 +140,7 @@ public final class SourceJumpActionRuntime {
     /** As {@link #finishAfterAttack(boolean, boolean)}, with what 6D5BB0 would write
      * should the jump key be released in this update. */
     public Terminal finishAfterAttack(boolean jumpHeld,boolean jumpLoopAllowed,ReleaseWrite releaseWrite){
-        if(!snapshot().available())return null;
+        if(!available())return null;
         if(!phaseOpen)throw new IllegalStateException("Jump dispatch lacks this source model phase");
         Objects.requireNonNull(releaseWrite);
         boolean released=previousJumpHeld&&!jumpHeld;
@@ -156,6 +170,7 @@ public final class SourceJumpActionRuntime {
             }
             return null;
         }finally{
+            cachedSnapshot = null;
             unitReceipts.afterControllers(stagedReplacement==null?List.of():List.of(stagedReplacement));
             stagedReplacement=null;phaseOpen=false;
             // State 1 (6D6470/6D5900) is not modelled past its entry; the epoch ends.
@@ -190,9 +205,9 @@ public final class SourceJumpActionRuntime {
      * nothing pending). A later request in the same update replaces it (BE3920);
      * the next dispatch runs its init and update. The Start terminal is history. */
     public void queueLanding(SourceActionTiming.Profile profile,int inclusiveFrames,float rate){
-        var s=snapshot();
-        if(!s.available()||s.current()!=JUMP||s.pending()!=0)
+        if(!available()||current!=JUMP||pending!=0)
             throw new IllegalStateException("landing is requested only by the airborne state's update");
+        cachedSnapshot = null;
         Objects.requireNonNull(profile);
         if(!"jump_03".equals(profile.action())||profile.model().isBlank()||profile.animation().isBlank()
                 ||inclusiveFrames<=0||!Float.isFinite(rate)||rate<=0
@@ -228,9 +243,10 @@ public final class SourceJumpActionRuntime {
         // A writer between the landing request and its init leaves a one-shot
         // under jump_03, whose report ends the landing; that order is not modelled.
         if(pending==LANDING&&nextAnimation!=null){invalidate("raw-writer-before-landing-init");return;}
-        if(!snapshot().available()||!rawStartRetained&&!rawLandingRetained||stagedReplacement!=null||nextAnimation==null
+        if(!available()||!rawStartRetained&&!rawLandingRetained||stagedReplacement!=null||nextAnimation==null
                 ||retainSame&&animation.equals(nextAnimation))return;
         if(!phaseOpen)throw new IllegalStateException("raw replacement must identify its current Attack source phase");
+        cachedSnapshot = null;
         cursor.cancel();
         rawStartRetained=rawLandingRetained=false;stagedReplacement=terminal();
         disposition="source-jump-old-handle-replacement-staged";
@@ -240,7 +256,7 @@ public final class SourceJumpActionRuntime {
      * general-contact writer nor unobserved authoritative client events. */
     public SourceGaugeRuntime.Truth derivedJump48Candidate(){
         if(landed())return SourceGaugeRuntime.Truth.NO;
-        if(!startMembershipObserved||!snapshot().available())return SourceGaugeRuntime.Truth.UNKNOWN;
+        if(!startMembershipObserved||!available())return SourceGaugeRuntime.Truth.UNKNOWN;
         if(current==START&&pending==JUMP&&terminalObserved)return SourceGaugeRuntime.Truth.YES;
         if(pending==START||current==START&&pending==0)return SourceGaugeRuntime.Truth.NO;
         return SourceGaugeRuntime.Truth.UNKNOWN;
@@ -265,7 +281,7 @@ public final class SourceJumpActionRuntime {
      * landing leaves this adapter and lets the existing landing lifecycle run. */
     public void finishOrdinaryContact(long expectedEpoch,int expectedStep,boolean landed){
         if(expectedEpoch!=epoch||expectedStep!=sourceStep||ordinaryContactStep>=sourceStep
-                ||phaseOpen||sourceStep==0||!snapshot().available())
+                ||phaseOpen||sourceStep==0||!available())
             throw new IllegalStateException("ordinary contact must follow its completed Jump update");
         if(landed){invalidate("minecraft-ordinary-jump-ground-contact");return;}
         ordinaryContactStep=sourceStep;
@@ -288,7 +304,7 @@ public final class SourceJumpActionRuntime {
         // During the landing a WAIT/RUN write is outside 6D5900/6DE800's own
         // blockers; an unresolved write leaves the landing receipt unknown. Once
         // state 1 is requested the next dispatch ends the epoch regardless.
-        if(snapshot().effectiveState()==LANDING){invalidate(reason);return;}
+        if(effectiveState()==LANDING){invalidate(reason);return;}
         if(landed())return;
         if(pending==START||pending==0&&current==START)loseStartMembershipProvenance(reason);
         // WAIT/RUN/boost model writes do not change a Jump descriptor that
@@ -300,7 +316,7 @@ public final class SourceJumpActionRuntime {
     public int lastExecutedState(){return lastExecutedState;}
     public Integer lastExecutedMember(){return switch(lastExecutedState){case GROUND->0x20;case START->0x34;case JUMP->0x48;case LANDING->0x5C;default->null;};}
     /** The effective state is the landing or the state 1 it requested. */
-    public boolean landed(){int state=snapshot().effectiveState();return state==LANDING||state==GROUND;}
+    public boolean landed(){int state=effectiveState();return state==LANDING||state==GROUND;}
     public SourceGaugeRuntime.Truth continuousGaugeCall(){
         return SourceJumpGaugeRuntime.continuousCall(lastExecutedMember(),null);
     }
@@ -316,13 +332,15 @@ public final class SourceJumpActionRuntime {
      * transport ownership checks, not additional predicates invented for original. */
     public boolean observeTerminal(Terminal receipt){
         if(!phaseOpen||current!=START||pending!=0||dispatchHandle==0||!matches(receipt))return false;
+        cachedSnapshot = null;
         terminalObserved=true;firstTerminalSourceStep=sourceStep;pending=JUMP;disposition="source-jump-matching-Start-terminal";return true;
     }
 
     public boolean boundTo(String expectedUnit,UUID expectedDriver){
-        return snapshot().available()&&unit.equals(expectedUnit)&&Objects.equals(driver,expectedDriver);
+        return available()&&unit.equals(expectedUnit)&&Objects.equals(driver,expectedDriver);
     }
     public void invalidate(String reason){
+        cachedSnapshot = null;
         current=pending=lastExecutedState=0;handle=dispatchHandle=0;cursor=null;terminalObserved=false;rawStartRetained=false;firstTerminalSourceStep=-1;
         landingProfile=null;rawLandingRetained=false;lastReleaseWrite=null;
         stagedReplacement=null;unitReceipts=null;phaseOpen=false;
@@ -331,8 +349,23 @@ public final class SourceJumpActionRuntime {
         disposition=Objects.requireNonNull(reason);
     }
     public Snapshot snapshot(){
-        return new Snapshot(epoch,handle,current,pending,unit,driver,model,animation,
-                cursor==null?0:cursor.sourceUpdate(),cursor==null?0:cursor.frame(),
-                cursor==null?0:cursor.rate(),terminalObserved,disposition,sourceStep,dispatchHandle,rawStartRetained,firstTerminalSourceStep);
+        int update = cursor == null ? 0 : cursor.sourceUpdate();
+        float frame = cursor == null ? 0f : cursor.frame();
+        float rate = cursor == null ? 0f : cursor.rate();
+        int frameBits = Float.floatToRawIntBits(frame);
+        int rateBits = Float.floatToRawIntBits(rate);
+        Snapshot s = cachedSnapshot;
+        if (s != null && cachedSnapshotSourceUpdate == update
+                && cachedSnapshotFrameBits == frameBits && cachedSnapshotRateBits == rateBits) {
+            return s;
+        }
+        s = new Snapshot(epoch, handle, current, pending, unit, driver, model, animation,
+                update, frame, rate, terminalObserved, disposition, sourceStep, dispatchHandle,
+                rawStartRetained, firstTerminalSourceStep);
+        cachedSnapshot = s;
+        cachedSnapshotSourceUpdate = update;
+        cachedSnapshotFrameBits = frameBits;
+        cachedSnapshotRateBits = rateBits;
+        return s;
     }
 }

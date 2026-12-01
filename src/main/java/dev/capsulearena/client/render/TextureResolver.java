@@ -4,6 +4,8 @@ import dev.capsulearena.content.ContentIdentity;
 
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Resolves original material texture paths to Minecraft {@link ResourceLocation}s.
@@ -39,7 +41,17 @@ public final class TextureResolver {
     /** File extension appended to the numeric ID when building the ResourceLocation. */
     public static final String TEXTURE_EXTENSION = ".png";
 
+    private static final ConcurrentHashMap<String, Optional<String>> ID_CACHE = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, Optional<ResourceLocation>> RESOLVE_CACHE = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, ConcurrentHashMap<String, Optional<ResourceLocation>>> EFFECT_CACHE = new ConcurrentHashMap<>();
+
     private TextureResolver() {}
+
+    public static void clearCaches() {
+        ID_CACHE.clear();
+        RESOLVE_CACHE.clear();
+        EFFECT_CACHE.clear();
+    }
 
     // =========================================================================
     // Public API
@@ -65,45 +77,56 @@ public final class TextureResolver {
      */
     @Nullable
     public static ResourceLocation resolve(@Nullable String sourceTexturePath) {
+        if (sourceTexturePath == null || sourceTexturePath.isEmpty()) return null;
+        Optional<ResourceLocation> cached = RESOLVE_CACHE.get(sourceTexturePath);
+        if (cached != null) return cached.orElse(null);
         String id = extractTextureId(sourceTexturePath);
-        if (id == null) return null;
-        return ResourceLocation.fromNamespaceAndPath(NAMESPACE, TEXTURE_PATH_PREFIX + id + TEXTURE_EXTENSION);
+        ResourceLocation res = id == null ? null
+                : ResourceLocation.fromNamespaceAndPath(NAMESPACE, TEXTURE_PATH_PREFIX + id + TEXTURE_EXTENSION);
+        RESOLVE_CACHE.putIfAbsent(sourceTexturePath, Optional.ofNullable(res));
+        return res;
     }
 
     /** Native emitter fields are literal. The definition's packaged identity
      * owns their version, independently of the current entity/form. */
     @Nullable
     public static ResourceLocation resolveEffect(String effectResourcePath, @Nullable String nativeTexturePath) {
+        if (nativeTexturePath == null || nativeTexturePath.isEmpty()) return null;
+        String nsKey = effectResourcePath == null ? "" : effectResourcePath;
+        ConcurrentHashMap<String, Optional<ResourceLocation>> byTex =
+                EFFECT_CACHE.computeIfAbsent(nsKey, ignored -> new ConcurrentHashMap<>());
+        Optional<ResourceLocation> cached = byTex.get(nativeTexturePath);
+        if (cached != null) return cached.orElse(null);
         String id = extractTextureId(nativeTexturePath);
-        if (id == null) return null;
-        String key = dev.capsulearena.data.SourceAssetNamespace.effectTextureKey(effectResourcePath, id);
-        return ResourceLocation.fromNamespaceAndPath(NAMESPACE, TEXTURE_PATH_PREFIX + key + TEXTURE_EXTENSION);
+        ResourceLocation res = id == null ? null
+                : ResourceLocation.fromNamespaceAndPath(NAMESPACE, TEXTURE_PATH_PREFIX
+                        + dev.capsulearena.data.SourceAssetNamespace.effectTextureKey(effectResourcePath, id) + TEXTURE_EXTENSION);
+        byTex.putIfAbsent(nativeTexturePath, Optional.ofNullable(res));
+        return res;
     }
 
-    /**
-     * Extracts the texture name from an original texture path.
-     * <p>
-     * Examples:
-     * <pre>
-     *   "mdrs\\NNNN.txr"  → "NNNN"
-     *   "fxrs\\NNNN.txr"  → "NNNN"
-     *   "Txrs\\NNNN.txr"  → "NNNN"
-     *   "NNNN.txr"        → "NNNN"   (no directory prefix)
-     *   "Txrs\\skinO2.txr" → "skino2" (named leaf, resource case)
-     *   ""                → null
-     *   null              → null
-     *   "name #5.bmp.txr" → null     (not a plain resource name)
-     * </pre>
-     *
-     * @param sourceTexturePath raw texture path from the material
-     * @return numeric id or lower-cased name, or {@code null}
-     */
+    private static boolean isPlainTextureStem(String stem) {
+        int len = stem.length();
+        if (len == 0) return false;
+        for (int i = 0; i < len; i++) {
+            char c = stem.charAt(i);
+            if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+                    || (c >= '0' && c <= '9') || c == '_' || c == '-')) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     @Nullable
     public static String extractTextureId(@Nullable String sourceTexturePath) {
         if (sourceTexturePath == null || sourceTexturePath.isEmpty()) return null;
+        Optional<String> cached = ID_CACHE.get(sourceTexturePath);
+        if (cached != null) return cached.orElse(null);
 
         // Normalise directory separators (original uses backslash on Windows)
-        String normalised = sourceTexturePath.replace('\\', '/');
+        String normalised = sourceTexturePath.indexOf('\\') >= 0
+                ? sourceTexturePath.replace('\\', '/') : sourceTexturePath;
 
         // Strip directory prefix — take only the last path component
         int slash = normalised.lastIndexOf('/');
@@ -114,9 +137,9 @@ public final class TextureResolver {
         String stem = (dot >= 0) ? basename.substring(0, dot) : basename;
 
         // Numeric ids ("0445") and named leaves ("glow7a"); anything else is not a resource name.
-        if (stem.isEmpty() || !stem.matches("[A-Za-z0-9_-]+")) return null;
-
-        return stem.toLowerCase(java.util.Locale.ROOT);
+        String id = isPlainTextureStem(stem) ? stem.toLowerCase(java.util.Locale.ROOT) : null;
+        ID_CACHE.putIfAbsent(sourceTexturePath, Optional.ofNullable(id));
+        return id;
     }
 
     /**

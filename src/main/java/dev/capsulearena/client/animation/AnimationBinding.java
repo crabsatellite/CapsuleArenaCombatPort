@@ -199,7 +199,7 @@ public final class AnimationBinding {
             }
         }
 
-        LOGGER.info("AnimationBinding: {} of {} ani bones bound (clip='{}', model={} bones)",
+        LOGGER.debug("AnimationBinding: {} of {} ani bones bound (clip='{}', model={} bones)",
                 boundCount, aniBoneCount, clip.getFilename(), modBoneCount);
     }
 
@@ -222,6 +222,8 @@ public final class AnimationBinding {
                                       float transitionWeight) {
         applyToModelInternal(aniPose,transitionSnapshot,transitionWeight,null,null,null,null,1);
     }
+    private final BoneTransform scratchSqt = new BoneTransform();
+
     private void applyToModelInternal(SkeletonPose aniPose,float[][] transitionSnapshot,float transitionWeight,
             AnimationClip secondaryClip,SkeletonPose secondaryPose,SourceModelAnimationPartition.Mask partition,
             float[][] secondarySnapshot,float secondaryWeight) {
@@ -248,9 +250,19 @@ public final class AnimationBinding {
             float[] local = currentLocalTMs[modIdx];
             if (nodeSnapshot != null && nodeSnapshot.length == modBoneCount
                     && nodeWeight < 1.0f) {
-                BoneTransform targetSqt = aniIdx >= 0
-                        ? nodeClip.sampleSQT(aniIdx, nodePose.getSourceFrame())
-                        : new BoneTransform(bone.restScale, bone.restQuaternion, bone.restPosition);
+                BoneTransform targetSqt;
+                if (aniIdx >= 0) {
+                    BoneTransform preSampled = nodePose.getSampledSQTIfMatching(nodeClip, aniIdx);
+                    if (preSampled != null) {
+                        targetSqt = preSampled;
+                    } else {
+                        nodeClip.sampleSQTInto(aniIdx, nodePose.getSourceFrame(), scratchSqt);
+                        targetSqt = scratchSqt;
+                    }
+                } else {
+                    scratchSqt.setFromSQT(bone.restScale, bone.restQuaternion, bone.restPosition);
+                    targetSqt = scratchSqt;
+                }
                 SourceAnimationTransition.blendSourceSqt(
                         nodeSnapshot[modIdx], targetSqt, nodeWeight,
                         local, currentSourceSqts[modIdx]);
@@ -260,8 +272,12 @@ public final class AnimationBinding {
                     currentSourceSqts[modIdx].setFromSQT(
                             bone.restScale, bone.restQuaternion, bone.restPosition);
                 } else if (nodeClip.hasSourceRotationKeys(aniIdx)) {
-                    copySqt(nodeClip.sampleSQT(aniIdx, nodePose.getSourceFrame()),
-                            currentSourceSqts[modIdx]);
+                    BoneTransform preSampled = nodePose.getSampledSQTIfMatching(nodeClip, aniIdx);
+                    if (preSampled != null) {
+                        copySqt(preSampled, currentSourceSqts[modIdx]);
+                    } else {
+                        nodeClip.sampleSQTInto(aniIdx, nodePose.getSourceFrame(), currentSourceSqts[modIdx]);
+                    }
                 }
             }
             if (bone.parentIdx >= 0) {

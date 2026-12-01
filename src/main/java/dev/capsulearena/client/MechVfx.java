@@ -195,13 +195,16 @@ public final class MechVfx {
                 throw new IllegalStateException("logical pass lost exact live form owner");
         }
         private boolean logical(ArenaEffect effect,String phase){
+            if (!dev.capsulearena.util.ArenaTestFlags.captureDiagnostics()) {
+                return effect.updateSourceLogical(frame.logicalSeconds());
+            }
             var before=effect.stateSnapshot();
             List<Integer> preceding=List.of(),root=List.of();
-            if(Boolean.getBoolean("capsulearena.tests.enabled")&&!before.initialized()&&effect.isBoneAttached()){
+            if(!before.initialized()&&effect.isBoneAttached()){
                 preceding=floatBits(binding.binding().getSourceNodeWorldTMExact(before.bone()));root=floatBits(renderRoot);
             }
             boolean alive=effect.updateSourceLogical(frame.logicalSeconds());
-            if(Boolean.getBoolean("capsulearena.tests.enabled"))calls.add(new LogicalCall(effect.effectId,phase,frame.logicalBits(),
+            calls.add(new LogicalCall(effect.effectId,phase,frame.logicalBits(),
                     effect.isBoneAttached(),before.initialized(),before.logicalLifetime(),effect.getSourceLogicalLifetimeSeconds(),effect.stateSnapshot().committedWorld(),
                     before.initialized()?null:effect.lastParentSample(),preceding,root));
             return alive;
@@ -1189,8 +1192,14 @@ public final class MechVfx {
             diveEffects.remove(entityId);
             effectId = null;
         }
-        boolean admissible = enabled && !entity.onGround()
-                && entity.isSourceDiveEligible() && !entity.isSourceReactionMovementLocked();
+        boolean contact = entity.onGround()
+                || entity.getSourceEnvironment().surfaceContact()
+                || dev.capsulearena.movement.SourceObjectContact.at(entity.level(), entity.getBoundingBox());
+        boolean admissible = enabled && !contact
+                && entity.isSourceDiveEligible()
+                && entity.isSourceDiveAllowedByState()
+                && !entity.isSourceRushDiveOverrideActive()
+                && entity.getTransformAnimationAction().isBlank();
         if (!admissible) {
             if (effectId != null) {
                 manager.destroyEffect(effectId);
@@ -1221,6 +1230,11 @@ public final class MechVfx {
                     info.scale(), info.floorMinY(), entityPos, entityYaw);
             manager.updateBoneTransform(effectId, entityPos, entityYaw);
         }
+    }
+
+    public static boolean hasActiveDiveEffect(int entityId) {
+        Integer effectId = diveEffects.get(entityId);
+        return effectId != null && ArenaEffectManager.getInstance().getEffect(effectId) != null;
     }
 
     /**

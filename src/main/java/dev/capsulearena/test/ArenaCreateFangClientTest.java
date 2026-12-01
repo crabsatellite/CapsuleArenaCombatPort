@@ -204,6 +204,10 @@ public final class ArenaCreateFangClientTest {
             effectFrames.add(row);
         }catch(Exception e){renderFailure="Fang Global actual-emitter framebuffer "+e;}
     }
+    public static boolean needsQuadObservation() {
+        return pendingEffect != null && !pendingEffect.has("firstActualQuad");
+    }
+
     public static void observeParticleQuad(dev.capsulearena.vfx.ArenaEffect effect,dev.capsulearena.vfx.ArenaLiveParticle particle,
             dev.capsulearena.vfx.SourceSpriteRenderAdapter.Vertex[] quad) {
         if(pendingEffect==null||pendingEffect.get("effectId").getAsInt()!=effect.effectId||pendingEffect.has("firstActualQuad"))return;

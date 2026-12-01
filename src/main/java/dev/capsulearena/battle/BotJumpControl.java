@@ -26,7 +26,9 @@ public final class BotJumpControl {
             originalNoGravity = actor.isNoGravity();
             zeroing = actor.getSourceAttackJumpZeroingRequests();
         }
-        if (!active && !actor.onGround() && actor.sourceMapSpace() != null) {
+        if (!active && !actor.onGround() && actor.sourceMapSpace() != null
+                && (actor.getDeltaMovement().y > 0.0
+                || actor.level().noCollision(actor, actor.getBoundingBox().move(0.0, -0.08, 0.0)))) {
             active = true; airborne = true; released = true; frames = 0; verticalStep = 0;
             originalNoGravity = actor.isNoGravity();
             zeroing = actor.getSourceAttackJumpZeroingRequests();
@@ -81,7 +83,13 @@ public final class BotJumpControl {
     }
 
     public void clear(UnitEntity actor) {
-        if (active) actor.setNoGravity(originalNoGravity);
+        if (active) {
+            actor.setNoGravity(originalNoGravity);
+            if (!originalNoGravity && actor.onGround() && actor.getDeltaMovement().y == 0.0) {
+                var velocity = actor.getDeltaMovement();
+                actor.setDeltaMovement(velocity.x, -0.0784, velocity.z);
+            }
+        }
         active = airborne = released = false;
         verticalStep = 0; frames = 0;
     }

@@ -11,6 +11,7 @@ import java.util.List;
  */
 public final class SourceModelMaterialState {
     public record Colour(float r, float g, float b, float a) {
+        public static final Colour ZERO = new Colour(0, 0, 0, 0);
         public static Colour rgba(float[] v) { return new Colour(v[0],v[1],v[2],v[3]); }
         Colour rgb(float rScale,float gScale,float bScale) { return new Colour(r*rScale,g*gScale,b*bScale,a); }
         Colour alpha(float ec,float hurt,float stealth) { return new Colour(r,g,b,a*ec*hurt*stealth); }

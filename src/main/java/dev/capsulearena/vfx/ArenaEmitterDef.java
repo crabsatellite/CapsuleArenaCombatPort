@@ -445,6 +445,7 @@ public final class ArenaEmitterDef {
 
     /** SubdivisionScale keyframes (em+0x1D4 vector). Each entry: { scale } as float. */
     public final List<Float> subdivisionScaleKeyframes;
+    private final float[] cachedSubdivisionScaleArray;
 
     /** V5 extra keyframes (em+0x2B4 vector). Each entry: { x, y, z, scalar }. */
     public final List<ExtraKeyframe> extraKeyframes;
@@ -591,7 +592,15 @@ public final class ArenaEmitterDef {
         this.colorScaleKeyframes = Collections.unmodifiableList(new ArrayList<>(b.colorScaleKeyframes));
         this.revolutionScaleKeyframes = Collections.unmodifiableList(new ArrayList<>(b.revolutionScaleKeyframes));
         this.subdivisionScaleKeyframes = Collections.unmodifiableList(new ArrayList<>(b.subdivisionScaleKeyframes));
+        this.cachedSubdivisionScaleArray = new float[this.subdivisionScaleKeyframes.size()];
+        for (int i = 0; i < this.cachedSubdivisionScaleArray.length; i++) {
+            this.cachedSubdivisionScaleArray[i] = this.subdivisionScaleKeyframes.get(i);
+        }
         this.extraKeyframes = Collections.unmodifiableList(new ArrayList<>(b.extraKeyframes));
+    }
+
+    public float[] cachedSubdivisionScaleArray() {
+        return cachedSubdivisionScaleArray;
     }
 
     // =========================================================================

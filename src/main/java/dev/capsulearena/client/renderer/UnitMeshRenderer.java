@@ -1592,13 +1592,19 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
                     &&animState.sourceRangedLayers.observe(entity.getCombatActionSequence(),entity.getSourceRangedInitMovementState(),animState.sourceMovementSlot.getId())
                     &&dev.capsulearena.client.animation.SourceAnimationSlotRouting.resolve(3,true,true,false,false).modelPart()==1;
         }
+        long preLogicalRev = -1L;
+        float[][] preLogicalWorld = null;
+        float[][] preLogicalSqt = null;
         if(logicalModel&&advancePresentation){
             if(activeClip!=null&&(animState.binding==null||animState.binding.getClip()!=activeClip||animState.binding.getModel()!=model))
                 animState.binding=new AnimationBinding(activeClip,model);
             binding=animState.binding;
             if(binding==null||binding.getModel()!=model)binding=AnimationBinding.sourceModelLoadedPose(model);
-            binding.restoreCurrentWorldPose(playbackModel.nodes().copyWorld());
-            binding.restoreCurrentSourceSqtPose(playbackModel.nodes().copySourceSqt());
+            preLogicalRev = playbackModel.nodes().revisions();
+            preLogicalWorld = playbackModel.nodes().copyWorld();
+            preLogicalSqt = playbackModel.nodes().copySourceSqt();
+            binding.restoreCurrentWorldPose(preLogicalWorld);
+            binding.restoreCurrentSourceSqtPose(preLogicalSqt);
             binding.setCinematicRenderRoot(suppliedParent==null?null:modelRootWorld);
             MechVfx.setAnimationBinding(entity.getId(),binding,model,scale,floorMinY,visibilityState,playbackModel);
             var upper=selectObsAnimationEvents(entity,def,model,modelLoc,animState);
@@ -1644,9 +1650,10 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
             // CNode+10 matrices; returning through R is not a new model load.
             // Serialized forward-parent reads must use this form's last update,
             // never another form's matrices or the resetForUnit load baseline.
-            float[][] previousWorld = playbackModel.nodes().copyWorld();
             long nodeHistoryRevisions = playbackModel.nodes().revisions();
-            float[][] previousSqt = playbackModel.nodes().copySourceSqt();
+            boolean reusePreLogical = preLogicalWorld != null && nodeHistoryRevisions == preLogicalRev;
+            float[][] previousWorld = reusePreLogical ? preLogicalWorld : playbackModel.nodes().copyWorld();
+            float[][] previousSqt = reusePreLogical ? preLogicalSqt : playbackModel.nodes().copySourceSqt();
             reactionPreviousWorld=previousWorld;reactionPreviousSqt=previousSqt;
             reactionHistoryRevisions=nodeHistoryRevisions;
             binding.restoreCurrentSourceSqtPose(previousSqt);
@@ -1699,7 +1706,8 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
                         moveSnap.speedSchedule()));
                 animState.lastEntryPreservedLegFrame = syncedFrame;
             }
-            if(Boolean.getBoolean("capsulearena.tests.enabled"))dev.capsulearena.test.ArenaSameAssetFormSoundClientTest.observeNodeHistory(
+            boolean captureDiag = dev.capsulearena.util.ArenaTestFlags.captureDiagnostics();
+            if(captureDiag)dev.capsulearena.test.ArenaSameAssetFormSoundClientTest.observeNodeHistory(
                     entity,def.getUnitId(),playbackModel.id(),model,binding,previousWorld,nodeHistoryRevisions,
                     previousSqt,primary.getCurrentFrame(),sourceTransitionDraw,transitionWeight,animState.lastPartitionActive);
             dev.capsulearena.test.ArenaGlobalInitializationClientTest.observeFirstEvaluation(
@@ -1847,9 +1855,10 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
         if (mesh == null) return;
         // Hidden-parent Push admission is independent of this frame's logical
         // Update. Never reuse a stale hide/show bit on a render-only draw.
+        boolean captureDiag = dev.capsulearena.util.ArenaTestFlags.captureDiagnostics();
         if(inWorldRender){
             dev.capsulearena.vfx.ArenaSwordLightRuntime.updateRenderVisibility(entity.getId(),def,model,weaponVisibility);
-            if(Boolean.getBoolean("capsulearena.tests.enabled"))dev.capsulearena.test.ArenaSwordLightAdmissionClientTest.observeQueueInput(entity,model,worldRenderFrame);
+            if(captureDiag)dev.capsulearena.test.ArenaSwordLightAdmissionClientTest.observeQueueInput(entity,model,worldRenderFrame);
         }
 
         PoseStack poseStack = mesh.poseStack();
@@ -1876,8 +1885,6 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
         // material writer. Do not mix Minecraft's red overlay into that output.
         int overlay = OverlayTexture.NO_OVERLAY;
 
-        // Cache per-texture RenderTypes to avoid recreating them per group
-        Map<String, RenderType> textureRenderTypes = new HashMap<>();
         boolean shaderPackEmission = ShaderPackCompat.worldPass() && !ShaderPackCompat.shadowPass();
 
         PoseStack.Pose pose = poseStack.last();
@@ -1891,7 +1898,7 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
         boolean sourceModelQueueEntered = distanceOpacity.factorEC() > 0.01f
                 && animState.hurtOpacity.factor368() > 0.01f;
         if(inWorldRender)MechVfx.admitGlobalChildrenForRender(entity,def,model,playbackModel,weaponVisibility,sourceModelQueueEntered,displayedWeapon);
-        java.util.List<String> visibilityDraws =
+        java.util.List<String> visibilityDraws = captureDiag &&
                 (dev.capsulearena.test.ArenaBareMetalFunnelTest.observesWeaponDraw(entity)
                 || dev.capsulearena.test.ArenaFunnelLinkClientChecks.observes(entity)
                 || dev.capsulearena.test.ArenaObsVisibilityClientChecks.observes(entity)
@@ -1905,8 +1912,9 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
                 || dev.capsulearena.test.ArenaCinematicSelectionClientTest.observesTarget(entity))
                         ? new java.util.ArrayList<>() : null;
         int cinematicVictimMeshGroups=0;
+        RenderBatchScratch batchScratch = !captureDiag ? RENDER_BATCH_SCRATCH.get().begin() : null;
         for (BakedArenaModel.BakedBone bone : model.getMeshBones()) {
-            if(dev.capsulearena.test.ArenaDeliveryClientTest.suppressShieldMeshForDiagnostic(entity)
+            if(captureDiag && dev.capsulearena.test.ArenaDeliveryClientTest.suppressShieldMeshForDiagnostic(entity)
                     &&java.util.Set.of("SLD_bit1","SLD_bit2","SLD_bit3").contains(bone.name))continue;
             if (!sourceModelQueueEntered
                     || !weaponVisibility.nodeVisible(model.sourceIndex(bone))) {
@@ -1921,9 +1929,11 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
             } else {
                 worldTM = bone.restWorldTM;
             }
+            if (bone.meshGroups == null || bone.meshGroups.isEmpty()) continue;
+            var boneNormal = ArenaVertexEmitter.sourceNormalTransform(worldTM);
+            var nodePolicy = bone.nodePolicy;
 
             for (BakedArenaModel.BakedMeshGroup group : bone.meshGroups) {
-                var nodePolicy=dev.capsulearena.client.render.SourceNodeRenderPolicy.fromProperties(bone.sourceProperties);
                 var liveMaterial=group.materialIndex>=0&&group.materialIndex<animState.materials.size()
                         ?animState.materials.draw(group.materialIndex):null;
                 var projection=liveMaterial==null?null:
@@ -1931,39 +1941,34 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
                 // Resolve per-material texture, falling back to unit's primary texture
                 boolean materialTranslucent=dev.capsulearena.client.render.SourceModelMaterialAlpha.translucent(
                         liveMaterial==null?group.sourceDiffuseAlpha:liveMaterial.diffuse().a(),liveMaterial==null?modelOpacity:1f);
-                ResourceLocation groupTexture=textureLoc;
-                if (group.textureId != null) {
-                    var named=ResourceLocation.fromNamespaceAndPath(ContentIdentity.namespace(),("textures/"+ContentIdentity.root()+"/")+group.textureId+".png");
-                    // A material whose texture file does not exist keeps no texture
-                    // (CMaterial::SetTexture 0x1004DFE0) and draws as one without its own.
-                    if (ArenaTextureManager.sourceTextureFileExists(named)) {
-                        groupTexture=named;
-                        ArenaTextureManager.ensureRegistered(groupTexture);
-                    }
+                ResourceLocation groupTexture = group.resolveExistingGroupTexture();
+                if (groupTexture != null) {
+                    ArenaTextureManager.ensureRegistered(groupTexture);
+                } else {
+                    groupTexture = textureLoc;
                 }
                 ResourceLocation materialTexture=groupTexture;
-                var emission=projection==null?new dev.capsulearena.client.render.SourceModelMaterialState.Colour(0,0,0,0):projection.emissive();
+                var emission=projection==null?dev.capsulearena.client.render.SourceModelMaterialState.Colour.ZERO:projection.emissive();
                 if (nodePolicy.blend() != dev.capsulearena.client.render.SourceNodeRenderPolicy.Blend.NORMAL
                         && ShaderPackCompat.shadowPass()) {
                     continue;
                 }
-                if(Boolean.getBoolean("capsulearena.tests.enabled")&&group.materialIndex>=0&&group.materialIndex<animState.materials.size())dev.capsulearena.test.ArenaSkillMaterialClientTest.observeDraw(
+                if(captureDiag&&group.materialIndex>=0&&group.materialIndex<animState.materials.size())dev.capsulearena.test.ArenaSkillMaterialClientTest.observeDraw(
                         entity,bone.name,group.materialIndex,animState.materials.original(group.materialIndex),liveMaterial);
-                RenderType groupRenderType=textureRenderTypes.computeIfAbsent(materialTexture+"|"+materialTranslucent+"|"+emission.r()+","+emission.g()+","+emission.b()+"|"+nodePolicy,
-                        key->dev.capsulearena.client.render.ArenaRenderTypes.sourceModel(materialTexture,materialTranslucent,emission.r(),emission.g(),emission.b(),nodePolicy));
+                RenderType groupRenderType=dev.capsulearena.client.render.ArenaRenderTypes.sourceModel(materialTexture,materialTranslucent,emission.r(),emission.g(),emission.b(),nodePolicy);
 
                 // Diffuse keeps scene lighting; emission bypasses it in the shader.
                 int light = projection==null&&group.emissive ? 0x00F000F0 : packedLight;
-                if(Boolean.getBoolean("capsulearena.tests.enabled"))
+                if(captureDiag)
                     dev.capsulearena.test.ArenaDeliveryClientTest.observeShieldMeshDraw(entity,bone,group,worldTM,light);
-                if(Boolean.getBoolean("capsulearena.tests.enabled"))
+                if(captureDiag)
                     dev.capsulearena.test.ArenaDeliveryClientTest.observeMaterialAlphaDraw(entity,bone,group,groupRenderType);
 
-                boolean paired=Boolean.getBoolean("capsulearena.tests.enabled")
+                boolean paired=captureDiag
                         &&dev.capsulearena.test.ArenaDeliveryClientTest.drawMaterialEmissionPair(entity,bone,group,worldTM,pose,bufferSource,
                         groupRenderType,dev.capsulearena.client.render.ArenaRenderTypes.sourceModel(materialTexture,materialTranslucent),
                         projection==null?group.color:projection.color(),light,overlay,emission);
-                if(!paired&&Boolean.getBoolean("capsulearena.tests.enabled"))paired=dev.capsulearena.test.ArenaModelNormalClientTest.drawPair(
+                if(!paired&&captureDiag)paired=dev.capsulearena.test.ArenaModelNormalClientTest.drawPair(
                         entity,bone,group,worldTM,pose,bufferSource,groupRenderType,
                         projection==null?group.color:projection.color(),projection==null?modelOpacity:1f,light,overlay);
                 boolean handledByShaderPackBlend = !paired && shaderPackEmission && inWorldRender
@@ -1973,13 +1978,21 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
                                 projection == null ? modelOpacity : liveMaterial.diffuse().a(),
                                 emission, light, overlay, nodePolicy);
                 if (!handledByShaderPackBlend) {
-                    if(!paired) {
+                    int submitColor = projection==null?group.color:projection.color();
+                    float submitAlpha = projection==null?modelOpacity:1f;
+                    if (batchScratch != null && !paired && group.faceCount > 0) {
+                        if (!materialTranslucent && nodePolicy.blend() == dev.capsulearena.client.render.SourceNodeRenderPolicy.Blend.NORMAL) {
+                            batchScratch.addOpaque(groupRenderType, group, worldTM, boneNormal, submitColor, submitAlpha, light);
+                        } else {
+                            batchScratch.addOrdered(groupRenderType, group, worldTM, boneNormal, submitColor, submitAlpha, light);
+                        }
+                    } else if(!paired) {
                         if (groupRenderType.mode() == com.mojang.blaze3d.vertex.VertexFormat.Mode.TRIANGLES) {
                             ArenaVertexEmitter.emitTriangleGroup(bufferSource.getBuffer(groupRenderType), pose, group, worldTM,
-                                    projection==null?group.color:projection.color(),projection==null?modelOpacity:1f,light,overlay);
+                                    boneNormal, submitColor, submitAlpha, light, overlay);
                         } else {
                             ArenaVertexEmitter.emitGroup(bufferSource.getBuffer(groupRenderType), pose, group, worldTM,
-                                    projection==null?group.color:projection.color(),projection==null?modelOpacity:1f,light,overlay);
+                                    boneNormal, submitColor, submitAlpha, light, overlay);
                         }
                     }
                     if (shaderPackEmission && projection != null) {
@@ -1988,28 +2001,35 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
                         if ((emissionColor & 0x00FFFFFF) != 0
                                 && !(inWorldRender && ShaderPackModelEmission.enqueue(materialTexture,
                                         group, pose, worldTM, emissionColor, overlay, nodePolicy))) {
-                            ArenaVertexEmitter.emitGroup(bufferSource.getBuffer(RenderType.eyes(materialTexture)), pose,
-                                    group, worldTM, emissionColor, LightTexture.FULL_BRIGHT, overlay);
+                            if (batchScratch != null) {
+                                batchScratch.addOrdered(RenderType.eyes(materialTexture), group, worldTM, boneNormal, emissionColor, 1.0f, LightTexture.FULL_BRIGHT);
+                            } else {
+                                ArenaVertexEmitter.emitGroup(bufferSource.getBuffer(RenderType.eyes(materialTexture)), pose,
+                                        group, worldTM, boneNormal, emissionColor, 1.0f, LightTexture.FULL_BRIGHT, overlay);
+                            }
                         }
                     }
                 }
-                if(Boolean.getBoolean("capsulearena.tests.enabled"))dev.capsulearena.test.ArenaStreakSubmissionTrace.model(
+                if(captureDiag)dev.capsulearena.test.ArenaStreakSubmissionTrace.model(
                         entity.getId(),def.getUnitId(),bone.name,materialTexture.toString(),group,worldTM,pose,
                         projection==null?group.color:projection.color());
                 if(group.faceCount>0)cinematicVictimMeshGroups++;
-                if(Boolean.getBoolean("capsulearena.tests.enabled"))dev.capsulearena.test.ArenaCreativeMechPlacementClientTest.observeMeshDraw(entity);
-                if(Boolean.getBoolean("capsulearena.tests.enabled"))
+                if(captureDiag)dev.capsulearena.test.ArenaCreativeMechPlacementClientTest.observeMeshDraw(entity);
+                if(captureDiag)
                     dev.capsulearena.test.ArenaSameAssetFormSoundClientTest.observeMaterial(entity, group.materialIndex, liveMaterial);
-                if(Boolean.getBoolean("capsulearena.tests.enabled"))
+                if(captureDiag)
                     dev.capsulearena.test.ArenaNodePassClientChecks.observeDraw(entity,bone,group,liveMaterial,
                             projection==null?group.color:projection.color(),groupRenderType,nodePolicy,worldTM,
                             binding==null?"no-active-clip":binding.getBoneBindingStatus(bone.name));
-                if(Boolean.getBoolean("capsulearena.tests.enabled"))
+                if(captureDiag)
                     dev.capsulearena.test.ArenaDeliveryClientTest.observeMaterialObsDraw(entity,bone,group,liveMaterial,
                             projection==null?group.color:projection.color(),light);
             }
             if (visibilityDraws != null && !bone.meshGroups.isEmpty())
                 visibilityDraws.add(bone.name);
+        }
+        if (batchScratch != null) {
+            batchScratch.flush(bufferSource, pose, overlay);
         }
         if (visibilityDraws != null && dev.capsulearena.test.ArenaBareMetalFunnelTest.observesWeaponDraw(entity))
             dev.capsulearena.test.ArenaBareMetalFunnelTest.observeWeaponDraw(entity, weaponSlot, visibilityDraws);
@@ -2035,8 +2055,8 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
                             cinematicVictimSample.sourceUpdates(),previousAnimationFrame,primary.getCurrentFrame(),
                             cinematicVictimSample.rate(),modelLoc.toString(),animState.currentAnimLoc.toString(),
                             animState.obsActionName,cinematicVictimMeshGroups));
-        if(Boolean.getBoolean("capsulearena.tests.enabled"))dev.capsulearena.test.ArenaCinematicSelectionClientTest.observeTargetRoot(entity,parentLink,modelRootWorld,suppliedParent,scale,visibilityDraws==null?List.of():visibilityDraws);
-        if (Boolean.getBoolean("capsulearena.tests.enabled")) {
+        if(captureDiag)dev.capsulearena.test.ArenaCinematicSelectionClientTest.observeTargetRoot(entity,parentLink,modelRootWorld,suppliedParent,scale,visibilityDraws==null?List.of():visibilityDraws);
+        if (captureDiag) {
             animState.recordActionDraw(entity, primary);
             if(dev.capsulearena.combat.SourceCombatEventObservation.watches(entity.getUUID()))
                 dev.capsulearena.combat.SourceCombatEventObservation.entity("client","unit-model-submitted",entity.getUUID(),entity.getOrdinaryReactionContact(),null,
@@ -2054,7 +2074,6 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
             dev.capsulearena.test.ArenaAssetReloadClientTest.observeDraw(entity);
             dev.capsulearena.test.ArenaActionTimingClientTest.observeDraw(entity);
             dev.capsulearena.test.ArenaPrimaryBurstClientTest.observeDraw(entity);
-        if (Boolean.getBoolean("capsulearena.tests.enabled")) {
             dev.capsulearena.test.ArenaAttackMembersClientTest.observeDraw(entity);
             dev.capsulearena.test.ArenaRangedLuaClientTest.observeDraw(entity);
             dev.capsulearena.test.ArenaCreateFangClientTest.observeDraw(entity);
@@ -2062,8 +2081,6 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
             dev.capsulearena.test.ArenaBareMetalHitReactionTest.observeReactionDraw(entity,partialTick,binding);
             dev.capsulearena.test.ArenaBareMetalWeaponActionMotionTest.observeDraw(entity,partialTick);
             dev.capsulearena.test.ArenaRushPulseClientTest.observeDraw(entity,partialTick);
-        }
-        if(Boolean.getBoolean("capsulearena.tests.enabled"))
             dev.capsulearena.test.ArenaItemActionTimingClientTest.observeDraw(entity);
             if(dev.capsulearena.test.ArenaTransformWindowCorpusTest.observesProductionDraw(entity))
                 dev.capsulearena.test.ArenaTransformWindowCorpusTest.observeProductionDraw(entity,def,modelLoc,
@@ -2569,8 +2586,8 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
             MechVfx.setBoosterPositions(entity.getId(), positions);
         }
         // Diagnostic: log booster bone positions occasionally
-        if (entity.tickCount == 1 || entity.tickCount % 400 == 0) {
-            LOGGER.info("[extractBoosters] found={}/{} scale={}", found, BOOSTER_BONES.length, scale);
+        if (LOGGER.isDebugEnabled() && (entity.tickCount == 1 || entity.tickCount % 400 == 0)) {
+            LOGGER.debug("[extractBoosters] found={}/{} scale={}", found, BOOSTER_BONES.length, scale);
         }
     }
 
@@ -3157,9 +3174,107 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
         var liveState = SourceLiveUnitModelRegistry.peek(entity);
         if (liveState != null && liveState.prediction.active() && liveState.prediction.expectedState() != null)
             return liveState.prediction.playbackRate();
-        float combatRate = entity.getSourceCombatPlaybackRate();
-        if (combatRate != 1.0f) return combatRate;
-        return movementPlaybackRate(entity, definition, slot);
+        return entity.getSourceCombatPlaybackRate() != 1.0f ? entity.getSourceCombatPlaybackRate()
+                : movementPlaybackRate(entity, definition, slot);
     }
+
+    private static final class QueuedGroupDraw {
+        RenderType renderType;
+        BakedArenaModel.BakedMeshGroup group;
+        float[] worldTM;
+        ArenaVertexEmitter.SourceNormalTransform normalTransform;
+        int color;
+        float alpha;
+        int light;
+
+        void set(RenderType rt, BakedArenaModel.BakedMeshGroup g, float[] tm,
+                 ArenaVertexEmitter.SourceNormalTransform nt, int c, float a, int l) {
+            renderType = rt; group = g; worldTM = tm; normalTransform = nt;
+            color = c; alpha = a; light = l;
+        }
+        void clearRefs() { renderType = null; group = null; worldTM = null; normalTransform = null; }
+    }
+
+    private static final class RenderBatchScratch {
+        final Map<RenderType, List<QueuedGroupDraw>> opaqueBuckets = new java.util.LinkedHashMap<>();
+        final List<RenderType> opaqueOrder = new ArrayList<>();
+        final List<QueuedGroupDraw> orderedDraws = new ArrayList<>();
+        final List<QueuedGroupDraw> pool = new ArrayList<>();
+        final List<List<QueuedGroupDraw>> listPool = new ArrayList<>();
+        int poolUsed;
+        int listPoolUsed;
+
+        RenderBatchScratch begin() {
+            for (int i = 0; i < poolUsed; i++) pool.get(i).clearRefs();
+            poolUsed = 0;
+            for (int i = 0; i < listPoolUsed; i++) listPool.get(i).clear();
+            listPoolUsed = 0;
+            opaqueBuckets.clear();
+            opaqueOrder.clear();
+            orderedDraws.clear();
+            return this;
+        }
+
+        private QueuedGroupDraw alloc(RenderType rt, BakedArenaModel.BakedMeshGroup g, float[] tm,
+                                      ArenaVertexEmitter.SourceNormalTransform nt, int c, float a, int l) {
+            QueuedGroupDraw d;
+            if (poolUsed < pool.size()) d = pool.get(poolUsed++);
+            else { d = new QueuedGroupDraw(); pool.add(d); poolUsed++; }
+            d.set(rt, g, tm, nt, c, a, l);
+            return d;
+        }
+
+        void addOpaque(RenderType rt, BakedArenaModel.BakedMeshGroup g, float[] tm,
+                       ArenaVertexEmitter.SourceNormalTransform nt, int c, float a, int l) {
+            List<QueuedGroupDraw> bucket = opaqueBuckets.get(rt);
+            if (bucket == null) {
+                if (listPoolUsed < listPool.size()) {
+                    bucket = listPool.get(listPoolUsed++);
+                } else {
+                    bucket = new ArrayList<>();
+                    listPool.add(bucket);
+                    listPoolUsed++;
+                }
+                opaqueBuckets.put(rt, bucket);
+                opaqueOrder.add(rt);
+            }
+            bucket.add(alloc(rt, g, tm, nt, c, a, l));
+        }
+
+        void addOrdered(RenderType rt, BakedArenaModel.BakedMeshGroup g, float[] tm,
+                        ArenaVertexEmitter.SourceNormalTransform nt, int c, float a, int l) {
+            orderedDraws.add(alloc(rt, g, tm, nt, c, a, l));
+        }
+
+        void flush(MultiBufferSource bufferSource, PoseStack.Pose pose, int overlay) {
+            for (int b = 0, bn = opaqueOrder.size(); b < bn; b++) {
+                RenderType rt = opaqueOrder.get(b);
+                List<QueuedGroupDraw> list = opaqueBuckets.get(rt);
+                VertexConsumer vc = bufferSource.getBuffer(rt);
+                boolean tri = rt.mode() == com.mojang.blaze3d.vertex.VertexFormat.Mode.TRIANGLES;
+                for (int i = 0, n = list.size(); i < n; i++) {
+                    QueuedGroupDraw d = list.get(i);
+                    if (tri) ArenaVertexEmitter.emitTriangleGroup(vc, pose, d.group, d.worldTM, d.normalTransform, d.color, d.alpha, d.light, overlay);
+                    else ArenaVertexEmitter.emitGroup(vc, pose, d.group, d.worldTM, d.normalTransform, d.color, d.alpha, d.light, overlay);
+                }
+            }
+            RenderType prevRt = null;
+            VertexConsumer prevVc = null;
+            boolean prevTri = false;
+            for (int i = 0, n = orderedDraws.size(); i < n; i++) {
+                QueuedGroupDraw d = orderedDraws.get(i);
+                if (d.renderType != prevRt) {
+                    prevRt = d.renderType;
+                    prevVc = bufferSource.getBuffer(prevRt);
+                    prevTri = prevRt.mode() == com.mojang.blaze3d.vertex.VertexFormat.Mode.TRIANGLES;
+                }
+                if (prevTri) ArenaVertexEmitter.emitTriangleGroup(prevVc, pose, d.group, d.worldTM, d.normalTransform, d.color, d.alpha, d.light, overlay);
+                else ArenaVertexEmitter.emitGroup(prevVc, pose, d.group, d.worldTM, d.normalTransform, d.color, d.alpha, d.light, overlay);
+            }
+        }
+    }
+
+    private static final ThreadLocal<RenderBatchScratch> RENDER_BATCH_SCRATCH =
+            ThreadLocal.withInitial(RenderBatchScratch::new);
 
 }

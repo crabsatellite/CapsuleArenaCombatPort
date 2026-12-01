@@ -79,6 +79,64 @@ public final class SourceSpriteGeometry {
     }
     public static float sourceSinRadians(float radians){int angle=(int)((double)radians*65536.0/(2.0*(float)Math.PI));return SIN[(angle>>2)&0x3fff];}
     public static float sourceCosRadians(float radians){int angle=(int)((double)radians*65536.0/(-2.0*(float)Math.PI));return SIN[((0x4000-angle)>>2)&0x3fff];}
+    static float sinByQuarterIndex(int idx) {
+        return SIN[idx & 0x3fff];
+    }
+
+    static int computeUvAndColor(int uDivisions, int vDivisions, int fixedFrame,
+                                  int subdivisionStart, int subdivisionEnd, boolean subdivisionScale,
+                                  float[] subdivisionTimes, boolean blendSubdivisions,
+                                  float age, float lifetime, int argb, float[] uvOut4) {
+        int total = uDivisions * vDivisions;
+        if (total == 0) {
+            uvOut4[0] = 0f; uvOut4[1] = 1f; uvOut4[2] = 0f; uvOut4[3] = 1f;
+            return argb;
+        }
+        int frame = fixedFrame;
+        float normal = lifetime == 0 ? 0 : Math.max(0, Math.min(1, age / lifetime));
+        int count = total;
+        int colour = argb;
+        if (frame == -1) {
+            if (lifetime == 0) {
+                uvOut4[0] = 0f; uvOut4[1] = 1f; uvOut4[2] = 0f; uvOut4[3] = 1f;
+                return colour;
+            }
+            if (subdivisionScale) {
+                frame = -1;
+                for (int i = 0; i < subdivisionTimes.length; i++) {
+                    if (normal <= subdivisionTimes[i]) break;
+                    frame = i;
+                }
+            } else {
+                if (subdivisionEnd != 0) count = Math.max(1, subdivisionEnd - subdivisionStart);
+                frame = (int) Math.floor(normal * count) + (subdivisionEnd != 0 ? subdivisionStart : 0);
+            }
+            frame = Math.max(0, Math.min(count - 1, frame));
+            if (blendSubdivisions) {
+                float fraction;
+                if (subdivisionScale && subdivisionTimes.length > count) {
+                    int index = frame - 1;
+                    if (index < 0 || index >= subdivisionTimes.length)
+                        throw new IllegalArgumentException("unresolved native subdivision blend index");
+                    float previous = index == 0 ? 0 : subdivisionTimes[index - 1];
+                    float next = Math.min(1, subdivisionTimes[index]);
+                    fraction = (normal - previous) / (next - previous);
+                } else {
+                    float progress = normal * count;
+                    fraction = (float) (progress - Math.floor(progress));
+                }
+                colour |= (((int) (fraction * 255.0)) & 255) << 24;
+            }
+        }
+        float du = 1f / uDivisions, dv = 1f / vDivisions;
+        float u0 = (frame / vDivisions) * du, v0 = (frame % vDivisions) * dv;
+        uvOut4[0] = u0;
+        uvOut4[1] = Math.min(1, u0 + du);
+        uvOut4[2] = v0;
+        uvOut4[3] = Math.min(1, v0 + dv);
+        return colour;
+    }
+
     private record Uv(float u0,float u1,float v0,float v1,int argb){}
     private static Uv uv(Input p){
         int total=p.uDivisions*p.vDivisions;

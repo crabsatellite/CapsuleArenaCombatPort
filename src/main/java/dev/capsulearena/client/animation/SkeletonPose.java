@@ -22,7 +22,9 @@ public final class SkeletonPose {
     private final float[][] localTMs;        // [bone][16] -- corrected local TMs from animation
     private final float[][] worldTMs;        // [bone][16] -- propagated world TMs (.ani space)
     private final BoneTransform[] workSQTs;  // [bone] -- working buffer for interpolated SQTs
+    private final boolean[] workSqtValid;
     private final float[] tempMatrix;        // [16] -- temp buffer for matrix composition
+    private AnimationClip sampledSqtClip;
     private float sourceFrame;
 
     // =========================================================================
@@ -39,6 +41,7 @@ public final class SkeletonPose {
         this.localTMs = new float[boneCount][16];
         this.worldTMs = new float[boneCount][16];
         this.workSQTs = new BoneTransform[boneCount];
+        this.workSqtValid = new boolean[boneCount];
         this.tempMatrix = new float[16];
 
         for (int b = 0; b < boneCount; b++) {
@@ -60,8 +63,14 @@ public final class SkeletonPose {
      * @param clip  the animation clip
      * @param frame fractional frame
      */
+    public BoneTransform getSampledSQTIfMatching(AnimationClip clip, int boneIdx) {
+        return clip == sampledSqtClip && boneIdx >= 0 && boneIdx < boneCount && workSqtValid[boneIdx]
+                ? workSQTs[boneIdx] : null;
+    }
+
     public void computeFromClip(AnimationClip clip, float frame) {
         sourceFrame = frame;
+        sampledSqtClip = clip;
         int lowerFrame = (int) frame;
         float fraction = frame - lowerFrame;
         lowerFrame = Math.max(0, Math.min(lowerFrame, clip.getNumFrames()));
@@ -77,11 +86,14 @@ public final class SkeletonPose {
                 // Integer frame (or at last frame) -- use the pre-baked local TM
                 // directly. This is the fast path: no SQT interpolation or matrix
                 // composition needed, since the constructor already baked these.
+                workSqtValid[boneIdx] = false;
                 localTM = clip.getBakedLocalTM(boneIdx, lowerFrame);
             } else {
                 // Fractional frame -- must interpolate between the two bounding frames
                 // at the source SQT level, then compose without renormalization.
-                BoneTransform sampled = clip.sampleSQT(boneIdx, frame);
+                BoneTransform sampled = workSQTs[boneIdx];
+                clip.sampleSQTInto(boneIdx, frame, sampled);
+                workSqtValid[boneIdx] = true;
                 sampled.toMatrix(tempMatrix);
                 localTM = tempMatrix;
             }
@@ -125,6 +137,7 @@ public final class SkeletonPose {
      */
     public void blendFrom(SkeletonPose poseA, SkeletonPose poseB, float weight,
                           AnimationClip clip) {
+        sampledSqtClip = null;
         int[] parents = clip.getParentIndex();
         int blendBoneCount = Math.min(clip.getBoneCount(), this.boneCount);
 
@@ -173,6 +186,7 @@ public final class SkeletonPose {
      * with unrelated index N corrupts attachment origins during transitions. */
     public void blendFromByBoneName(SkeletonPose outgoingPose,AnimationClip outgoingClip,
                                     SkeletonPose activePose,float weight,AnimationClip activeClip) {
+        sampledSqtClip = null;
         int[] parents=activeClip.getParentIndex();
         int count=Math.min(activeClip.getBoneCount(),boneCount);
         String[] names=activeClip.getBoneNames();

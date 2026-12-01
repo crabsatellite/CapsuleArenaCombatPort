@@ -426,7 +426,7 @@ public final class ArenaEffectManager {
                         }
                     }
                 }
-                LOGGER.info("ArenaEffectManager: auto-removed finished effect {} (src={}, stopped={}, particles={})",
+                LOGGER.debug("ArenaEffectManager: auto-removed finished effect {} (src={}, stopped={}, particles={})",
                         effect.effectId, effect.def.sourcePath, effect.isStopped(), effect.activeParticleCount());
             }
         }
@@ -459,8 +459,8 @@ public final class ArenaEffectManager {
         if (effectsById.isEmpty()) return;
 
         renderDiagCount++;
-        if (renderDiagCount <= 3 || renderDiagCount % 100 == 0) {
-            LOGGER.info("ArenaEffectManager.render(): effects={} particles={} frame={}",
+        if (LOGGER.isDebugEnabled() && (renderDiagCount <= 3 || renderDiagCount % 100 == 0)) {
+            LOGGER.debug("ArenaEffectManager.render(): effects={} particles={} frame={}",
                     effectsById.size(), totalParticleCount(), renderDiagCount);
         }
 

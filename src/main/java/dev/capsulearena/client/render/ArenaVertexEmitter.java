@@ -20,14 +20,16 @@ public final class ArenaVertexEmitter {
      * Nested consumers lease a different workspace; no model references survive. */
     private static final class NormalWorkspace {
         float[] values=new float[0];
+        float[] posValues=new float[0];
         int[] stamps=new int[0];
         int generation;
         final float[] source=new float[3];
         final org.joml.Vector3f posed=new org.joml.Vector3f();
+        final org.joml.Vector3f posedPos=new org.joml.Vector3f();
         void begin(int vertices) {
             if(vertices>stamps.length) {
                 int capacity=Math.min(65536,Math.max(vertices,Math.max(16,stamps.length*2)));
-                values=new float[capacity*3];stamps=new int[capacity];
+                values=new float[capacity*3];posValues=new float[capacity*3];stamps=new int[capacity];
             }
             if(++generation==0) {java.util.Arrays.fill(stamps,0);generation=1;}
         }
@@ -124,6 +126,18 @@ public final class ArenaVertexEmitter {
         emitGroup(vc, pose, group, worldTM, packedColor, alphaMultiplier, light, overlay, true);
     }
 
+    public static void emitGroup(VertexConsumer vc,
+                                 PoseStack.Pose pose,
+                                 BakedArenaModel.BakedMeshGroup group,
+                                 float[] worldTM,
+                                 SourceNormalTransform normalTransform,
+                                 int packedColor,
+                                 float alphaMultiplier,
+                                 int light,
+                                 int overlay) {
+        emitGroup(vc, pose, group, worldTM, normalTransform, packedColor, alphaMultiplier, light, overlay, true);
+    }
+
     /** Emit one group as native 3-vertex triangles (for VertexFormat.Mode.TRIANGLES). */
     public static void emitTriangleGroup(VertexConsumer vc,
                                          PoseStack.Pose pose,
@@ -134,6 +148,18 @@ public final class ArenaVertexEmitter {
                                          int light,
                                          int overlay) {
         emitGroup(vc, pose, group, worldTM, packedColor, alphaMultiplier, light, overlay, false);
+    }
+
+    public static void emitTriangleGroup(VertexConsumer vc,
+                                         PoseStack.Pose pose,
+                                         BakedArenaModel.BakedMeshGroup group,
+                                         float[] worldTM,
+                                         SourceNormalTransform normalTransform,
+                                         int packedColor,
+                                         float alphaMultiplier,
+                                         int light,
+                                         int overlay) {
+        emitGroup(vc, pose, group, worldTM, normalTransform, packedColor, alphaMultiplier, light, overlay, false);
     }
 
     private static void emitGroup(VertexConsumer vc,
@@ -152,7 +178,27 @@ public final class ArenaVertexEmitter {
                 worldTM[12], worldTM[13], worldTM[14],
                 red(packedColor), green(packedColor), blue(packedColor),
                 multipliedAlpha(packedColor, alphaMultiplier),
-                light, overlay, quad);
+                light, overlay, quad, null);
+    }
+
+    private static void emitGroup(VertexConsumer vc,
+                                  PoseStack.Pose pose,
+                                  BakedArenaModel.BakedMeshGroup group,
+                                  float[] worldTM,
+                                  SourceNormalTransform normalTransform,
+                                  int packedColor,
+                                  float alphaMultiplier,
+                                  int light,
+                                  int overlay,
+                                  boolean quad) {
+        emitGroup(vc, pose, group,
+                worldTM[0], worldTM[1], worldTM[2],
+                worldTM[4], worldTM[5], worldTM[6],
+                worldTM[8], worldTM[9], worldTM[10],
+                worldTM[12], worldTM[13], worldTM[14],
+                red(packedColor), green(packedColor), blue(packedColor),
+                multipliedAlpha(packedColor, alphaMultiplier),
+                light, overlay, quad, normalTransform);
     }
 
     public static void emitGroup(VertexConsumer vc,
@@ -167,7 +213,7 @@ public final class ArenaVertexEmitter {
                                  int overlay) {
         emitGroup(vc, pose, group,
                 m00, m01, m02, m10, m11, m12, m20, m21, m22, tx, ty, tz,
-                r, g, b, a, light, overlay, true);
+                r, g, b, a, light, overlay, true, null);
     }
 
     /** Test-only toggle simulating flat per-face normals on triangle primitives. */
@@ -183,38 +229,152 @@ public final class ArenaVertexEmitter {
                                   int r, int g, int b, int a,
                                   int light,
                                   int overlay,
-                                  boolean quad) {
-        var normalTransform = sourceNormalTransform(m00,m01,m02,m10,m11,m12,m20,m21,m22);
+                                  boolean quad,
+                                  SourceNormalTransform cachedNormalTransform) {
+        var normalTransform = cachedNormalTransform != null
+                ? cachedNormalTransform
+                : sourceNormalTransform(m00,m01,m02,m10,m11,m12,m20,m21,m22);
         var pool=NormalWorkspacesHolder.NORMALS.get();var normals=pool.acquire(group.positions.length/3);
         boolean flatNormals = forceFlatTriangleNormalsForTest;
         try {
-        for (int faceIdx = 0; faceIdx < group.faceCount; faceIdx++) {
-            int vertIdx0 = group.indices[faceIdx * 3] & 0xFFFF;
-            int vertIdx1 = group.indices[faceIdx * 3 + 1] & 0xFFFF;
-            int vertIdx2 = group.indices[faceIdx * 3 + 2] & 0xFFFF;
-            if (flatNormals) {
+        if (flatNormals) {
+            for (int faceIdx = 0; faceIdx < group.faceCount; faceIdx++) {
+                int vertIdx0 = group.indices[faceIdx * 3] & 0xFFFF;
+                int vertIdx1 = group.indices[faceIdx * 3 + 1] & 0xFFFF;
+                int vertIdx2 = group.indices[faceIdx * 3 + 2] & 0xFFFF;
                 emitFlatTriangle(vc, pose, group, vertIdx0, vertIdx1, vertIdx2,
                         m00, m01, m02, m10, m11, m12, m20, m21, m22, tx, ty, tz,
                         r, g, b, a, light, overlay, quad);
-                continue;
             }
+            return;
+        }
+        // Pre-multiply combined = pose.pose() * diag(1,1,-1) * worldTM once per group.
+        org.joml.Matrix4f pm = pose.pose();
+        float p00 = pm.m00(), p10 = pm.m10(), p20 = pm.m20(), p30 = pm.m30();
+        float p01 = pm.m01(), p11 = pm.m11(), p21 = pm.m21(), p31 = pm.m31();
+        float p02 = pm.m02(), p12 = pm.m12(), p22 = pm.m22(), p32 = pm.m32();
+        float cm00 = m00 * p00 + m01 * p10 - m02 * p20;
+        float cm01 = m00 * p01 + m01 * p11 - m02 * p21;
+        float cm02 = m00 * p02 + m01 * p12 - m02 * p22;
+        float cm10 = m10 * p00 + m11 * p10 - m12 * p20;
+        float cm11 = m10 * p01 + m11 * p11 - m12 * p21;
+        float cm12 = m10 * p02 + m11 * p12 - m12 * p22;
+        float cm20 = m20 * p00 + m21 * p10 - m22 * p20;
+        float cm21 = m20 * p01 + m21 * p11 - m22 * p21;
+        float cm22 = m20 * p02 + m21 * p12 - m22 * p22;
+        float ctx = tx * p00 + ty * p10 - tz * p20 + p30;
+        float cty = tx * p01 + ty * p11 - tz * p21 + p31;
+        float ctz = tx * p02 + ty * p12 - tz * p22 + p32;
 
-            emitVertex(vc, pose, group, vertIdx0,
-                    m00, m01, m02, m10, m11, m12, m20, m21, m22, tx, ty, tz,
-                    r, g, b, a, light, overlay, normalTransform, normals.source, normals);
-            emitVertex(vc, pose, group, vertIdx1,
-                    m00, m01, m02, m10, m11, m12, m20, m21, m22, tx, ty, tz,
-                    r, g, b, a, light, overlay, normalTransform, normals.source, normals);
-            emitVertex(vc, pose, group, vertIdx2,
-                    m00, m01, m02, m10, m11, m12, m20, m21, m22, tx, ty, tz,
-                    r, g, b, a, light, overlay, normalTransform, normals.source, normals);
+        org.joml.Matrix3f nm = pose.normal();
+        double n00 = nm.m00(), n10 = nm.m10(), n20 = nm.m20();
+        double n01 = nm.m01(), n11 = nm.m11(), n21 = nm.m21();
+        double n02 = nm.m02(), n12 = nm.m12(), n22 = nm.m22();
+        double cn00 = normalTransform.m00() * n00 + normalTransform.m01() * n10 - normalTransform.m02() * n20;
+        double cn01 = normalTransform.m00() * n01 + normalTransform.m01() * n11 - normalTransform.m02() * n21;
+        double cn02 = normalTransform.m00() * n02 + normalTransform.m01() * n12 - normalTransform.m02() * n22;
+        double cn10 = normalTransform.m10() * n00 + normalTransform.m11() * n10 - normalTransform.m12() * n20;
+        double cn11 = normalTransform.m10() * n01 + normalTransform.m11() * n11 - normalTransform.m12() * n21;
+        double cn12 = normalTransform.m10() * n02 + normalTransform.m11() * n12 - normalTransform.m12() * n22;
+        double cn20 = normalTransform.m20() * n00 + normalTransform.m21() * n10 - normalTransform.m22() * n20;
+        double cn21 = normalTransform.m20() * n01 + normalTransform.m21() * n11 - normalTransform.m22() * n21;
+        double cn22 = normalTransform.m20() * n02 + normalTransform.m21() * n12 - normalTransform.m22() * n22;
+        boolean singular = normalTransform.singular();
+
+        float[] positions = group.positions;
+        float[] groupNormals = group.normals;
+        float[] uvs = group.uvs;
+        short[] indices = group.indices;
+        float[] posValues = normals.posValues;
+        float[] normValues = normals.values;
+        int[] stamps = normals.stamps;
+        int gen = normals.generation;
+        int faceCount = group.faceCount;
+
+        for (int faceIdx = 0; faceIdx < faceCount; faceIdx++) {
+            int base = faceIdx * 3;
+            int vertIdx0 = indices[base] & 0xFFFF;
+            int vertIdx1 = indices[base + 1] & 0xFFFF;
+            int vertIdx2 = indices[base + 2] & 0xFFFF;
+            emitCombinedVertex(vc, positions, groupNormals, uvs, posValues, normValues, stamps, gen, vertIdx0,
+                    cm00, cm01, cm02, cm10, cm11, cm12, cm20, cm21, cm22, ctx, cty, ctz,
+                    cn00, cn01, cn02, cn10, cn11, cn12, cn20, cn21, cn22, singular,
+                    r, g, b, a, light, overlay);
+            emitCombinedVertex(vc, positions, groupNormals, uvs, posValues, normValues, stamps, gen, vertIdx1,
+                    cm00, cm01, cm02, cm10, cm11, cm12, cm20, cm21, cm22, ctx, cty, ctz,
+                    cn00, cn01, cn02, cn10, cn11, cn12, cn20, cn21, cn22, singular,
+                    r, g, b, a, light, overlay);
+            emitCombinedVertex(vc, positions, groupNormals, uvs, posValues, normValues, stamps, gen, vertIdx2,
+                    cm00, cm01, cm02, cm10, cm11, cm12, cm20, cm21, cm22, ctx, cty, ctz,
+                    cn00, cn01, cn02, cn10, cn11, cn12, cn20, cn21, cn22, singular,
+                    r, g, b, a, light, overlay);
             if (quad) {
-                emitVertex(vc, pose, group, vertIdx2,
-                        m00, m01, m02, m10, m11, m12, m20, m21, m22, tx, ty, tz,
-                        r, g, b, a, light, overlay, normalTransform, normals.source, normals);
+                int off2 = vertIdx2 * 3;
+                int uv2 = vertIdx2 * 2;
+                vc.addVertex(posValues[off2], posValues[off2 + 1], posValues[off2 + 2])
+                        .setColor(r, g, b, a)
+                        .setUv(uvs[uv2], uvs[uv2 + 1])
+                        .setOverlay(overlay)
+                        .setLight(light)
+                        .setNormal(normValues[off2], normValues[off2 + 1], normValues[off2 + 2]);
             }
         }
         } finally {pool.release();}
+    }
+
+    private static void emitCombinedVertex(VertexConsumer vc,
+                                           float[] positions, float[] groupNormals, float[] uvs,
+                                           float[] posValues, float[] normValues, int[] stamps, int gen,
+                                           int vertexIndex,
+                                           float cm00, float cm01, float cm02,
+                                           float cm10, float cm11, float cm12,
+                                           float cm20, float cm21, float cm22,
+                                           float ctx, float cty, float ctz,
+                                           double cn00, double cn01, double cn02,
+                                           double cn10, double cn11, double cn12,
+                                           double cn20, double cn21, double cn22,
+                                           boolean singular,
+                                           int r, int g, int b, int a, int light, int overlay) {
+        int offset = vertexIndex * 3;
+        if (stamps[vertexIndex] != gen) {
+            float lx = positions[offset];
+            float ly = positions[offset + 1];
+            float lz = positions[offset + 2];
+            posValues[offset] = lx * cm00 + ly * cm10 + lz * cm20 + ctx;
+            posValues[offset + 1] = lx * cm01 + ly * cm11 + lz * cm21 + cty;
+            posValues[offset + 2] = lx * cm02 + ly * cm12 + lz * cm22 + ctz;
+            if (singular) {
+                normValues[offset] = 0.0f;
+                normValues[offset + 1] = 0.0f;
+                normValues[offset + 2] = 0.0f;
+            } else {
+                float lnx = groupNormals[offset];
+                float lny = groupNormals[offset + 1];
+                float lnz = groupNormals[offset + 2];
+                double pnx = lnx * cn00 + lny * cn10 + lnz * cn20;
+                double pny = lnx * cn01 + lny * cn11 + lnz * cn21;
+                double pnz = lnx * cn02 + lny * cn12 + lnz * cn22;
+                double lengthSq = pnx * pnx + pny * pny + pnz * pnz;
+                if (lengthSq > 0 && Double.isFinite(lengthSq)) {
+                    double inv = 1.0 / Math.sqrt(lengthSq);
+                    normValues[offset] = (float) (pnx * inv);
+                    normValues[offset + 1] = (float) (pny * inv);
+                    normValues[offset + 2] = (float) (pnz * inv);
+                } else {
+                    normValues[offset] = 0.0f;
+                    normValues[offset + 1] = 0.0f;
+                    normValues[offset + 2] = 0.0f;
+                }
+            }
+            stamps[vertexIndex] = gen;
+        }
+        int uvOff = vertexIndex * 2;
+        vc.addVertex(posValues[offset], posValues[offset + 1], posValues[offset + 2])
+                .setColor(r, g, b, a)
+                .setUv(uvs[uvOff], uvs[uvOff + 1])
+                .setOverlay(overlay)
+                .setLight(light)
+                .setNormal(normValues[offset], normValues[offset + 1], normValues[offset + 2]);
     }
 
     private static void emitFlatTriangle(VertexConsumer vc, PoseStack.Pose pose,
@@ -275,42 +435,52 @@ public final class ArenaVertexEmitter {
                                   int r, int g, int b, int a, int light, int overlay,
                                   SourceNormalTransform normalTransform, float[] normalScratch,
                                   NormalWorkspace normals) {
-        float localX = group.positions[vertexIndex * 3];
-        float localY = group.positions[vertexIndex * 3 + 1];
-        float localZ = group.positions[vertexIndex * 3 + 2];
-
-        float worldX = localX * m00 + localY * m10 + localZ * m20 + tx;
-        float worldY = localX * m01 + localY * m11 + localZ * m21 + ty;
-        float worldZ = localX * m02 + localY * m12 + localZ * m22 + tz;
-
-        int offset=vertexIndex*3;
-        boolean unresolved=normals==null || normals.stamps[vertexIndex]!=normals.generation;
-        if(unresolved)
-            normalTransform.transform(group.normals[offset],group.normals[offset+1],group.normals[offset+2],normalScratch);
-
+        int offset = vertexIndex * 3;
         float u = group.uvs[vertexIndex * 2];
         float v = group.uvs[vertexIndex * 2 + 1];
-
-        VertexConsumer submitted=vc.addVertex(pose, worldX, worldY, -worldZ)
+        if (normals == null) {
+            float localX = group.positions[offset];
+            float localY = group.positions[offset + 1];
+            float localZ = group.positions[offset + 2];
+            float worldX = localX * m00 + localY * m10 + localZ * m20 + tx;
+            float worldY = localX * m01 + localY * m11 + localZ * m21 + ty;
+            float worldZ = localX * m02 + localY * m12 + localZ * m22 + tz;
+            normalTransform.transform(group.normals[offset], group.normals[offset + 1], group.normals[offset + 2], normalScratch);
+            VertexConsumer submitted = vc.addVertex(pose, worldX, worldY, -worldZ)
+                    .setColor(r, g, b, a).setUv(u, v).setOverlay(overlay).setLight(light);
+            float worldNX = normalScratch[0], worldNY = normalScratch[1], worldNZ = normalScratch[2];
+            if (worldNX == 0 && worldNY == 0 && worldNZ == 0) submitted.setNormal(0, 0, 0);
+            else submitted.setNormal(pose, worldNX, worldNY, -worldNZ);
+            return;
+        }
+        if (normals.stamps[vertexIndex] != normals.generation) {
+            float localX = group.positions[offset];
+            float localY = group.positions[offset + 1];
+            float localZ = group.positions[offset + 2];
+            float worldX = localX * m00 + localY * m10 + localZ * m20 + tx;
+            float worldY = localX * m01 + localY * m11 + localZ * m21 + ty;
+            float worldZ = localX * m02 + localY * m12 + localZ * m22 + tz;
+            pose.pose().transformPosition(worldX, worldY, -worldZ, normals.posedPos);
+            normals.posValues[offset] = normals.posedPos.x;
+            normals.posValues[offset + 1] = normals.posedPos.y;
+            normals.posValues[offset + 2] = normals.posedPos.z;
+            normalTransform.transform(group.normals[offset], group.normals[offset + 1], group.normals[offset + 2], normalScratch);
+            float worldNX = normalScratch[0], worldNY = normalScratch[1], worldNZ = normalScratch[2];
+            if (worldNX == 0 && worldNY == 0 && worldNZ == 0) normals.posed.set(0, 0, 0);
+            else pose.transformNormal(worldNX, worldNY, -worldNZ, normals.posed);
+            normals.values[offset] = normals.posed.x;
+            normals.values[offset + 1] = normals.posed.y;
+            normals.values[offset + 2] = normals.posed.z;
+            normals.stamps[vertexIndex] = normals.generation;
+        }
+        // Primitive addVertex(x, y, z) avoids per-vertex Vector3f allocation inside
+        // VertexConsumer.addVertex(Pose, x, y, z) while preserving identical float results.
+        vc.addVertex(normals.posValues[offset], normals.posValues[offset + 1], normals.posValues[offset + 2])
                 .setColor(r, g, b, a)
                 .setUv(u, v)
                 .setOverlay(overlay)
-                .setLight(light);
-        if(unresolved) {
-            float worldNX=normalScratch[0],worldNY=normalScratch[1],worldNZ=normalScratch[2];
-            if(normals==null) {
-                if(worldNX==0&&worldNY==0&&worldNZ==0)submitted.setNormal(0,0,0);
-                else submitted.setNormal(pose, worldNX, worldNY, -worldNZ);
-                return;
-            }
-            if(worldNX==0&&worldNY==0&&worldNZ==0)normals.posed.set(0,0,0);
-            else pose.transformNormal(worldNX,worldNY,-worldNZ,normals.posed);
-            normals.values[offset]=normals.posed.x;normals.values[offset+1]=normals.posed.y;normals.values[offset+2]=normals.posed.z;
-            normals.stamps[vertexIndex]=normals.generation;
-        }
-        // The returned consumer and every attribute call remain per occurrence,
-        // including the degenerate fourth vertex. Only pure normal math is reused.
-        submitted.setNormal(normals.values[offset],normals.values[offset+1],normals.values[offset+2]);
+                .setLight(light)
+                .setNormal(normals.values[offset], normals.values[offset + 1], normals.values[offset + 2]);
     }
 
     private static int red(int argb) {

@@ -53,8 +53,9 @@ public final class ArenaCinematicSelectionClientTest {
     public static boolean observesTarget(UnitEntity target){var level=Minecraft.getInstance().level;if(done||level==null||!(level.getEntity(ownerId) instanceof UnitEntity owner))return false;if(owner.getSpecialPrimaryTargetId()>=0)retainedTargetId=owner.getSpecialPrimaryTargetId();return retainedTargetId==target.getId();}
     private static Path output;private static ZipOutputStream archive;private static String frameFailure="";
     private static final Map<String,List<Map<String,Object>>> HIERARCHIES=new LinkedHashMap<>();
+    private static final Set<String> HANDLED_SCENARIOS=Set.of(SCENARIO,PLAINTEXT_UNIT_11126,PLAINTEXT_UNIT_25010,SCENE_SCALE,SCENE_DIRECTION,TARGET_CONTACT,CONTACT_AUDIO,MISSING_NODES,REJECTED_SELECTION,FRAMING,FRAMING_PITCH,TRACE_OVERRIDE,CALLBACK);
     private ArenaCinematicSelectionClientTest(){}
-    public static boolean handles(String value){return List.of(SCENARIO,PLAINTEXT_UNIT_11126,PLAINTEXT_UNIT_25010,SCENE_SCALE,SCENE_DIRECTION,TARGET_CONTACT,CONTACT_AUDIO,MISSING_NODES,REJECTED_SELECTION,FRAMING,FRAMING_PITCH,TRACE_OVERRIDE,CALLBACK).contains(value);}
+    public static boolean handles(String value){return value!=null&&HANDLED_SCENARIOS.contains(value);}
     public static List<JsonObject> artifacts(){return List.copyOf(ARTIFACTS);}
     public static void cleanup(){net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(AUDIO);ArenaRuntimeTests.releasePrimaryAttack();dev.capsulearena.client.camera.ArenaMouseInputController.endDeterministicTest();draw=null;if(archive!=null)try{archive.close();}catch(Exception e){throw new IllegalStateException(e);}finally{archive=null;}}
     public static void resetForBatch(){resetForScenario(SCENARIO);}

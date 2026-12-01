@@ -80,6 +80,7 @@ public final class ArenaEffectRenderer {
 
     /** Fullbright packed light value (sky=15, block=15). */
     private static final int FULLBRIGHT = 0x00F000F0;
+    private static final int[] QUAD_CORNER_ORDER = {1, 3, 2, 0};
 
     private ArenaEffectRenderer() {}
 
@@ -133,10 +134,10 @@ public final class ArenaEffectRenderer {
         if (effects.isEmpty()) return;
 
         renderCallCount++;
-        if (renderCallCount <= 3 || renderCallCount % 60 == 0) {
+        if (LOGGER.isDebugEnabled() && (renderCallCount <= 3 || renderCallCount % 60 == 0)) {
             int totalParticles = 0;
             for (ArenaEffect e : effects) totalParticles += e.activeParticleCount();
-            LOGGER.info("[ArenaEffectRenderer] render(): effects={} particles={} frame={}",
+            LOGGER.debug("[ArenaEffectRenderer] render(): effects={} particles={} frame={}",
                     effects.size(), totalParticles, renderCallCount);
         }
 
@@ -270,8 +271,10 @@ public final class ArenaEffectRenderer {
         // C435B0 uses D3DCULL_NONE for every Sprite callback. A preceding mesh
         // emitter may have enabled culling; Sprite state must be self-contained.
         RenderSystem.disableCull();
-        spriteCullDisabledByEffect.put(effect.effectId,
-                !org.lwjgl.opengl.GL11.glIsEnabled(org.lwjgl.opengl.GL11.GL_CULL_FACE));
+        if (dev.capsulearena.util.ArenaTestFlags.captureDiagnostics()) {
+            spriteCullDisabledByEffect.put(effect.effectId,
+                    !org.lwjgl.opengl.GL11.glIsEnabled(org.lwjgl.opengl.GL11.GL_CULL_FACE));
+        }
 
         // Source unlit colour and per-emitter alpha ref, matching
         // CRenderer::SetAlphaTest(ALPHAFUNC_GREATER, ALPHAREF).
@@ -284,9 +287,9 @@ public final class ArenaEffectRenderer {
         }
         RenderSystem.setShaderTexture(0, texLoc);
 
-        if (renderCallCount <= 3) {
+        if (LOGGER.isDebugEnabled() && renderCallCount <= 3) {
             var activeShader = RenderSystem.getShader();
-            LOGGER.info("[ArenaEffectRenderer] shader={} tex={} drawStyle={}",
+            LOGGER.debug("[ArenaEffectRenderer] shader={} tex={} drawStyle={}",
                     activeShader != null ? activeShader.getName() : "NULL", texLoc, def.drawStyle);
         }
 
@@ -295,26 +298,38 @@ public final class ArenaEffectRenderer {
         ArenaLiveParticle[] particles = emitter.getParticles();
         var spriteFrame = SourceSpriteRenderAdapter.prepare(effect, def,
                 SourceSpriteRenderAdapter.context(effect, def, camPos, camQuat, partialTick));
+        boolean needsQuadArray = dev.capsulearena.util.ArenaTestFlags.captureDiagnostics()
+                || dev.capsulearena.test.ArenaStreakSubmissionTrace.active()
+                || dev.capsulearena.test.ArenaImpactClientChecks.needsQuadObservation()
+                || dev.capsulearena.test.ArenaCreateFangClientTest.needsQuadObservation();
+        float[] drawMatrix = needsQuadArray ? null : SourceSpriteRenderAdapter.drawMatrix(effect, spriteFrame);
+        double camX = camPos.x, camY = camPos.y, camZ = camPos.z;
         int emittedCount = 0;
 
         for (ArenaLiveParticle particle : particles) {
             if (!particle.alive) continue;
             emittedCount++;
 
+            if (!needsQuadArray) {
+                SourceSpriteRenderAdapter.emitQuad(vertexBuf, def, particle, spriteFrame, drawMatrix, camX, camY, camZ, FULLBRIGHT);
+                continue;
+            }
+
             var quad = SourceSpriteRenderAdapter.build(def, particle, spriteFrame);
             dev.capsulearena.test.ArenaStreakSubmissionTrace.sprite(effect,emitter,particle,spriteFrame,quad);
             dev.capsulearena.test.ArenaImpactClientChecks.observeConstructorQuad(effect,particle,quad);
             dev.capsulearena.test.ArenaCreateFangClientTest.observeParticleQuad(effect,particle,quad);
-            if(Boolean.getBoolean("capsulearena.tests.enabled"))
-                dev.capsulearena.test.ArenaDeliveryClientTest.observeShieldSpriteDraw(effect,def,quad);
+            if (dev.capsulearena.util.ArenaTestFlags.captureDiagnostics()) {
+                dev.capsulearena.test.ArenaDeliveryClientTest.observeShieldSpriteDraw(effect, def, quad);
+            }
             // Native buffer order is LL, LR, UL, UR; preserve the existing GL
             // quad winding while consuming the same renderer-shared vertices.
-            for (int corner : new int[]{1, 3, 2, 0}) {
+            for (int corner : QUAD_CORNER_ORDER) {
                 var vertex = quad[corner];
                 int colour = vertex.argb();
-                vertexBuf.addVertex((float)(vertex.position().x - camPos.x),
-                                (float)(vertex.position().y - camPos.y),
-                                (float)(vertex.position().z - camPos.z))
+                vertexBuf.addVertex((float)(vertex.position().x - camX),
+                                (float)(vertex.position().y - camY),
+                                (float)(vertex.position().z - camZ))
                         .setUv(vertex.u(), vertex.v())
                         .setColor((colour >>> 16) & 255, (colour >>> 8) & 255, colour & 255, colour >>> 24)
                         .setLight(FULLBRIGHT);
@@ -326,8 +341,10 @@ public final class ArenaEffectRenderer {
             float oldFogStart=RenderSystem.getShaderFogStart(),oldFogEnd=RenderSystem.getShaderFogEnd();
             try{
                 RenderSystem.setShaderFogStart(Float.MAX_VALUE);RenderSystem.setShaderFogEnd(Float.MAX_VALUE);
-                spriteFogDisabledByEffect.put(effect.effectId,
-                        RenderSystem.getShaderFogStart()==Float.MAX_VALUE&&RenderSystem.getShaderFogEnd()==Float.MAX_VALUE);
+                if (dev.capsulearena.util.ArenaTestFlags.captureDiagnostics()) {
+                    spriteFogDisabledByEffect.put(effect.effectId,
+                            RenderSystem.getShaderFogStart() == Float.MAX_VALUE && RenderSystem.getShaderFogEnd() == Float.MAX_VALUE);
+                }
                 try (var diagnostic = dev.capsulearena.test.ArenaWorldSamplerClientTest.perturb(texLoc);
                      var sampling = WorldParticleTextureSampling.open(texLoc)) {
                     dev.capsulearena.test.ArenaWorldSamplerClientTest.beginDraw(sampling,false);
@@ -353,21 +370,21 @@ public final class ArenaEffectRenderer {
                 dev.capsulearena.test.ArenaTransformWindowCorpusTest.observeParticleDraw(effect);
             }finally{RenderSystem.setShaderFogStart(oldFogStart);RenderSystem.setShaderFogEnd(oldFogEnd);}
             dev.capsulearena.test.ArenaBareMetalEffectClockTest.observeSpriteSubmission(effect, emittedCount);
-            if(Boolean.getBoolean("capsulearena.tests.enabled")){dev.capsulearena.client.camera.ArenaSpecialCameraController.recordSceneEffectSubmission(effect.effectId,emittedCount);dev.capsulearena.client.render.SourceCinematicTargetEffects.recordSubmission(effect.effectId,emittedCount);}
+            if(dev.capsulearena.util.ArenaTestFlags.captureDiagnostics()){dev.capsulearena.client.camera.ArenaSpecialCameraController.recordSceneEffectSubmission(effect.effectId,emittedCount);dev.capsulearena.client.render.SourceCinematicTargetEffects.recordSubmission(effect.effectId,emittedCount);}
             dev.capsulearena.test.ArenaBareMetalEffectParentTest.observeSpriteSubmission(effect, emittedCount);
             dev.capsulearena.test.ArenaBareMetalParticleWarmupTest.observeSpriteSubmission(effect,emittedCount);
             dev.capsulearena.test.ArenaBareMetalEffectDetachTest.observeSpriteSubmission(effect,emittedCount);
             dev.capsulearena.test.ArenaBareMetalWeaponNodesTest.observeEffectSubmission(effect,emittedCount);
             dev.capsulearena.test.ArenaBareMetalInputLifecycleTest.observeMapTraceSubmission(effect,emittedCount);
-            if (renderCallCount <= 5) {
-                LOGGER.info("[ArenaEffectRenderer] DRAW OK: vertices={} tex={} effectPos=({},{},{})",
+            if (LOGGER.isDebugEnabled() && renderCallCount <= 5) {
+                LOGGER.debug("[ArenaEffectRenderer] DRAW OK: vertices={} tex={} effectPos=({},{},{})",
                         emittedCount * 4, def.textureName,
                         String.format("%.1f", effectWorldPos.x),
                         String.format("%.1f", effectWorldPos.y),
                         String.format("%.1f", effectWorldPos.z));
             }
-        } else if (renderCallCount <= 5) {
-            LOGGER.info("[ArenaEffectRenderer] mesh null (emittedCount={}): tex={} activeCount={}",
+        } else if (LOGGER.isDebugEnabled() && renderCallCount <= 5) {
+            LOGGER.debug("[ArenaEffectRenderer] mesh null (emittedCount={}): tex={} activeCount={}",
                     emittedCount, def.textureName, emitter.getActiveCount());
         }
     }
@@ -473,7 +490,7 @@ public final class ArenaEffectRenderer {
                     dev.capsulearena.test.ArenaBareMetalWeaponNodesTest.observeEffectSubmission(effect,submittedParticles);
                     dev.capsulearena.test.ArenaBareMetalInputLifecycleTest.observeMapTraceSubmission(effect,submittedParticles);
                     renderedMeshParticleDrawCount += submittedParticles;
-                    if(Boolean.getBoolean("capsulearena.tests.enabled")){dev.capsulearena.client.camera.ArenaSpecialCameraController.recordSceneEffectSubmission(effect.effectId,submittedParticles);dev.capsulearena.client.render.SourceCinematicTargetEffects.recordSubmission(effect.effectId,submittedParticles);}
+                    if(dev.capsulearena.util.ArenaTestFlags.captureDiagnostics()){dev.capsulearena.client.camera.ArenaSpecialCameraController.recordSceneEffectSubmission(effect.effectId,submittedParticles);dev.capsulearena.client.render.SourceCinematicTargetEffects.recordSubmission(effect.effectId,submittedParticles);}
                     renderedMeshParticleDrawCountByModel.merge(
                             modelName, (long) submittedParticles, Long::sum);
                 }
@@ -490,8 +507,14 @@ public final class ArenaEffectRenderer {
                                               BakedArenaModel.BakedBone bone,
                                               BakedArenaModel.BakedMeshGroup group,
                                               boolean localCoordinates) {
-        var prepared = SourceMeshParticleRenderAdapter.prepare(effect, effectWorldPos, def, particle);
-        dev.capsulearena.test.ArenaStreakSubmissionTrace.meshParticle(effect,def,particle,bone,group,prepared);
+        float[] pm;
+        if (dev.capsulearena.test.ArenaStreakSubmissionTrace.active()) {
+            var prepared = SourceMeshParticleRenderAdapter.prepare(effect, effectWorldPos, def, particle);
+            dev.capsulearena.test.ArenaStreakSubmissionTrace.meshParticle(effect, def, particle, bone, group, prepared);
+            pm = prepared.matrix();
+        } else {
+            pm = SourceMeshParticleRenderAdapter.prepareMatrixScratch(effect, def, particle);
+        }
         int baseColor = group.color;
         float particleR = def.meshFlag2 != 0 ? particle.colorR : 1.0f;
         float particleG = def.meshFlag2 != 0 ? particle.colorG : 1.0f;
@@ -503,45 +526,38 @@ public final class ArenaEffectRenderer {
         if (sourceAlpha == 0) sourceAlpha = 255;
         int alpha = Math.clamp(Math.round(sourceAlpha * particle.colorA), 0, 255);
 
+        float[] matrix = bone.restWorldTM;
+        float[] positions = group.positions;
+        float[] uvs = group.uvs;
+        short[] indices = group.indices;
+        double camX = camPos.x, camY = camPos.y, camZ = camPos.z;
         for (int faceIndex = 0; faceIndex < group.faceCount; faceIndex++) {
-            int first = group.indices[faceIndex * 3] & 0xFFFF;
-            int second = group.indices[faceIndex * 3 + 1] & 0xFFFF;
-            int third = group.indices[faceIndex * 3 + 2] & 0xFFFF;
-            emitMeshParticleVertex(vertexBuf, effect, camPos, prepared,
-                    particle, bone.restWorldTM, group, first, localCoordinates,
-                    red, green, blue, alpha);
-            emitMeshParticleVertex(vertexBuf, effect, camPos, prepared,
-                    particle, bone.restWorldTM, group, second, localCoordinates,
-                    red, green, blue, alpha);
-            emitMeshParticleVertex(vertexBuf, effect, camPos, prepared,
-                    particle, bone.restWorldTM, group, third, localCoordinates,
-                    red, green, blue, alpha);
+            int base = faceIndex * 3;
+            emitMeshParticleVertex(vertexBuf, camX, camY, camZ, pm, matrix, positions, uvs, indices[base] & 0xFFFF, red, green, blue, alpha);
+            emitMeshParticleVertex(vertexBuf, camX, camY, camZ, pm, matrix, positions, uvs, indices[base + 1] & 0xFFFF, red, green, blue, alpha);
+            emitMeshParticleVertex(vertexBuf, camX, camY, camZ, pm, matrix, positions, uvs, indices[base + 2] & 0xFFFF, red, green, blue, alpha);
         }
     }
 
     private static void emitMeshParticleVertex(BufferBuilder vertexBuf,
-                                               ArenaEffect effect,
-                                               Vec3 camPos,
-                                               SourceMeshParticleRenderAdapter.Prepared prepared,
-                                               ArenaLiveParticle particle,
-                                               float[] matrix,
-                                               BakedArenaModel.BakedMeshGroup group,
+                                               double camX, double camY, double camZ,
+                                               float[] pm, float[] matrix,
+                                               float[] positions, float[] uvs,
                                                int vertexIndex,
-                                               boolean localCoordinates,
                                                int red, int green, int blue, int alpha) {
-        float localX = group.positions[vertexIndex * 3];
-        float localY = group.positions[vertexIndex * 3 + 1];
-        float localZ = group.positions[vertexIndex * 3 + 2];
+        int posOff = vertexIndex * 3;
+        float localX = positions[posOff];
+        float localY = positions[posOff + 1];
+        float localZ = positions[posOff + 2];
         float modelX = localX * matrix[0] + localY * matrix[4] + localZ * matrix[8] + matrix[12];
         float modelY = localX * matrix[1] + localY * matrix[5] + localZ * matrix[9] + matrix[13];
         float modelZ = localX * matrix[2] + localY * matrix[6] + localZ * matrix[10] + matrix[14];
-        Vec3 position = SourceMeshParticleRenderAdapter.transform(prepared, modelX, modelY, modelZ);
-        float x = (float) (position.x - camPos.x);
-        float y = (float) (position.y - camPos.y);
-        float z = (float) (position.z - camPos.z);
-        float u = group.uvs[vertexIndex * 2];
-        float v = group.uvs[vertexIndex * 2 + 1];
-        vertexBuf.addVertex(x, y, z).setUv(u, v)
+        float sx = modelX * pm[0] + modelY * pm[4] + modelZ * pm[8] + pm[12];
+        float sy = modelX * pm[1] + modelY * pm[5] + modelZ * pm[9] + pm[13];
+        float sz = modelX * pm[2] + modelY * pm[6] + modelZ * pm[10] + pm[14];
+        int uvOff = vertexIndex * 2;
+        vertexBuf.addVertex((float) (sx / 40.0 - camX), (float) (sy / 40.0 - camY), (float) (-sz / 40.0 - camZ))
+                .setUv(uvs[uvOff], uvs[uvOff + 1])
                 .setColor(red, green, blue, alpha).setLight(FULLBRIGHT);
     }
 

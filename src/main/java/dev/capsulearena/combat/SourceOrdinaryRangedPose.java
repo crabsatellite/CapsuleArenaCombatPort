@@ -73,10 +73,10 @@ public final class SourceOrdinaryRangedPose {
                           Map<String, Integer> exactNodeIndices) {}
 
     private static final Map<String, Assets> CACHE =
-            new LinkedHashMap<>(16, .75f, true);
+            new LinkedHashMap<>(128, .75f, true);
     private static final Map<String, Boolean> SPLIT_CACHE =
-            new LinkedHashMap<>(64, .75f, true);
-    private static final int CACHE_LIMIT = 8;
+            new LinkedHashMap<>(128, .75f, true);
+    private static final int CACHE_LIMIT = 96;
 
     /** Resource reload/test lifecycle hook; no entity state is retained. */
     public static synchronized void clearCachedAssets() {
@@ -84,14 +84,28 @@ public final class SourceOrdinaryRangedPose {
         SPLIT_CACHE.clear();
     }
 
+    private static boolean isWordAscii(String value) {
+        int len = value.length();
+        if (len == 0) return false;
+        for (int i = 0; i < len; i++) {
+            char c = value.charAt(i);
+            if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+                    || (c >= '0' && c <= '9') || c == '_')) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /** Returns true when the unit partition is enabled and its upper/lower roots resolve on the model. */
     public static synchronized boolean isModelSplit(String form, String model) {
-        if (form == null || model == null || !form.matches("[A-Za-z0-9_]+") || !model.matches("[A-Za-z0-9_]+")) {
-            return false;
-        }
+        if (form == null || model == null) return false;
         String key = form + ":" + model;
         Boolean cached = SPLIT_CACHE.get(key);
         if (cached != null) return cached;
+        if (!isWordAscii(form) || !isWordAscii(model)) {
+            return false;
+        }
         boolean split = false;
         try {
             var def = SourceModelAnimationPartition.definitionForUnit(form);

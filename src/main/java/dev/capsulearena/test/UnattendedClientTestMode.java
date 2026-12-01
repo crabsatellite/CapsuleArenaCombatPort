@@ -38,7 +38,8 @@ public final class UnattendedClientTestMode {
         // retain the explicit 60 FPS cap and the ordinary game/source clocks.
         // The guarded launcher restores the original options bytes on exit.
         mc.options.enableVsync().set(false);
-        mc.options.framerateLimit().set(60);
+        mc.options.framerateLimit().set(
+                dev.capsulearena.util.ArenaTestFlags.isPerfBenchmarkActive() ? 260 : 60);
         verifiedTicks++;
     }
     public static void finish() {

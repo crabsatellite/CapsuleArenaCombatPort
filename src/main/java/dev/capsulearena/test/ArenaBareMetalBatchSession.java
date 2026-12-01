@@ -89,6 +89,7 @@ public final class ArenaBareMetalBatchSession {
             // before case one. Single-case runs require the same removal/render
             // fence as later cases, not a special path with a dirty baseline.
             System.setProperty(ArenaScenarioTests.SCENARIOS_PROP, CLEANUP_SENTINEL);
+            dev.capsulearena.util.ArenaTestFlags.setActiveScenarios(CLEANUP_SENTINEL);
             beginReset(minecraft);
             return null;
         }
@@ -103,6 +104,7 @@ public final class ArenaBareMetalBatchSession {
             scenarioStartedAtTick = minecraft.level.getGameTime();
             SCENARIO_STALLS.reset(scenarioStartedAtTick);
             System.setProperty(ArenaScenarioTests.SCENARIOS_PROP, scenario);
+            dev.capsulearena.util.ArenaTestFlags.setActiveScenarios(scenario);
             prepareReusableRunner(scenario);
             CapsuleArena.LOGGER.info("[ArenaRuntimeTests] async scenario={}", scenario);
         }
@@ -161,6 +163,7 @@ public final class ArenaBareMetalBatchSession {
                     "[ArenaRuntimeTests] async repeat scenario={} failures={} reason=client-froze-during-scenario",
                     scenario, failures);
             System.setProperty(ArenaScenarioTests.SCENARIOS_PROP, CLEANUP_SENTINEL);
+            dev.capsulearena.util.ArenaTestFlags.setActiveScenarios(CLEANUP_SENTINEL);
             beginReset(minecraft);
             return null;
         }
@@ -171,6 +174,7 @@ public final class ArenaBareMetalBatchSession {
         // static collector. Queue ordinal preserves repeated scenario ids.
         SCENARIO_ARTIFACTS.add(collectScenarioArtifacts(RESULTS.getLast()));
         System.setProperty(ArenaScenarioTests.SCENARIOS_PROP, CLEANUP_SENTINEL);
+        dev.capsulearena.util.ArenaTestFlags.setActiveScenarios(CLEANUP_SENTINEL);
         beginReset(minecraft);
         return null;
     }
@@ -231,6 +235,10 @@ public final class ArenaBareMetalBatchSession {
         ArenaCombatParityClientTest.cleanup();
         ArenaWave0146ClientScenario.cleanup();
         ArenaWave0147ClientScenario.cleanup();
+        ArenaWave0148ClientScenario.cleanup();
+        ArenaWave0149ClientScenario.cleanup();
+        ArenaWave0150ClientScenario.cleanup();
+        ArenaPerfBenchmarkClientTest.cleanup();
         ArenaFloorAnchorClientTest.cleanup();
         ArenaDownedAttackClientTest.cleanup();
         ArenaScopedDeliveryClientTest.cleanup();
@@ -584,6 +592,8 @@ public final class ArenaBareMetalBatchSession {
         if(ArenaWave0147ClientScenario.handles(scenario))ArenaWave0147ClientScenario.resetForBatch(scenario);
         if(ArenaWave0148ClientScenario.handles(scenario))ArenaWave0148ClientScenario.resetForBatch(scenario);
         if(ArenaWave0149ClientScenario.handles(scenario))ArenaWave0149ClientScenario.resetForBatch(scenario);
+        if(ArenaWave0150ClientScenario.handles(scenario))ArenaWave0150ClientScenario.resetForBatch(scenario);
+        if(ArenaPerfBenchmarkClientTest.handles(scenario))ArenaPerfBenchmarkClientTest.resetForBatch(scenario);
         ArenaActorPacketClientTrace.begin(scenario);
         if(scenario.equals(ArenaFloorAnchorClientTest.SCENARIO))ArenaFloorAnchorClientTest.resetForBatch();
         if(scenario.equals(ArenaCreativeMechPlacementClientTest.SCENARIO))ArenaCreativeMechPlacementClientTest.resetForBatch();
@@ -789,6 +799,8 @@ public final class ArenaBareMetalBatchSession {
         if(ArenaWave0147ClientScenario.handles(scenario))return ArenaWave0147ClientScenario.tick();
         if(ArenaWave0148ClientScenario.handles(scenario))return ArenaWave0148ClientScenario.tick();
         if(ArenaWave0149ClientScenario.handles(scenario))return ArenaWave0149ClientScenario.tick();
+        if(ArenaWave0150ClientScenario.handles(scenario))return ArenaWave0150ClientScenario.tick();
+        if(ArenaPerfBenchmarkClientTest.handles(scenario))return ArenaPerfBenchmarkClientTest.tick();
         if (ArenaDestructionClientTest.handles(scenario)) return ArenaDestructionClientTest.tick();
         if (dev.capsulearena.showcase.ArenaShowcaseDirector.handles(scenario)) return dev.capsulearena.showcase.ArenaShowcaseDirector.tick(scenario);
         if (ArenaDeliveryClientTest.handles(scenario)) return ArenaDeliveryClientTest.tick();
@@ -1111,6 +1123,7 @@ public final class ArenaBareMetalBatchSession {
 
     private static int finish() {
         System.setProperty(ArenaScenarioTests.SCENARIOS_PROP, REQUESTED_SPEC);
+        dev.capsulearena.util.ArenaTestFlags.setActiveScenarios(REQUESTED_SPEC);
         // Promotional showcase recordings are not regression evidence.
         if (!REQUESTED.stream().allMatch(dev.capsulearena.showcase.ArenaShowcaseDirector::handles)) writeReceipt();
         CapsuleArena.LOGGER.info(
