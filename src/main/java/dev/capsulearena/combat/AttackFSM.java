@@ -141,6 +141,7 @@ public class AttackFSM {
         default void retireAttackSourceUpdate(LivingEntity owner,int tick,int substep) {}
         default boolean sourceStepScheduling(){return false;}
         default boolean observedSourceModelSplit(LivingEntity owner){return false;}
+        default boolean isSourceCharging(LivingEntity owner) { return false; }
 
         default boolean runMeleeHitScan(LivingEntity owner, WeaponSlot slot, int comboIndex,
                                         float damage, float range, int hitCount,
@@ -1243,11 +1244,16 @@ public class AttackFSM {
                         meleeContinuationSourceUpdatesRemaining))
                     doEnterState(AttackState.IDLE, currentTick);
                 boolean waiting = currentState == AttackState.MELEE_ATTACK
-                        || currentState == AttackState.RANGE_ATTACK;
+                        || currentState == AttackState.RANGE_ATTACK
+                        || currentState == AttackState.LOCK_ON
+                        || currentState == AttackState.MELEE_TRACKING;
                 if (!waiting) {
                     pendingWeaponSelection = -1;
-                    runtimeBridge.selectWeapon(owner, requested, currentTick,
-                            currentState == AttackState.IDLE && !pendingGuard && pendingSniperPresses == 0);
+                    boolean neutral = (currentState == AttackState.IDLE
+                            || currentState == AttackState.HURT_FLINCH
+                            || currentState == AttackState.KNOCKDOWN)
+                            && !pendingGuard && pendingSniperPresses == 0;
+                    runtimeBridge.selectWeapon(owner, requested, currentTick, neutral);
                 }
             }
         }
@@ -1480,6 +1486,8 @@ public class AttackFSM {
         if (slot >= 0 && slot < WEAPON_SLOT_COUNT) pendingWeaponSelection = slot;
     }
 
+    public int getPendingWeaponSelection() { return pendingWeaponSelection; }
+
     /** Source selection actions have their own carrier/rate; no ammo, shot or boost commit. */
     public void startWeaponSelectionAnimation(int slot, AttackState state, String token,
                                               String animation, int frames, float rate,
@@ -1582,7 +1590,8 @@ public class AttackFSM {
             return HitResolution.rejected(false);
         }
         Boolean sourceGuardByte=sourcePacket!=null?sourcePacket.guard():null;
-        boolean shieldHitValid=sourceGuardByte!=null?sourceGuardByte:guardSystem.evaluateSourceShieldHit(activeSlot,directionClassRaw,incomingHitType);
+        int shieldSlot = runtimeBridge.selectedWeaponSlot(owner, activeSlot);
+        boolean shieldHitValid=sourceGuardByte!=null?sourceGuardByte:guardSystem.evaluateSourceShieldHit(shieldSlot,directionClassRaw,incomingHitType);
         if(sourceGuardByte!=null)guardSystem.observeSourceShieldPacket(shieldHitValid,directionClassRaw);
         boolean activeGuard = guardSystem.isGuarding();
         float healthDamage = damage;
@@ -2475,8 +2484,11 @@ public class AttackFSM {
         var tagCarry = weaponBank.alternate() ? null : runtimeBridge.sourceTagCarry(owner);
         float[] tagCarryIncrements = tagCarry == null ? null : new float[3];
         boolean tagCarryReloads = false;
+        boolean charging = runtimeBridge.isSourceCharging(owner);
+        int selectedSlot = runtimeBridge.selectedWeaponSlot(owner, activeSlot);
         for (int i = 0; i < 3; i++) {
             boolean scoped = updatedState == AttackState.SNIPING && activeSlot == i;
+            if (charging && i == selectedSlot) continue;
             if (runtimeBridge.reloadInhibited(owner)) weaponSlots[i].clearFromSourceReloadInhibition();
             else if (tagCarry != null) { tagCarryIncrements[i] = reloadRateResolver.resolve(i, scoped); tagCarryReloads = true; }
             else weaponSlots[i].advanceSourceReloadUpdate(update, reloadRateResolver.resolve(i, scoped),
@@ -3188,6 +3200,9 @@ public class AttackFSM {
     }
     public int getMeleeContinuationTicksRemaining() {
         return (meleeContinuationSourceUpdatesRemaining + 2) / 3;
+    }
+    public int getMeleeContinuationSourceUpdatesRemaining() {
+        return meleeContinuationSourceUpdatesRemaining;
     }
     public String getActiveAnimationToken() { return activeAnimationToken; }
     public String getActiveAnimationId() { return activeAnimationId; }

@@ -20,6 +20,8 @@ public final class ArenaMouseInputController {
     private static long nativeUpdates,consumerCalls;
     private static boolean deterministicTest,injectedTestCall;
     private static final SourceUpdateYaws UPDATE_YAWS = new SourceUpdateYaws();
+    private static final SourceUpdateYaws CAMERA_UPDATE_YAWS = new SourceUpdateYaws();
+    private static final SourceUpdateYaws CAMERA_UPDATE_PITCHES = new SourceUpdateYaws();
     private ArenaMouseInputController() {}
 
     /** Called before vanilla sensitivity, cinematic smoothing, or Player.turn. */
@@ -43,6 +45,8 @@ public final class ArenaMouseInputController {
             previousAutoLock=autoLockHeld(mc, g);
             observedDisableSequence=g.getSourceCameraDisableSequence();
             UPDATE_YAWS.reset(yaw);
+            CAMERA_UPDATE_YAWS.reset(yaw);
+            CAMERA_UPDATE_PITCHES.reset(pitch);
         }
         int cameraActions=ClientSetup.cameraActionMask();
         capturedMotion|=dx!=0 || dy!=0 || cameraActions!=0;
@@ -84,6 +88,8 @@ public final class ArenaMouseInputController {
             if (previousAutoLock && enabled && !mc.isPaused() && !g.sourceMeleeOwnsFacing())
                 aimAtLockedTarget(mc, g);
             UPDATE_YAWS.record(yaw);
+            CAMERA_UPDATE_YAWS.record(yaw);
+            CAMERA_UPDATE_PITCHES.record(pitch);
             nativeUpdates++;
             if(clock.deadline()<=0)break;
             // C4D1F0 does not render while update debt is positive. Replay those
@@ -173,6 +179,8 @@ public final class ArenaMouseInputController {
         if (!tracksOrientation) return;
         yaw = heading;
         UPDATE_YAWS.reset(yaw);
+        CAMERA_UPDATE_YAWS.reset(yaw);
+        CAMERA_UPDATE_PITCHES.reset(pitch);
         if (resetPitch) pitch = 0;
         lastPlayerYaw = player.getYRot();
         lastPlayerPitch = player.getXRot();
@@ -187,6 +195,18 @@ public final class ArenaMouseInputController {
         return headings;
     }
 
+    /** 60Hz camera substep angles captured alongside input updates for LockFollow smoothing. */
+    public static SourceOrbitCamera.Angles[] consumeCameraSubstepAngles(UnitEntity g) {
+        if (!ownsOrientation(g)) return null;
+        float[] yaws = CAMERA_UPDATE_YAWS.consume(yaw);
+        float[] pitches = CAMERA_UPDATE_PITCHES.consume(pitch);
+        var result = new SourceOrbitCamera.Angles[yaws.length];
+        for (int i = 0; i < result.length; i++) {
+            result[i] = new SourceOrbitCamera.Angles(yaws[i], pitches[i]);
+        }
+        return result;
+    }
+
     /** The scene uses the input update's shared yaw whenever the actor admits view input (673630). */
     public static boolean ownsBodyHeading(UnitEntity g) {
         return ownsOrientation(g) && g.isPilotCameraInputEnabled();
@@ -199,6 +219,8 @@ public final class ArenaMouseInputController {
         owner=null;ownerPlayer=null;clock=SourceInputClock.State.initial();rates=SourceCameraInputKernel.State.ZERO;
         pendingX=0;pendingY=0;capturedMotion=false;previousAutoLock=false;
         UPDATE_YAWS.reset(yaw);
+        CAMERA_UPDATE_YAWS.reset(yaw);
+        CAMERA_UPDATE_PITCHES.reset(pitch);
     }
     public static void resetForUncapturedMouse() {
         if(!deterministicTest)reset();

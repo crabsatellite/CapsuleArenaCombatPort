@@ -18,13 +18,14 @@ public final class ArenaTagClient {
     private static final SourceTagInputState INPUT=new SourceTagInputState();
     private static SourceTagView view;
     private static UUID pending;
-    private static int rejectedSounds,requests;
+    private static int rejectedSounds,requests,readySounds;
     private static final List<SimpleSoundInstance> CUES=new ArrayList<>();
     private ArenaTagClient(){}
     public static SourceTagView view(){return view;}
     public static boolean modal(){return INPUT.modal();}
     public static int requests(){return requests;}
     public static int rejectedSounds(){return rejectedSounds;}
+    public static int readySounds(){return readySounds;}
     private static UnitEntity owner(){
         var mc=Minecraft.getInstance();
         return mc.player!=null && mc.player.getVehicle() instanceof UnitEntity g ? g:null;
@@ -38,7 +39,24 @@ public final class ArenaTagClient {
         if(view!=null && view.authority().equals(next.authority()) && view.revision()>next.revision())return;
         if(view==null || !view.authority().equals(next.authority()) || view.revision()!=next.revision()
                 || view.active()!=next.active() || !next.running())INPUT.clear();
+        boolean becameReady = view != null && view.entity().equals(next.entity())
+                && !view.ready() && next.ready() && next.running();
         view=next;
+        if (becameReady) {
+            readySounds++;
+            var unit = owner();
+            if (unit != null && unit.getUUID().equals(next.entity())) {
+                dev.capsulearena.client.audio.SourceAcquiredSoundInstance.playCue(
+                        unit.getId(), "source-tag-ready-2D", "0081");
+            } else {
+                var s = ModSounds.SOURCE_SOUNDS.get(ContentIdentity.root() + ".sfx.0081");
+                if (s != null) {
+                    var cue = SimpleSoundInstance.forUI(s.get(), 1.0f, 1.0f);
+                    CUES.add(cue);
+                    Minecraft.getInstance().getSoundManager().play(cue);
+                }
+            }
+        }
         if(payload.request().equals(pending)){
             pending=null;if(!payload.accepted())reject();
         }
@@ -70,7 +88,7 @@ public final class ArenaTagClient {
     private static void reject(){
         CUES.removeIf(cue->!Minecraft.getInstance().getSoundManager().isActive(cue));
         rejectedSounds++;var sound=ModSounds.SOURCE_SOUNDS.get((ContentIdentity.root()+".ui.0812"));
-        if(sound!=null){var cue=SimpleSoundInstance.forUI(sound.get(),1);CUES.add(cue);Minecraft.getInstance().getSoundManager().play(cue);}
+        if(sound!=null){var cue=SimpleSoundInstance.forUI(sound.get(),1.0f,1.0f);CUES.add(cue);Minecraft.getInstance().getSoundManager().play(cue);}
     }
     public static void reset(){
         INPUT.clear();view=null;pending=null;

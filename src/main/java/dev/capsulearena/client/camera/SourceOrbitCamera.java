@@ -8,6 +8,10 @@ public final class SourceOrbitCamera {
     public static final float SNIPER_FOV = Float.intBitsToFloat(0x3E060A92);
     public static final float NEAR_RAW = 100.0f;
     public static final float TAU = Float.intBitsToFloat(0x40C90FDB);
+    public static final float EXPLOSION_SHAKE_DISTANCE_RAW = 3000.0f;
+    public static final int EXPLOSION_SHAKE_UPDATES = 60;
+    public static final float EXPLOSION_SHAKE_INITIAL_AMPLITUDE_RAW = 15.0f;
+    public static final float EXPLOSION_SHAKE_DECAY_RAW = 0.4f;
     private float height, orbitZ, baseZ, targetFocus, focus, radius;
     private float boostVelocity, boostAcceleration, boostMaximum, boostMinimumZ, boostRecovery, boostMinimumSpeed;
     private float push;
@@ -15,6 +19,9 @@ public final class SourceOrbitCamera {
     private float fov=DEFAULT_FOV, targetFov=DEFAULT_FOV;
     private Profile profile;
     private float scale;
+    private int shakePhase, shakeRemainingUpdates, shakeStepCounter;
+    private float shakeScale, shakeAmplitude, shakeRightRaw, shakeYRaw;
+    private long shakeTriggerCount;
 
     public record Profile(float heightRaw, float distanceRaw, float focusRaw) {
         public Profile {
@@ -121,7 +128,68 @@ public final class SourceOrbitCamera {
         // 494858..49489B stores subtraction and product to float before addition.
         float delta=(targetFov-fov)*0.1f;
         fov=fov+delta;
+        updateExplosionShake();
     }
+
+    /** Native 0x006892A0 Event 0x38 scale: clamp((3000 / dist) / 20, 0.3, 1.0). */
+    public static float explosionShakeScale(float distanceRaw) {
+        if (!Float.isFinite(distanceRaw) || distanceRaw >= EXPLOSION_SHAKE_DISTANCE_RAW) return 0.0f;
+        float safeDist = Math.max(distanceRaw, 1.0f);
+        return nativeClamp((EXPLOSION_SHAKE_DISTANCE_RAW / safeDist) / 20.0f, 0.3f, 1.0f);
+    }
+
+    /** Starts native 30Hz decaying 1s explosion shake (+0x3A4/+0x3A8/+0x3AC) when distance < 3000. */
+    public boolean triggerExplosionShake(float distanceRaw) {
+        if (!Float.isFinite(distanceRaw) || distanceRaw < 0.0f || distanceRaw >= EXPLOSION_SHAKE_DISTANCE_RAW) {
+            return false;
+        }
+        shakePhase = 1;
+        shakeScale = explosionShakeScale(distanceRaw);
+        shakeAmplitude = EXPLOSION_SHAKE_INITIAL_AMPLITUDE_RAW;
+        shakeRemainingUpdates = EXPLOSION_SHAKE_UPDATES;
+        shakeTriggerCount++;
+        return true;
+    }
+
+    public void clearExplosionShake() {
+        shakePhase = 0;
+        shakeRemainingUpdates = 0;
+        shakeScale = 0.0f;
+        shakeAmplitude = 0.0f;
+        shakeRightRaw = 0.0f;
+        shakeYRaw = 0.0f;
+    }
+
+    private void updateExplosionShake() {
+        if (shakeRemainingUpdates <= 0 || shakeAmplitude <= 0.0f) {
+            shakePhase = 0;
+            shakeRemainingUpdates = 0;
+            shakeRightRaw = 0.0f;
+            shakeYRaw = 0.0f;
+            return;
+        }
+        if (shakePhase == 1) {
+            shakeStepCounter++;
+            float amp = shakeScale * shakeAmplitude;
+            float rx = (float) Math.sin(shakeStepCounter * 12.9898f + shakeTriggerCount * 1.37f);
+            float ry = (float) Math.cos(shakeStepCounter * 78.233f + shakeTriggerCount * 2.91f);
+            shakeRightRaw = rx * amp;
+            shakeYRaw = ry * amp;
+            shakeAmplitude = Math.max(0.0f, shakeAmplitude - EXPLOSION_SHAKE_DECAY_RAW);
+            shakePhase = 2;
+        } else {
+            shakeRightRaw = 0.0f;
+            shakeYRaw = 0.0f;
+            shakePhase = 1;
+        }
+        shakeRemainingUpdates--;
+    }
+
+    public boolean shakeActive() { return shakeRemainingUpdates > 0 && shakeAmplitude > 0.0f; }
+    public float shakeRightRaw() { return shakeRightRaw; }
+    public float shakeYRaw() { return shakeYRaw; }
+    public float shakeAmplitude() { return shakeAmplitude; }
+    public long shakeTriggerCount() { return shakeTriggerCount; }
 
     /** Camera vtable+58 (4934B0) samples unit+D18 once, via the +54 reset. */
     public void enterSniper(float multiplier) {

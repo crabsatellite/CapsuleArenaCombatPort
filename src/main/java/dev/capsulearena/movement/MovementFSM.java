@@ -50,6 +50,8 @@ public class MovementFSM {
         /** Unit MODEL opportunity before this Move update. A client may
          * interleave its derived Jump here; server scheduling owns its own hook. */
         default void beforeSourceUpdate(int sourceStep) {}
+        /** Native Attack+0xB38 locomotion gate (-1=unresolved, 0=locked until MESSAGE 3/Idle, 1=open). */
+        default int attackB38() { return -1; }
         /**6DB218 pending-first query. UNKNOWN is not the normal native branch. */
         default SourceGaugeRuntime.Truth boostEndJump48Membership(int sourceStep){return SourceGaugeRuntime.Truth.UNKNOWN;}
         /** Known boost C571F0 site, but no inferred raw-slot control from a
@@ -666,20 +668,23 @@ public class MovementFSM {
         int jump = runtimeBridge.jumpMovementState();
         if (jump == SourceJumpActionRuntime.START || jump == SourceJumpActionRuntime.LANDING)
             input = InputState.NEUTRAL;
+        boolean moveLockedByB38 = runtimeBridge.attackB38() == 0;
         // original (FUN_006de3e0, chunk_014.c:4018-4114): input dispatch does NOT return early.
         // Friction is applied UNCONDITIONALLY every frame, even on the transition frame.
         // original command dispatch is mutually exclusive if-else on command type:
         //   cmd 2 (run) -> runInit; cmd 3 (boost) -> boostInit if energy ok, else stay in WAIT;
         //   raw input4 -> queued side state6 if energy ok (router command6).
         // Failed boost does NOT fall through to run.
-        if (input.boost && canBoost()) {
-            requestBoost(input.dashDirection > 0 ? input.dashDirection : 1);
-        } else if (input.boost) {
-            // original keeps WAIT when boost is requested without enough energy.
-        } else if (input.dash && canDash()) {
-            dashInit(input.dashDirection > 0 ? input.dashDirection : 1);
-        } else if (input.isMoving()) {
-            runInit(input);
+        if (!moveLockedByB38) {
+            if (input.boost && canBoost()) {
+                requestBoost(input.dashDirection > 0 ? input.dashDirection : 1);
+            } else if (input.boost) {
+                // original keeps WAIT when boost is requested without enough energy.
+            } else if (input.dash && canDash()) {
+                dashInit(input.dashDirection > 0 ? input.dashDirection : 1);
+            } else if (input.isMoving()) {
+                runInit(input);
+            }
         }
 
         // Friction applied UNCONDITIONALLY (chunk_014.c:4086-4105 — no return before this).
@@ -770,12 +775,14 @@ public class MovementFSM {
                 SourceMovementAnimationWriter.runUpdate(gate,input.dashDirection,velocity.horizontalDistance()));
 
         // State transitions (original priority: RUN continues > BOOST > DASH > stop)
-        if (!input.isMoving()) {
-            waitInit();
-        } else if (input.boost && canBoost()) {
-            requestBoost(input.dashDirection > 0 ? input.dashDirection : 1);
-        } else if (input.dash && canDash()) {
-            dashInit(input.dashDirection > 0 ? input.dashDirection : 1);
+        if (runtimeBridge.attackB38() != 0) {
+            if (!input.isMoving()) {
+                waitInit();
+            } else if (input.boost && canBoost()) {
+                requestBoost(input.dashDirection > 0 ? input.dashDirection : 1);
+            } else if (input.dash && canDash()) {
+                dashInit(input.dashDirection > 0 ? input.dashDirection : 1);
+            }
         }
     }
 
@@ -875,7 +882,8 @@ public class MovementFSM {
             // 6DF6C4 checks command 1 for idle. Commands 2 (Run) and 3
             // (Boost) both keep the active boost when their direction matches.
             boolean idle = !input.boost && !input.isMoving();
-            if (boostEnergy <= 0 || (!input.dash && (idle || input.dashDirection != boostDirection)))
+            if (boostEnergy <= 0
+                    || (runtimeBridge.attackB38() != 0 && !input.dash && (idle || input.dashDirection != boostDirection)))
                 queueSourceState(MovementState.BOOST_END,false);
         }
         // FUN_006d79f0 with direction != 0: vel = vel * 0.6 + speed * dir (ADDITIVE).

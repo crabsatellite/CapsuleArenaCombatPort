@@ -26615,4 +26615,175 @@ public final class ArenaCombatGameTests {
         }
         helper.succeed();
     }
+
+    @GameTest(template = EMPTY_TEMPLATE, batch = "arenaWave0149", timeoutTicks = 120)
+    public static void wave0149_moving_shot_b38_lock_and_mca_cancel_states(GameTestHelper helper) {
+        for (int x = 3; x <= 5; x++) {
+            for (int z = 2; z <= 28; z++) {
+                helper.setBlock(new BlockPos(x, 1, z), Blocks.STONE);
+            }
+        }
+        var owner = spawn(helper, new BlockPos(4, 2, 4), "10001");
+        var enemy = spawn(helper, new BlockPos(4, 2, 16), "10001");
+        enemy.setNoAi(true);
+        owner.setOnGround(true);
+        var pilot = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        assertTrue(pilot.startRiding(owner, true), "fixture owns mounted pilot");
+        owner.setYRot(0.0f);
+        owner.getBoostSystem().setBoostGauge(100.0f);
+
+        pilot.getInventory().selected = 1;
+        owner.setWeaponSlot(1);
+        var boostPayload = new dev.capsulearena.network.MovementControlInputPayload(
+                false, false, true, false, false, 1);
+        var neutralPayload = new dev.capsulearena.network.MovementControlInputPayload(
+                false, false, false, false, false, 0);
+        owner.queueNetworkMovementControlInput(boostPayload);
+        int[] phase = {0};
+        boolean[] sawLockedInRange = {false};
+        boolean[] sawMoveHoldOnNeutral = {false};
+        helper.onEachTick(() -> {
+            if (phase[0] == 0) {
+                owner.queueNetworkMovementControlInput(boostPayload);
+                if (owner.getMovementFSM().getCurrentState() != MovementState.BOOST_DASH
+                        || owner.getAttackFSM().getCurrentState() != AttackState.IDLE) return;
+                owner.acceptPilotCombatButtons(owner.getId(), owner.getUnitId(), false, false, false, true, 1);
+                owner.queueNetworkMovementControlInput(neutralPayload);
+                phase[0] = 1;
+                return;
+            }
+            if (phase[0] == 1) {
+                var atk = owner.getAttackFSM().getCurrentState();
+                if (atk == AttackState.IDLE) {
+                    if (sawLockedInRange[0]) {
+                        assertTrue(false, "RANGE_ATTACK exited to IDLE before MESSAGE 3 opened B38");
+                    }
+                    owner.queueNetworkMovementControlInput(neutralPayload);
+                    return;
+                }
+                assertTrue(atk == AttackState.RANGE_ATTACK,
+                        "slot 1 ranged shot expected RANGE_ATTACK; got=" + atk);
+                if (!owner.isSyncedSourceRangeMovementOpen()) {
+                    assertTrue(owner.effectiveSourceAttackB38() == 0,
+                            "Attack+0xB38 must start locked at 0 before MESSAGE 3");
+                    sawLockedInRange[0] = true;
+                    assertTrue(owner.getMovementFSM().getCurrentState() == MovementState.BOOST_DASH,
+                            "Attack+0xB38==0 must hold BOOST_DASH before MESSAGE 3");
+                    sawMoveHoldOnNeutral[0] = true;
+                    owner.queueNetworkMovementControlInput(neutralPayload);
+                    return;
+                }
+                assertTrue(owner.effectiveSourceAttackB38() != 0,
+                        "Attack+0xB38 must unlock once MESSAGE 3 opens upper/lower split");
+                assertTrue(sawLockedInRange[0] && sawMoveHoldOnNeutral[0],
+                        "must observe locked pre-MESSAGE-3 BOOST_DASH hold");
+                phase[0] = 2;
+                return;
+            }
+            if (phase[0] == 2) {
+                var fsm = owner.getAttackFSM();
+                if (fsm.getCurrentState() != AttackState.IDLE) return;
+                owner.setWeaponSlot(0);
+                pilot.getInventory().selected = 0;
+                owner.getMovementFSM().hurtInit(new Vec3(0, 0, -1), 0.1f);
+                fsm.commitSourceMovementReaction(false);
+                pilot.getInventory().selected = 1;
+                fsm.trySelectWeapon(1);
+                advanceOwnTick(owner);
+                assertTrue(owner.getWeaponSlot() == 1,
+                        "weapon selection during HURT_FLINCH must switch immediately");
+
+                owner.getMovementFSM().knockdownInit(new Vec3(0, 0, -1), 0.1f, false);
+                fsm.commitSourceMovementReaction(true);
+                pilot.getInventory().selected = 0;
+                fsm.trySelectWeapon(0);
+                advanceOwnTick(owner);
+                assertTrue(owner.getWeaponSlot() == 0,
+                        "weapon selection during KNOCKDOWN must switch immediately");
+
+                owner.getMovementFSM().waitInit();
+                advanceOwnTick(owner);
+                pilot.setYRot(0.0f);
+                owner.setYRot(0.0f);
+                owner.acceptPilotCombatButtons(owner.getId(), owner.getUnitId(), false, false, true, true, 0);
+                advanceOwnTick(owner);
+                assertTrue(fsm.getCurrentState() == AttackState.LOCK_ON
+                                || fsm.getCurrentState() == AttackState.MELEE_TRACKING,
+                        "expected LOCK_ON/MELEE_TRACKING before buffering weapon switch; got="
+                                + fsm.getCurrentState());
+                pilot.getInventory().selected = 2;
+                fsm.trySelectWeapon(2);
+                advanceOwnTick(owner);
+                assertTrue(fsm.getPendingWeaponSelection() == 2 && owner.getWeaponSlot() == 0,
+                        "weapon selection during LOCK_ON/MELEE_TRACKING must buffer pending slot");
+                phase[0] = 3;
+                pilot.stopRiding();
+                owner.discard();
+                enemy.discard();
+                helper.succeed();
+            }
+        });
+    }
+
+    @GameTest(template = EMPTY_TEMPLATE, batch = "arenaWave0149", timeoutTicks = 120)
+    public static void wave0149_charge_tap_switch_reload_and_passive_shield_slot(GameTestHelper helper) {
+        helper.setBlock(new BlockPos(2, 1, 2), Blocks.STONE);
+        UnitEntity owner = spawn(helper, new BlockPos(2, 2, 2), "10121");
+        owner.setNoAi(true);
+        var pilot = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        assertTrue(pilot.startRiding(owner, true), "charge fixture owns mounted pilot");
+        pilot.getInventory().selected = 2;
+        owner.setWeaponSlot(2);
+        var slot2 = owner.getAttackFSM().getWeaponSlot(2);
+        int initialAmmo = slot2.getAmmoCurrent();
+
+        owner.acceptPilotCombatButtons(owner.getId(), owner.getUnitId(), false, false, false, true, 2);
+        advanceOwnTick(owner);
+        assertTrue(slot2.getAmmoCurrent() < initialAmmo || owner.getAttackFSM().getCurrentState() == AttackState.RANGE_ATTACK,
+                "sub-50ms charge weapon tap must fire Stage 0 instead of dropping");
+
+        while (owner.getAttackFSM().getCurrentState() != AttackState.IDLE) {
+            advanceOwnTick(owner);
+        }
+        var shot = owner.getSourceChargeShotForGameTest();
+        owner.setOriginalCombatControlInputs(false, false, true, 2);
+        for (int t = 0; t < 16 && !shot.charging(); t++) {
+            advanceOwnTick(owner);
+        }
+        assertTrue(shot.charging(), "holding charge slot must enter charging state");
+        int ammoWhileCharging = slot2.getAmmoCurrent();
+        float reloadBefore = slot2.getReloadProgress();
+        for (int t = 0; t < 4; t++) {
+            advanceOwnTick(owner);
+        }
+        assertTrue(slot2.getAmmoCurrent() == ammoWhileCharging
+                        && Float.compare(slot2.getReloadProgress(), reloadBefore) == 0,
+                "active charging slot must pause ammo reload while charging");
+
+        pilot.getInventory().selected = 0;
+        owner.getAttackFSM().trySelectWeapon(0);
+        advanceOwnTick(owner);
+        assertTrue(!shot.charging() && owner.getSourceChargeAttachedRecord() == 0,
+                "switching away from charging weapon must clear charge and attached effects");
+        while (owner.getAttackFSM().getCurrentState() == AttackState.WEAPON_CHANGE) {
+            advanceOwnTick(owner);
+        }
+        owner.setOriginalCombatControlInputs(false, false, false, 0);
+        advanceOwnTick(owner);
+        pilot.getInventory().selected = 2;
+        owner.getAttackFSM().trySelectWeapon(2);
+        advanceOwnTick(owner);
+        assertTrue(owner.getAttackFSM().getCurrentState() == AttackState.IDLE
+                        && slot2.getAmmoCurrent() == ammoWhileCharging,
+                "switching back after release must not fire a ghost shot");
+
+        var shieldUnit = spawn(helper, new BlockPos(4, 2, 2), "10001");
+        shieldUnit.setNoAi(true);
+        shieldUnit.setWeaponSlot(0);
+        assertTrue(shieldUnit.getWeaponSlot() == 0, "passive shield reads selected weapon slot");
+        pilot.stopRiding();
+        owner.discard();
+        shieldUnit.discard();
+        helper.succeed();
+    }
 }

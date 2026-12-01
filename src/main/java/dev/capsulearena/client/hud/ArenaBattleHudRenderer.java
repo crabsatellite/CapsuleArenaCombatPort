@@ -46,6 +46,15 @@ public final class ArenaBattleHudRenderer {
     private static volatile boolean cinematicSuppressedLastFrame;
     private static volatile java.util.List<dev.capsulearena.hud.SourceUiPanel.Draw> lastRespawnDraws = java.util.List.of();
     public static java.util.List<dev.capsulearena.hud.SourceUiPanel.Draw> lastRespawnDraws() { return lastRespawnDraws; }
+    private static int hudAudioEntityId = -1;
+    private static String hudAudioUnitId = "";
+    private static int hudAudioSlot = -1;
+    private static boolean hudAudioSpBar1Ready;
+    private static boolean hudAudioSpMaxReady;
+    private static long weaponSelectCueCount, spReadyCueCount, spMaxCueCount;
+    public static long weaponSelectCueCount() { return weaponSelectCueCount; }
+    public static long spReadyCueCount() { return spReadyCueCount; }
+    public static long spMaxCueCount() { return spMaxCueCount; }
     public record SkillIconDraw(int slot,int skillId,int tintArgb,ArenaBattleHudLayout.ScaledDestination destination) {}
     public static java.util.List<SkillIconDraw> lastSkillIconDraws() { return lastSkillIconDraws; }
 
@@ -146,6 +155,7 @@ public final class ArenaBattleHudRenderer {
         var contacts = ArenaMiniMapMarkers.contacts(entity);
         ArenaMiniMapMarkers.refreshPortraits(entity, contacts);
         ArenaBattleHudState state = ArenaBattleHudState.capture(entity, contacts);
+        updateHudAudioCues(minecraft, entity, state);
         ArenaBattleHudLayout.Viewport viewport = ArenaBattleHudLayout.fit(
                 (float) (minecraft.getWindow().getWidth() / minecraft.getWindow().getGuiScale()),
                 (float) (minecraft.getWindow().getHeight() / minecraft.getWindow().getGuiScale()),
@@ -229,7 +239,51 @@ public final class ArenaBattleHudRenderer {
         ArenaMiniMapMarkers.clear();
     }
 
+    private static void updateHudAudioCues(Minecraft minecraft, UnitEntity entity, ArenaBattleHudState state) {
+        if (minecraft.player == null || minecraft.player.getVehicle() != entity) return;
+        if (hudAudioEntityId != entity.getId() || state.sourceRespawning() || !entity.isAlive()) {
+            hudAudioEntityId = entity.getId();
+            hudAudioUnitId = entity.getUnitId();
+            hudAudioSlot = state.sourceRespawning() || !entity.isAlive() ? -1 : state.selectedWeaponSlot();
+            hudAudioSpBar1Ready = state.specialPoints() >= dev.capsulearena.combat.SourceSpSystem.SPECIAL_COST_SP;
+            hudAudioSpMaxReady = state.specialPoints() >= dev.capsulearena.combat.SourceSpSystem.MAX_SP;
+            return;
+        }
+        int currentSlot = state.selectedWeaponSlot();
+        if (hudAudioSlot != currentSlot || !entity.getUnitId().equals(hudAudioUnitId)) {
+            hudAudioSlot = currentSlot;
+            hudAudioUnitId = entity.getUnitId();
+            var definition = entity.getUnitDefinition();
+            var weapon = definition == null ? null : definition.getCombatWeapon(currentSlot);
+            if (weapon != null && !weapon.getSourceProfile().secondarySoundPath().isBlank()) {
+                dev.capsulearena.client.audio.SourceAcquiredSoundInstance.playCue(
+                        entity.getId(), "source-hud-weapon-select-2D",
+                        weapon.getSourceProfile().secondarySoundPath());
+                weaponSelectCueCount++;
+            }
+        }
+        boolean bar1 = state.specialPoints() >= dev.capsulearena.combat.SourceSpSystem.SPECIAL_COST_SP;
+        if (bar1 && !hudAudioSpBar1Ready) {
+            dev.capsulearena.client.audio.SourceAcquiredSoundInstance.playCue(
+                    entity.getId(), "source-hud-sp-ready-2D", "0081");
+            spReadyCueCount++;
+        }
+        hudAudioSpBar1Ready = bar1;
+        boolean maxSp = state.specialPoints() >= dev.capsulearena.combat.SourceSpSystem.MAX_SP;
+        if (maxSp && !hudAudioSpMaxReady) {
+            dev.capsulearena.client.audio.SourceAcquiredSoundInstance.playCue(
+                    entity.getId(), "source-hud-sp-max-2D", "0197");
+            spMaxCueCount++;
+        }
+        hudAudioSpMaxReady = maxSp;
+    }
+
     public static void releasePilotMap() {
+        hudAudioEntityId = -1;
+        hudAudioUnitId = "";
+        hudAudioSlot = -1;
+        hudAudioSpBar1Ready = false;
+        hudAudioSpMaxReady = false;
         MINI_MAP_TERRAIN.close();
         ArenaMiniMapMarkers.clear();
     }

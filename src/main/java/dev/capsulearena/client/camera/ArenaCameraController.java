@@ -27,7 +27,10 @@ public final class ArenaCameraController {
     private static boolean renderedFrontView;
     private static final SourceOrbitCamera.Snapshot[] history=new SourceOrbitCamera.Snapshot[4];
     private static final SourceOrbitCamera.Angles[] angleHistory=new SourceOrbitCamera.Angles[4];
+    private static final float[] shakeRightHistory=new float[4], shakeYHistory=new float[4];
     private static SourceOrbitCamera.LockFollow lockFollow;
+    private static SourceOrbitCamera.Angles tickEndCommandAngles;
+    private static Vec3 lastShakeOffset = Vec3.ZERO;
     private static boolean filteredView;
     private static UnitEntity meleeLockOwner;
     private static long appliedFrames;
@@ -55,8 +58,8 @@ public final class ArenaCameraController {
         Minecraft mc=Minecraft.getInstance();
         UnitEntity g = mountedUnit(mc);
         if (g == null) {
-            owner=null;controller=null;lockFollow=null;filteredView=false;
-            frontView = false;
+            owner=null;controller=null;lockFollow=null;filteredView=false;tickEndCommandAngles=null;
+            frontView = false;lastShakeOffset=Vec3.ZERO;
             meleeLockOwner = null;
             lastViewObservation=null;renderedOrbitOwner=null;return;
         }
@@ -82,10 +85,19 @@ public final class ArenaCameraController {
             observedBoostDirection=fsm==null?0:fsm.getBoostDirection();observedZoomRequest=zoom;
         }
         history[0]=controller.snapshot();
-        var command = commandAngles(1);
+        shakeRightHistory[0]=controller.shakeRightRaw();
+        shakeYHistory[0]=controller.shakeYRaw();
+        var substeps = g.getLocalMeleeStart() == null
+                ? ArenaMouseInputController.consumeCameraSubstepAngles(g) : null;
+        if (substeps == null || substeps.length != 3) {
+            substeps = new SourceOrbitCamera.Angles[] {
+                    commandAngles(1.0f / 3.0f), commandAngles(2.0f / 3.0f), commandAngles(1.0f)
+            };
+        }
+        tickEndCommandAngles = substeps[2];
         var previous = renderedOrbitOwner == owner
-                ? new SourceOrbitCamera.Angles(observedYaw, observedPitch) : command;
-        lockFollow.observeFreeView(previous);
+                ? new SourceOrbitCamera.Angles(observedYaw, observedPitch) : substeps[2];
+        if (!filteredView) lockFollow.observeFreeView(previous);
         // A melee start enters the source camera lock (697600). Idle and
         // Sniping return it to acquisition, which resumes its normal view.
         AttackState attack = g.getSyncedAttackFsmState();
@@ -101,9 +113,11 @@ public final class ArenaCameraController {
         // substeps for rendering rather than skipping to a linear endpoint.
         for (int i=1;i<=3;i++) {
             controller.update(zoom);
+            shakeRightHistory[i]=controller.shakeRightRaw();
+            shakeYHistory[i]=controller.shakeYRaw();
             var s=controller.snapshot();
             var base=new SourceOrbitCamera.Snapshot(s.height(),s.orbitZ(),s.focus(),s.radius(),0,s.boostPhase());
-            angleHistory[i]=lockFollow.update(command, held);
+            angleHistory[i]=lockFollow.update(substeps[i - 1], held);
             var angles = presentationAngles(angleHistory[i]);
             var p=SourceOrbitCamera.pose(base,angles.yaw(),angles.pitch(),new SourceOrbitCamera.Vector(0,0,0));
             Vec3 origin=g.position();
@@ -114,6 +128,17 @@ public final class ArenaCameraController {
             history[i]=controller.snapshot();
         }
     }
+
+    /** Event 0x38 explosion shockwave when a nearby non-local unit is destroyed. */
+    public static void onUnitDestructionExplosion(dev.capsulearena.network.UnitDestructionPayload payload) {
+        if (payload == null || owner == null || !owner.isAlive() || controller == null) return;
+        if (owner.getUUID().equals(payload.actorUuid())) return;
+        float distRaw = (float) (payload.soundPosition().distanceTo(owner.position()) * UNITS);
+        controller.triggerExplosionShake(distRaw);
+    }
+
+    public static Vec3 lastShakeOffset() { return lastShakeOffset; }
+    public static long shakeTriggerCount() { return controller == null ? 0L : controller.shakeTriggerCount(); }
 
     public static boolean suppressesPrimaryAim(UnitEntity unit) {
         // The ordinary rear ray becomes available again on the next rendered frame.
@@ -165,7 +190,11 @@ public final class ArenaCameraController {
             for (int i = 0; i < history.length; i++) {
                 history[i] = initial;
                 angleHistory[i] = angles;
+                shakeRightHistory[i] = 0.0f;
+                shakeYHistory[i] = 0.0f;
             }
+            tickEndCommandAngles = angles;
+            lastShakeOffset = Vec3.ZERO;
         } else if (!next.equals(profile) || Float.floatToIntBits(scale) != Float.floatToIntBits(nextScale)) {
             profile = next;
             scale = nextScale;
@@ -200,9 +229,21 @@ public final class ArenaCameraController {
         int index=Math.min(2,(int)sub);
         var state=SourceOrbitCamera.interpolate(history[index],history[index+1],sub-index);
         boolean observe=Boolean.getBoolean("capsulearena.tests.enabled");
-        var angles=filteredView
-                ? angleHistory[index].interpolate(angleHistory[index+1],sub-index)
+        var angles = filteredView
+                ? angleHistory[index].interpolate(angleHistory[index + 1], sub - index)
                 : commandAngles(partial);
+        if (filteredView && !ArenaMouseInputController.autoLockHeld(mc, owner)
+                && meleeLockOwner != owner && owner.getLocalMeleeStart() == null
+                && ArenaMouseInputController.ownsOrientation(owner) && tickEndCommandAngles != null) {
+            float liveYaw = ArenaMouseInputController.yaw();
+            float livePitch = ArenaMouseInputController.pitch();
+            float dyawRad = (float) Math.toRadians(Mth.wrapDegrees(
+                    (float) Math.toDegrees(liveYaw - tickEndCommandAngles.yaw())));
+            float dpitchRad = livePitch - tickEndCommandAngles.pitch();
+            angles = new SourceOrbitCamera.Angles(angles.yaw() + dyawRad,
+                    Mth.clamp(angles.pitch() + dpitchRad,
+                            SourceCameraInputKernel.PITCH_MIN, SourceCameraInputKernel.PITCH_MAX));
+        }
         observedYaw=angles.yaw();
         observedPitch=angles.pitch();
         observedMouseOwned=ArenaMouseInputController.ownsOrientation(owner);
@@ -212,8 +253,18 @@ public final class ArenaCameraController {
         Vec3 origin=new Vec3(Mth.lerp(partial,owner.xo,owner.getX()),
                 Mth.lerp(partial,owner.yo,owner.getY()),Mth.lerp(partial,owner.zo,owner.getZ()));
         Vec3 position=origin.add(toMinecraft(p.position()));
-        Vec3 desiredPosition=position;
         Vec3 direction=new Vec3(-p.direction().x(),p.direction().y(),p.direction().z()).normalize();
+        float shakeRightRaw = Mth.lerp(sub - index, shakeRightHistory[index], shakeRightHistory[index + 1]);
+        float shakeYRaw = Mth.lerp(sub - index, shakeYHistory[index], shakeYHistory[index + 1]);
+        if (shakeRightRaw != 0.0f || shakeYRaw != 0.0f) {
+            Vec3 right = direction.cross(new Vec3(0, 1, 0));
+            right = right.lengthSqr() > 1.0E-6 ? right.normalize() : new Vec3(1, 0, 0);
+            lastShakeOffset = right.scale(shakeRightRaw / UNITS).add(0.0, shakeYRaw / UNITS, 0.0);
+            position = position.add(lastShakeOffset);
+        } else {
+            lastShakeOffset = Vec3.ZERO;
+        }
+        Vec3 desiredPosition=position;
         // Voxel adapter traces focus -> eye, including source floor +10 margin.
         // This is not a claim of native scene OBB/terrain-triangle parity.
         Vec3 focus=origin.add(toMinecraft(p.focus()));

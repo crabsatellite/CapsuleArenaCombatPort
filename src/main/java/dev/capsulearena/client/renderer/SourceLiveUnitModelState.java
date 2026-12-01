@@ -74,6 +74,10 @@ final class SourceLiveUnitModelState {
     float[][] sourceMovementSnapshot;
     float sourceMovementBlendSeconds;
     boolean lastPartitionActive;
+    boolean upperOnlyExitTransition;
+    long legResetPreventedCount;
+    float lastExitPreservedLegFrame;
+    float lastEntryPreservedLegFrame;
     final dev.capsulearena.client.animation.SourceRangedLayerState sourceRangedLayers=new dev.capsulearena.client.animation.SourceRangedLayerState();
     final dev.capsulearena.client.render.SourceModelPlaybackState sourceMovementPlayback=new dev.capsulearena.client.render.SourceModelPlaybackState();
     long sourceMovementEpoch;

@@ -339,6 +339,11 @@ public final class MechVfx {
         var actor=level.getEntity(event.actorId());if(!(actor instanceof UnitEntity)||!actor.getUUID().equals(event.actorUuid()))return;
         if(event.sequence()<=skillFlashSequences.getOrDefault(event.actorUuid(),0L))return;
         skillFlashSequences.put(event.actorUuid(),event.sequence());pendingSkillFlashes.computeIfAbsent(event.actorId(),ignored->new ArrayList<>()).add(event);
+        var player = net.minecraft.client.Minecraft.getInstance().player;
+        if (player != null && player.getVehicle() == actor) {
+            dev.capsulearena.client.audio.SourceAcquiredSoundInstance.playCue(
+                    actor.getId(), "source-hud-skill-activate-2D", "0185");
+        }
     }
     /** A packet event is kept across the metadata fence. AddEntity's active
      * snapshot, R, material refresh and every-frame polls never create flashes. */
@@ -505,6 +510,43 @@ public final class MechVfx {
     private static final Map<Integer, List<dev.capsulearena.network.ChargeCuePayload>> pendingChargeReached = new HashMap<>();
     private static final Map<Integer, List<ChargeReachedEffect>> chargeReachedEffects = new HashMap<>();
     private static final Map<java.util.UUID, Long> chargeCueSequences = new HashMap<>();
+    private record PredictedChargeCue(boolean reached, int record, long gameTime) {}
+    private static final Map<java.util.UUID, List<PredictedChargeCue>> predictedChargeCues = new HashMap<>();
+    private static final Map<java.util.UUID, List<PredictedChargeCue>> serverPlayedChargeCues = new HashMap<>();
+    private static long predictedChargeCueCount, suppressedChargeCueEchoCount;
+
+    public static long predictedChargeCueCount() { return predictedChargeCueCount; }
+    public static long suppressedChargeCueEchoCount() { return suppressedChargeCueEchoCount; }
+
+    public static void clearServerPlayedChargeCues(java.util.UUID actorUuid) {
+        if (actorUuid != null) serverPlayedChargeCues.remove(actorUuid);
+    }
+
+    public static void playLocalPredictedChargeCue(
+            int actorId, java.util.UUID actorUuid, dev.capsulearena.combat.SourceChargePresentation.Cue cue) {
+        var minecraft = net.minecraft.client.Minecraft.getInstance();
+        var level = minecraft.level;
+        if (level == null || minecraft.player == null || minecraft.player.getVehicle() == null
+                || minecraft.player.getVehicle().getId() != actorId) return;
+        boolean reached = cue.kind() == dev.capsulearena.combat.SourceChargePresentation.Kind.REACHED;
+        int record = cue.stage().record();
+        var stage = chargeStage(record);
+        var effect = reached ? stage.reached() : stage.start();
+        if (!effect.sound().isEmpty()) {
+            predictedChargeCueCount++;
+            long nowTick = level.getGameTime();
+            if (consumeChargeCue(serverPlayedChargeCues, actorUuid, reached, record, nowTick, 20)) {
+                suppressedChargeCueEchoCount++;
+                return;
+            }
+            var voice = dev.capsulearena.client.audio.SourceAcquiredSoundInstance.playCue(actorId,
+                    reached ? "source-charge-reached-2D" : "source-charge-start-2D", effect.sound());
+            if (voice != null) {
+                predictedChargeCues.computeIfAbsent(actorUuid, ignored -> new ArrayList<>())
+                        .add(new PredictedChargeCue(reached, record, nowTick));
+            }
+        }
+    }
 
     /**
      * A charge cue of a unit. 0x6B6340 and 0x6B6470 play their sound only for
@@ -522,11 +564,38 @@ public final class MechVfx {
         var stage = chargeStage(cue.record());
         var effect = cue.reached() ? stage.reached() : stage.start();
         boolean pilot = minecraft.player != null && minecraft.player.getVehicle() == actor;
-        if (pilot && !effect.sound().isEmpty())
-            dev.capsulearena.client.audio.SourceAcquiredSoundInstance.playCue(actor.getId(),
-                    cue.reached() ? "source-charge-reached-2D" : "source-charge-start-2D", effect.sound());
+        if (pilot && !effect.sound().isEmpty()) {
+            long nowTick = level.getGameTime();
+            boolean suppressed = consumeChargeCue(predictedChargeCues, cue.actorUuid(), cue.reached(), cue.record(), nowTick, 60);
+            if (!suppressed) {
+                var voice = dev.capsulearena.client.audio.SourceAcquiredSoundInstance.playCue(actor.getId(),
+                        cue.reached() ? "source-charge-reached-2D" : "source-charge-start-2D", effect.sound());
+                if (voice != null) {
+                    serverPlayedChargeCues.computeIfAbsent(cue.actorUuid(), ignored -> new ArrayList<>())
+                            .add(new PredictedChargeCue(cue.reached(), cue.record(), nowTick));
+                }
+            } else {
+                suppressedChargeCueEchoCount++;
+            }
+        }
         if (cue.reached())
             pendingChargeReached.computeIfAbsent(actor.getId(), ignored -> new ArrayList<>()).add(cue);
+    }
+
+    private static boolean consumeChargeCue(
+            Map<java.util.UUID, List<PredictedChargeCue>> store,
+            java.util.UUID actorUuid, boolean reached, int record, long nowTick, long maxAgeTicks) {
+        var list = store.get(actorUuid);
+        if (list == null || list.isEmpty()) return false;
+        list.removeIf(entry -> Math.abs(nowTick - entry.gameTime()) > maxAgeTicks);
+        for (int i = 0; i < list.size(); i++) {
+            var entry = list.get(i);
+            if (entry.reached() == reached && entry.record() == record) {
+                list.remove(i);
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -1235,11 +1304,11 @@ public final class MechVfx {
             UnitEntity entity, Vec3 entityPos, float entityYaw) {
         if (entity == null || !entity.level().isClientSide) return;
         int entityId = entity.getId();
-        MovementState state = entity.getMovementFSM().getCurrentState();
+        MovementState state = entity.getVisualMovementFsmState();
         boolean active = state == MovementState.BOOST_START
                 || state == MovementState.BOOST_DASH;
         int terrainFlags = entity.sourceTerrainFlags();
-        int direction = entity.getMovementFSM().getBoostDirection();
+        int direction = entity.getVisualBoostDirection();
         List<SourceTerrainBoostVfxRuntime.Profile> profiles = active
                 ? SourceTerrainBoostVfxRuntime.select(
                         terrainFlags, direction,
@@ -1430,6 +1499,8 @@ public final class MechVfx {
         pendingContactStatusEffects.clear();
         contactStatusEffects.clear();
         chargeAttachments.clear();chargeReachedEffects.clear();pendingChargeReached.clear();chargeCueSequences.clear();
+        predictedChargeCues.clear();
+        serverPlayedChargeCues.clear();
         animationScopeStopCount = 0;
         exactNodeAttachSuccessCount = 0;
         exactNodeAttachFailureCount = 0;

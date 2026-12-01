@@ -135,6 +135,7 @@ public final class ClientSetup {
     private static boolean lastPrimaryAttackHeld;
     private static UnitEntity sampledPrimaryPress;
     private static int lastPrimaryAttackSlot = -1;
+    private static int lastPilotHotbarSlot = -1;
     private static boolean lastJumpHeld;
     private static boolean lastBoostHeld;
     private static boolean lastDashHeld;
@@ -165,6 +166,7 @@ public final class ClientSetup {
         pendingPilotInputSnapshot=null;
         lastAutoLockHeld = lastGuardHeld = lastSniperHeld = lastPrimaryAttackHeld = false;
         lastPrimaryAttackSlot = -1;
+        lastPilotHotbarSlot = -1;
         lastJumpHeld = lastBoostHeld = lastDashHeld = lastDiveHeld = lastItemShortcutHeld = false;
         lastMovementDirection = 0;
         lastJumpGaugeFrame=null;
@@ -675,6 +677,17 @@ public final class ClientSetup {
             boolean primaryAimSuppressed = dev.capsulearena.client.camera.ArenaCameraController.suppressesPrimaryAim(machine);
             boolean primaryAttackHeld = !primaryAimSuppressed && mc.options.keyAttack.isDown() && (sampledPress || !latePress);
             boolean primaryAttackPressed = !primaryAimSuppressed && (sampledPress || primaryAttackHeld && !lastPrimaryAttackHeld);
+            int currentHotbar = mc.player.getInventory().selected;
+            if (pilotChanged) {
+                lastPilotHotbarSlot = currentHotbar;
+            } else if (currentHotbar != lastPilotHotbarSlot) {
+                int previousHotbar = lastPilotHotbarSlot;
+                lastPilotHotbarSlot = currentHotbar;
+                machine.requestClientMcaRelease(currentHotbar);
+                if (currentHotbar == 0 && previousHotbar > 0) {
+                    dev.capsulearena.client.renderer.UnitMeshRenderer.predictLocalSwap01(machine, previousHotbar);
+                }
+            }
             if (primaryAttackHeld && !machine.isSourceKnockdownAttackBlocked())
                 dev.capsulearena.client.renderer.UnitMeshRenderer.predictScopedFire(machine);
             int primaryAttackSlot = dev.capsulearena.combat.SourceWeaponSelection.pilotInputSlot(
@@ -705,6 +718,13 @@ public final class ClientSetup {
             if (primaryAttackPressed && hasCameraRay && !guardHeld && !sniperHeld) {
                 machine.predictLocalMeleeStart(mc.player, primaryAttackSlot, autoLockHeld,
                         cameraPosition, new net.minecraft.world.phys.Vec3(cameraDirection));
+            }
+            if (!guardHeld && !sniperHeld) {
+                machine.tickClientCombatFeelPrediction(primaryAttackPressed, primaryAttackHeld, primaryAttackSlot);
+                if (primaryAttackPressed && machine.getLocalMeleeStart() == null) {
+                    dev.capsulearena.client.renderer.UnitMeshRenderer.predictLocalPrimaryAttack(
+                            machine, primaryAttackSlot);
+                }
             }
             // Actual render-camera axes, including pitch/roll. Never reconstruct
             // a custom Funnel spread plane from its actor or from forward alone.

@@ -589,6 +589,102 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
         return SOURCE_TRANSITION_FRAME_COUNT.getOrDefault(entityId, 0L);
     }
 
+    /** Local weapon switch to slot 0 plays swap01 without waiting for server echo. */
+    public static boolean predictLocalSwap01(UnitEntity entity, int previousSlot) {
+        var mc = Minecraft.getInstance();
+        if (mc.player == null || mc.player.getVehicle() != entity
+                || entity.getSyncedAttackFsmState() != AttackState.IDLE
+                || entity.isSourceKnockdownAttackBlocked() || entity.isSourceReactionMovementLocked()
+                || !entity.getTransformAnimationAction().isBlank()
+                || entity.isSourceCombatItemActionActive()
+                || !entity.isSyncedWeaponHudSlotEnabled(0)) return false;
+        var swap = dev.capsulearena.combat.SourceWeaponSelection.swap(entity.getUnitId());
+        var def = entity.getUnitDefinition();
+        if (def == null || def.getAnimationLocation(AnimationSlot.SWAP01) == null
+                || !swap.present() || !dev.capsulearena.combat.SourceWeaponSelection.playSwap(
+                previousSlot, 0, entity.getVisualMovementFsmState().getStateId())) return false;
+        var state = SourceLiveUnitModelRegistry.peek(entity);
+        if (state == null || state.prediction.active()) return false;
+        state.prediction.request(swap.animation(), entity.getCombatActionSequence(), entity.tickCount,
+                Math.max(4, swap.ticks() + 4), AttackState.WEAPON_CHANGE, AnimationSlot.SWAP01, 3.0f);
+        state.needsInit = true;
+        return true;
+    }
+
+    /** Local stationary ranged or no-target melee starts immediately instead of waiting 1 RTT. */
+    public static boolean predictLocalPrimaryAttack(UnitEntity entity, int slot) {
+        var mc = Minecraft.getInstance();
+        if (mc.player == null || mc.player.getVehicle() != entity
+                || entity.getSyncedAttackFsmState() != AttackState.IDLE
+                || entity.isSourceKnockdownAttackBlocked() || entity.isSourceReactionMovementLocked()
+                || !entity.getTransformAnimationAction().isBlank()
+                || entity.isSourceCombatItemActionActive()
+                || entity.getLocalMeleeStart() != null
+                || slot != entity.getWeaponSlot() || slot < 0 || slot >= 3) return false;
+        if (!entity.isSyncedWeaponHudSlotEnabled(slot) || entity.getSyncedWeaponHudCooldownCurrent(slot) > 0
+                || (entity.getSyncedWeaponHudAmmoMax(slot) > 0 && entity.getSyncedWeaponHudAmmoCurrent(slot) < 1)) return false;
+        var fsm = entity.getAttackFSM();
+        var definition = entity.getUnitDefinition();
+        if (fsm == null || definition == null) return false;
+        var slotWeapon = fsm.getWeaponSlot(slot);
+        var combatWeapon = definition.getCombatWeapon(slot);
+        if (slotWeapon == null || combatWeapon == null) return false;
+        if (dev.capsulearena.combat.SourceChargeWeapons.of(slotWeapon.getSourceWeaponId()) != null) return false;
+        var state = SourceLiveUnitModelRegistry.peek(entity);
+        if (state == null || state.prediction.active()) return false;
+        if (combatWeapon.getType().isRanged()
+                && combatWeapon.getSourceProfile().attackStyleRaw() != 2
+                && combatWeapon.getSourceProfile().movingShot() == 0
+                && combatWeapon.getSourceProfile().rangedScriptFunction().isBlank()
+                && entity.getVisualMovementFsmState() == MovementState.WAIT
+                && entity.onGround()) {
+            String obsAction = combatWeapon.getSourceObsAction("range_fire");
+            AnimationSlot exactSlot = obsAction == null ? null : AnimationSlot.fromId(obsAction);
+            String carrier = combatWeapon.getSourceAnimationCarrierModel("range_fire");
+            if (exactSlot == null || (carrier != null && !carrier.isBlank() && !carrier.equals(definition.getModelId()))) {
+                return false;
+            }
+            String anim = slotWeapon.getAnimationId("range_fire");
+            if (anim == null || anim.isBlank()) return false;
+            float rate = slotWeapon.getSourceAnimationPlaybackRate("range_fire");
+            int timeout = Math.max(12, slotWeapon.getSourceAnimationTicks("range_fire") + 6);
+            state.prediction.request(anim, entity.getCombatActionSequence(), entity.tickCount, timeout,
+                    AttackState.RANGE_ATTACK, exactSlot, rate);
+            state.needsInit = true;
+            return true;
+        }
+        if (combatWeapon.getType().isMelee()
+                && entity.getVisualMovementFsmState() == MovementState.WAIT
+                && entity.onGround()) {
+            String obsAction = combatWeapon.getSourceObsAction("stay1");
+            AnimationSlot exactSlot = obsAction == null ? null : AnimationSlot.fromId(obsAction);
+            String carrier = combatWeapon.getSourceAnimationCarrierModel("stay1");
+            if (exactSlot == null || (carrier != null && !carrier.isBlank() && !carrier.equals(definition.getModelId()))) {
+                return false;
+            }
+            String anim = slotWeapon.getAnimationId("stay1");
+            if (anim == null || anim.isBlank()) return false;
+            float rate = slotWeapon.getSourceAnimationPlaybackRate("stay1");
+            int timeout = Math.max(12, slotWeapon.getSourceAnimationTicks("stay1") + 6);
+            state.prediction.request(anim, entity.getCombatActionSequence(), entity.tickCount, timeout,
+                    AttackState.MELEE_ATTACK, exactSlot, rate);
+            state.needsInit = true;
+            return true;
+        }
+        return false;
+    }
+
+    public record LegContinuityProbe(long preventedResets, float lastExitFrame, float lastEntryFrame,
+                                     float primaryFrame, float lowerFrame, boolean partitionActive) {}
+
+    public static LegContinuityProbe legContinuityProbe(UnitEntity entity) {
+        var state = SourceLiveUnitModelRegistry.peek(entity);
+        if (state == null) return null;
+        return new LegContinuityProbe(state.legResetPreventedCount, state.lastExitPreservedLegFrame,
+                state.lastEntryPreservedLegFrame, state.mixer.getPrimary().getCurrentFrame(),
+                state.sourceMovementClock.getCurrentFrame(), state.lastPartitionActive);
+    }
+
     /** Source local-player action starts at accepted input, not at a later server echo. */
     public static boolean predictScopedFire(UnitEntity entity) {
         var mc=Minecraft.getInstance();
@@ -902,8 +998,12 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
         if (reactionPoseOwner!=null||authoritativeState == AttackState.HURT_FLINCH || authoritativeState == AttackState.KNOCKDOWN
                 || authoritativeState == AttackState.SPECIAL_HURT || authoritativeState == AttackState.STUNNED)
             animState.prediction.clear();
+        var expectedState = animState.prediction.expectedState();
+        boolean expectedMatched = expectedState == null
+                ? entity.getSyncedAttackFsmState() == AttackState.SNIPER_ATTACK
+                : entity.getSyncedAttackFsmState() == expectedState;
         var confirmation=animState.prediction.reconcile(combatActionSequence,entity.getCombatAnimationId(),
-                entity.getSyncedAttackFsmState()==AttackState.SNIPER_ATTACK,entity.tickCount);
+                expectedMatched,entity.tickCount);
         if (combatActionSequence != animState.lastCombatActionSequence) {
             animState.lastCombatActionSequence = combatActionSequence;
             animState.rangedPreparationDrawSourceUpdates=0;
@@ -940,7 +1040,9 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
 
         // Resolve which animation slot to play
         AnimationSlot targetSlot = animState.prediction.active()
-                ? resolveDetailedCombatSlot(entity, AttackState.SNIPER_ATTACK)
+                ? (animState.prediction.fallbackSlot() != null
+                        ? animState.prediction.fallbackSlot()
+                        : resolveDetailedCombatSlot(entity, AttackState.SNIPER_ATTACK))
                 : resolvePrimarySlot(entity, animState);
         if (localMeleeStart != null) targetSlot = resolveMeleeComboSlot(entity);
         if(cinematicVictim!=null)targetSlot=AnimationSlot.HURT_SPECIAL;
@@ -1065,6 +1167,12 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
                     // history stays owned. BF27B0 does not blend an empty slot.
                     boolean clearedRangedPreparation=entity.getSyncedAttackFsmState()==AttackState.SPECIAL_RANGED_ATTACK
                             &&"sp_ranged_combo".equals(entity.getCombatAnimationToken());
+                    boolean returningFromPartition = animState.lastPartitionActive
+                            && animState.sourceMovementClock.getClip() == clip
+                            && animState.sourcePartition != null
+                            && animState.sourcePartition.enabled();
+                    float preservedLegFrame = returningFromPartition
+                            ? animState.sourceMovementClock.getCurrentFrame() : 0.0f;
                     animState.sourceTransitionSqtSnapshot = clearedRangedPreparation||restoreRetainedJump
                             ||restoreJumpClock&&jumpAuthority.sourceUpdate()>0?null:playbackModel.nodes()
                             .snapshotForAnimationPlay(clip, !animState.needsInit,animState.mixer.getPrimary().getClip());
@@ -1074,6 +1182,18 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
                             animState.sourceTransitionSqtSnapshot != null;
                     animState.mixer.playImmediate(clip, shouldLoop,
                             animationPlaybackRate(entity, def, targetSlot));
+                    if (returningFromPartition) {
+                        var moveSnap = animState.sourceMovementClock.snapshot();
+                        animState.mixer.getPrimary().restore(new dev.capsulearena.client.animation.AnimationState.Snapshot(
+                                clip, shouldLoop, animationPlaybackRate(entity, def, targetSlot), 1.0f,
+                                preservedLegFrame, !shouldLoop && preservedLegFrame >= clip.getFrameCount() - 1.0f,
+                                moveSnap.speedSchedule()));
+                        animState.upperOnlyExitTransition = true;
+                        animState.legResetPreventedCount++;
+                        animState.lastExitPreservedLegFrame = preservedLegFrame;
+                    } else {
+                        animState.upperOnlyExitTransition = false;
+                    }
                     animState.playbackEpoch++;
                     animState.currentSlot = targetSlot;
                     animState.currentAnimLoc = animLoc;
@@ -1548,6 +1668,16 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
                         animState.sourceMovementSnapshot,lowerWeight);
                 if(lowerWeight>=1f)animState.sourceMovementSnapshot=null;
                 if(transitionWeight>=1f){animState.sourceTransitionActive=false;animState.sourceTransitionSqtSnapshot=null;}
+            } else if (animState.sourceTransitionActive && animState.upperOnlyExitTransition
+                    && animState.sourcePartition != null && animState.sourcePartition.enabled()) {
+                binding.applyPartitionToModel(animState.pose, activeClip, animState.pose, animState.sourcePartition,
+                        previousWorld, animState.sourceTransitionSqtSnapshot, transitionWeight, null, 1.0f);
+                SOURCE_TRANSITION_FRAME_COUNT.merge(entity.getId(), 1L, Long::sum);
+                if (transitionWeight >= 1.0f) {
+                    animState.sourceTransitionActive = false;
+                    animState.sourceTransitionSqtSnapshot = null;
+                    animState.upperOnlyExitTransition = false;
+                }
             } else if (animState.sourceTransitionActive) {
                 binding.applyTransitionToModel(animState.pose, previousWorld,
                         animState.sourceTransitionSqtSnapshot, transitionWeight);
@@ -1555,9 +1685,19 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
                 if (transitionWeight >= 1.0f) {
                     animState.sourceTransitionActive = false;
                     animState.sourceTransitionSqtSnapshot = null;
+                    animState.upperOnlyExitTransition = false;
                 }
             } else {
                 binding.applyToModel(animState.pose, previousWorld);
+            }
+            if (!animState.lastPartitionActive && activeClip == animState.sourceMovementClock.getClip()) {
+                var moveSnap = animState.sourceMovementClock.snapshot();
+                float syncedFrame = primary.getCurrentFrame();
+                animState.sourceMovementClock.restore(new dev.capsulearena.client.animation.AnimationState.Snapshot(
+                        activeClip, moveSnap.looping(), moveSnap.speed(), moveSnap.weight(),
+                        syncedFrame, !moveSnap.looping() && syncedFrame >= activeClip.getFrameCount() - 1.0f,
+                        moveSnap.speedSchedule()));
+                animState.lastEntryPreservedLegFrame = syncedFrame;
             }
             if(Boolean.getBoolean("capsulearena.tests.enabled"))dev.capsulearena.test.ArenaSameAssetFormSoundClientTest.observeNodeHistory(
                     entity,def.getUnitId(),playbackModel.id(),model,binding,previousWorld,nodeHistoryRevisions,
@@ -3014,6 +3154,9 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
         if(slot==AnimationSlot.ITEM_THROW&&entity.isSourceCombatItemActionActive())return 1.0f;
         var localMeleeStart = entity.getLocalMeleeStart();
         if (localMeleeStart != null) return localMeleeStart.playbackRate();
+        var liveState = SourceLiveUnitModelRegistry.peek(entity);
+        if (liveState != null && liveState.prediction.active() && liveState.prediction.expectedState() != null)
+            return liveState.prediction.playbackRate();
         float combatRate = entity.getSourceCombatPlaybackRate();
         if (combatRate != 1.0f) return combatRate;
         return movementPlaybackRate(entity, definition, slot);

@@ -105,6 +105,7 @@ public final class SourceUnitAudio {
                 source, selection.fieldOffset(), selection.path(), SourceUnitSoundPolicy.NEAR_RAW, SourceUnitSoundPolicy.FAR_RAW);
         var entity = mc.level.getEntity(payload.actorId());
         bank.removed = entity == null || !entity.getUUID().equals(payload.actorUuid());
+        dev.capsulearena.client.camera.ArenaCameraController.onUnitDestructionExplosion(payload);
         return true;
     }
     public static void onRemoved(UnitEntity entity) {
@@ -137,9 +138,20 @@ public final class SourceUnitAudio {
     private static void updateMovement(Bank bank, UnitEntity unit) {
         int terrain = unit.sourceTerrainFlags();
         boolean space = SourceTerrainFlags.has(terrain, SourceTerrainFlags.FLIGHT);
-        int jump = unit.getSourceJumpActionState();
+        int jump = unit.isControlledByLocalInstance() && unit.getPredictedSourceJumpActionSnapshot().available()
+                ? unit.getPredictedSourceJumpActionSnapshot().effectiveState()
+                : unit.getSourceJumpActionState();
         if (jump == SourceJumpActionRuntime.UNKNOWN && space && unit.isSourceFlightTerrainAirState())
             jump = SourceJumpActionRuntime.JUMP;
+        if (jump == SourceJumpActionRuntime.UNKNOWN && !space && unit.getControllingPassenger() == null
+                && !unit.onGround()
+                && (unit.getMovementState() == UnitEntity.STATE_JUMP
+                || unit.getMovementState() == UnitEntity.STATE_HOVER
+                || unit.getMovementState() == UnitEntity.STATE_FLIGHT
+                || unit.isNoGravity()
+                || unit.getDeltaMovement().y > 0.01)) {
+            jump = SourceJumpActionRuntime.JUMP;
+        }
         var attack = unit.getSyncedAttackFsmState();
         boolean rangedJumpHold = attack == AttackState.RANGE_ATTACK && unit.getSourceAttackJumpHold() != 0;
         // In the ordinary decision, command 2 with admitted Jump +0x48 is the
@@ -171,6 +183,10 @@ public final class SourceUnitAudio {
                 profile.path(), profile.near(), profile.far());
     }
     public static int bankCount() { return BANKS.size(); }
+    public static String activeMovementMode(java.util.UUID uuid) {
+        var bank = BANKS.get(uuid);
+        return bank == null || bank.movementMode == null ? "NONE" : bank.movementMode.name();
+    }
     /** Read-only actual join/readiness observation; never installs a bank. */
     public static boolean pendingFor(UnitEntity actor){return PENDING.get(actor.getUUID())==actor;}
     public static void clearAll() {

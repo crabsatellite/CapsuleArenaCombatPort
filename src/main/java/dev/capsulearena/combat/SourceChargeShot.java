@@ -139,6 +139,23 @@ public final class SourceChargeShot {
         blocked = false;
     }
 
+    /** 0x672FD0 on a non-charging slot clears held latch without emitting a release shot. */
+    public void clearHeldOnNonChargeSlot() {
+        previousHeld = false;
+        heldUpdates = 0;
+    }
+
+    /** 0x6B9600 ChangeWeapon clears active charge state and detach status immediately. */
+    public void resetOnWeaponChange() {
+        charging = false;
+        shotInFlight = false;
+        stage = 0;
+        stageUpdates = 0;
+        blocked = false;
+        previousHeld = false;
+        heldUpdates = 0;
+    }
+
     /** 0x6D8CE0: Transform's init blocks the charge and returns to stage 0. */
     public void transformInit() {
         block();

@@ -489,7 +489,9 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     private static final int PRIMARY_SHIELD_CRASHED = 1 << 2;
     private static final int ALTERNATE_SHIELD_CRASHED = 1 << 3;
     private static final int SHIELD_CRASH_SEQ_SHIFT = 4;
-    private static final int SHIELD_CRASH_SEQ_MASK = 0x0F;
+    private static final int SHIELD_CRASH_SEQ_MASK = 0x03;
+    private static final int SOURCE_RANGE_MOVEMENT_OPEN = 1 << 6;
+    private static final int MELEE_SHEATH_OPEN = 1 << 7;
     /** Entity-lifetime movement identity: survives FSM/profile reconstruction. */
     private static final EntityDataAccessor<Integer> OWNER_AXIS_MOTION_GENERATION =
             SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
@@ -1089,6 +1091,18 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     private float clientBoostGaugeLastSynced;
     private int clientBoostGaugePendingDebitTicks;
     private boolean clientSourceJumpActionAdmitted;
+    private int clientObservedHotbarSlot = -1;
+    private String clientObservedHotbarUnitId = "";
+    private int clientMcaReleaseTick = -100;
+    private int clientMcaReleaseSeq = -1;
+    private int clientMcaTargetSlot = -1;
+    private boolean sourceChargeSubstepTapPending;
+    private final dev.capsulearena.combat.SourceChargeShot clientPredictedChargeShot =
+            new dev.capsulearena.combat.SourceChargeShot();
+    private final dev.capsulearena.combat.SourceChargePresentation clientPredictedChargePresentation =
+            new dev.capsulearena.combat.SourceChargePresentation();
+    private int clientPredictedChargeSlot = -1;
+    private String clientPredictedChargeUnitId = "";
 
     /** Previous Q/E key state for rising-edge detection. */
     private boolean prevKeyQ, prevKeyE;
@@ -1428,6 +1442,11 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     }
 
     private float resolveSourceBankReloadRate(SourceWeaponBank bank, int slot, boolean scoped) {
+        if (!level().isClientSide && sourceChargeShot.charging()
+                && attackFSM != null && bank == attackFSM.getWeaponBank()
+                && slot == getWeaponSlot()) {
+            return 0.0f;
+        }
         boolean scopedStandard = scoped && !bank.alternate();
         boolean paper = unitType == UnitType.PAPER;
         boolean ranged = bank.slot(slot).weaponType != WeaponType.MELEE;
@@ -3856,6 +3875,9 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         if (attackFSM != null && attackFSM.getCurrentState() != AttackState.IDLE) {
             return false;
         }
+        if (effectiveSourceAttackB38() == 0) {
+            return false;
+        }
         if (!movementFSM.getCurrentState().canTransitionTo(MovementState.TRANSFORM)) {
             return false;
         }
@@ -4120,6 +4142,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         UnitDefinition.Transformation transform = definition != null ? definition.getTransformation() : null;
         return transform != null && getTransformAnimationAction().isBlank()
                 && !isSourceJumpSquatOrLanding()
+                && effectiveSourceAttackB38() != 0
                 && getSourceTransformLocalReadyTicks() >= transform.getLocalReadyMinecraftTicks20();
     }
 
@@ -4404,7 +4427,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         boolean hasCharge = validSlot && sourceChargeOf(slot) != null;
         boolean triggerDemotion = !aimSuppressed && !specialLocked && !isSourceKnockdownAttackBlocked()
                 && isSourceMatchCombatActive() && validSlot
-                && (hasCharge ? (clientAttackPrevChargeHeld && !held) : pressed);
+                && (hasCharge ? ((clientAttackPrevChargeHeld || pressed) && !held) : pressed);
         clientAttackPrevChargeHeld = hasCharge && held && !aimSuppressed && isSourceMatchCombatActive();
         if (triggerDemotion) {
             clientDirectionalInput.finishDepletedBoost();
@@ -4680,6 +4703,11 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         clientPullWeaponId = command.weaponId();
         clientPullTicks = (int) Math.ceil((Math.ceil(command.count()) + 1.0)
                 / dev.capsulearena.combat.ArenaCombatSpatialAdapter.SOURCE_UPDATES_PER_MINECRAFT_TICK);
+        dev.capsulearena.client.audio.SourceAcquiredSoundInstance.playCue(getId(), "source-superboost-pull-2D", "0516");
+        var pullFxDef = dev.capsulearena.vfx.ArenaEffectManager.getInstance().getOrLoadEffectDef("0077.zfx");
+        if (pullFxDef != null) {
+            dev.capsulearena.vfx.ArenaEffectManager.getInstance().createEffect(pullFxDef, getId(), position());
+        }
         if (movementFSM != null && isVehicle() && isControlledByLocalInstance()) movementFSM.requestSourcePull(command);
     }
 
@@ -5712,7 +5740,9 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
 
     private void commitSourceWeaponSelection(int slot, boolean waitedForSwap, int tick) {
         setWeaponSlot(slot);
-        sourceChargeShot.resetUnlessInFlight();
+        sourceChargeShot.resetOnWeaponChange();
+        stopSourceChargePresentation();
+        sourceChargeSubstepTapPending = false;
         // Ordinary selections already arrived through the carried-item packet.
         // Echoing every accepted key can overwrite the next local key before its
         // packet reaches us. Only forced/corrective selections need an echo.
@@ -5781,6 +5811,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     }
 
     public boolean isSourceAttackMoveStopped() {
+        if (level().isClientSide && isClientMcaReleaseActive()) return false;
         return this.entityData.get(SOURCE_ATTACK_MOVE_STOP);
     }
 
@@ -5842,6 +5873,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     }
 
     public int getSourceAttackJumpHold() {
+        if (level().isClientSide && isClientMcaReleaseActive()) return JUMP_HOLD_NONE;
         return entityData.get(SOURCE_ATTACK_JUMP_HOLD);
     }
 
@@ -6962,8 +6994,10 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         }
 
         public boolean confirmedBy(UnitEntity unit) {
-            return matchesTrackingTarget(unit) && unit.getSyncedAttackFsmState() == AttackState.LOCK_ON
-                    && animation.equals(unit.getCombatAnimationId());
+            if (!matchesTrackingTarget(unit)) return false;
+            var state = unit.getSyncedAttackFsmState();
+            return (state == AttackState.LOCK_ON || state == AttackState.MELEE_TRACKING)
+                    && (animation.equals(unit.getCombatAnimationId()) || state == AttackState.MELEE_TRACKING);
         }
     }
 
@@ -6977,15 +7011,21 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 || isSourceRespawning() || isSourceKnockdownAttackBlocked() || isSourceReactionMovementLocked()
                 || getSyncedAttackFsmState() != AttackState.IDLE || !getTransformAnimationAction().isBlank()
                 || isSourceCombatItemActionActive() || slot != getWeaponSlot() || attackFSM == null
-                || movementFSM == null || movementFSM.getCurrentState() == MovementState.BOOST_DASH
-                && movementFSM.getBoostDirection() == 1
+                || movementFSM == null
                 || !isSyncedWeaponHudSlotEnabled(slot) || getSyncedWeaponHudCooldownCurrent(slot) > 0
                 || getSyncedWeaponHudAmmoMax(slot) > 0 && getSyncedWeaponHudAmmoCurrent(slot) < 1) return;
 
         WeaponSlot weapon = attackFSM.getWeaponSlot(slot);
         if (weapon == null || weapon.deliveryKind != WeaponDeliveryKind.MELEE
                 || !SourceMeleeTrackingRuntime.usesTracking(weapon.getSourceProfile())) return;
-        String animation = weapon.getAnimationId("lock_on");
+        boolean directTrackingLoop = movementFSM.getCurrentState() == MovementState.BOOST_DASH
+                && movementFSM.getBoostDirection() == 1;
+        String animKey = directTrackingLoop ? "dash02" : "lock_on";
+        String animation = weapon.getAnimationId(animKey);
+        if ((animation == null || animation.isBlank()) && directTrackingLoop) {
+            animKey = "lock_on";
+            animation = weapon.getAnimationId(animKey);
+        }
         if (animation == null || animation.isBlank()) return;
 
         double range = lockHeld ? meleeAcquisitionRange() : unlockedMeleeAcquisitionRange(weapon);
@@ -6999,7 +7039,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         float heading = SourceMeleeTrackingRuntime.yawToward(
                 new SourceMeleeTrackingRuntime.Horizontal(offset.x, offset.z));
         localMeleeStart = new LocalMeleeStart(pilot, getUnitId(), slot, getCombatActionSequence(), target,
-                animation, weapon.getSourceAnimationPlaybackRate("lock_on"), tickCount, getYRot(), heading);
+                animation, weapon.getSourceAnimationPlaybackRate(animKey), tickCount, getYRot(), heading);
     }
 
     private boolean allowsOrdinaryMeleeTracking(@Nullable LivingEntity target) {
@@ -7491,8 +7531,19 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             invalidateClientFreeJumpGravity("inactive-match");
             clientSourceJumpActionAdmitted = false;
             clientSourceJumpInputHeld = false;
+            clientObservedHotbarSlot = -1;
+            clientObservedHotbarUnitId = "";
             setDeltaMovement(Vec3.ZERO);
             return;
+        }
+        String currentUnitId = getUnitId();
+        int pilotSelectedSlot = rider.getInventory().selected;
+        if (!currentUnitId.equals(clientObservedHotbarUnitId)) {
+            clientObservedHotbarUnitId = currentUnitId;
+            clientObservedHotbarSlot = pilotSelectedSlot;
+        } else if (pilotSelectedSlot != clientObservedHotbarSlot) {
+            clientObservedHotbarSlot = pilotSelectedSlot;
+            requestClientMcaRelease(pilotSelectedSlot);
         }
         // The reaction owns horizontal movement; Jump keeps its own state below:
         // an ordinary flinch leaves it alone (HurtInit 0x6DBD90 holds it only for
@@ -7980,7 +8031,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 clientHoverTicks > 0,
                 clientHoverTicks >= BoostSystem.FLIGHT_ENTRY_TICKS,
                 sourceJumpAction.snapshot().available()
-                        ?getSourceJumpActionState()==dev.capsulearena.movement.SourceJumpActionRuntime.START
+                        ?sourceJumpAction.snapshot().effectiveState()==dev.capsulearena.movement.SourceJumpActionRuntime.START
                         :clientJumpTicks > 0 && clientJumpTicksFromStart,
                 // The landing state owns jump_03 until its receipt (6D58A0); the
                 // tick counter remains only where no jump epoch is known.
@@ -8118,6 +8169,58 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             return;
         }
         sourceRetainedRangeClock.representSniperInit(action,sniperAttack);
+    }
+
+    public boolean isSyncedSourceRangeMovementOpen() {
+        return !level().isClientSide
+                ? (attackFSM != null && attackFSM.sourceRangeMovementOpen())
+                : (entityData.get(ATTACK_RUNTIME_FLAGS) & SOURCE_RANGE_MOVEMENT_OPEN) != 0;
+    }
+
+    public boolean isSyncedMeleeSheathOpen() {
+        return !level().isClientSide
+                ? (attackFSM != null && attackFSM.getCurrentState() == AttackState.MELEE_ATTACK
+                        && attackFSM.getMeleeContinuationTicksRemaining() > 0)
+                : (entityData.get(ATTACK_RUNTIME_FLAGS) & MELEE_SHEATH_OPEN) != 0;
+    }
+
+    public boolean requestClientMcaRelease(int targetSlot) {
+        if (!level().isClientSide || !isControlledByLocalInstance() || attackFSM == null) return false;
+        if (getSyncedAttackFsmState() != AttackState.MELEE_ATTACK || !isSyncedMeleeSheathOpen()) return false;
+        if (targetSlot < 0 || targetSlot >= AttackFSM.WEAPON_SLOT_COUNT
+                || targetSlot == getCombatActiveSlot()) return false;
+        if (!isSyncedWeaponHudSlotEnabled(targetSlot)) return false;
+        var weapon = attackFSM.getWeaponSlot(targetSlot);
+        if (weapon == null) return false;
+        if (weapon.getDeliveryKind() == WeaponDeliveryKind.FUNNEL
+                && getSyncedWeaponHudAmmoCurrent(targetSlot) < 1) return false;
+        clientMcaReleaseTick = tickCount;
+        clientMcaReleaseSeq = getCombatActionSequence();
+        clientMcaTargetSlot = targetSlot;
+        return true;
+    }
+
+    public boolean isClientMcaReleaseActive() {
+        return level().isClientSide && tickCount - clientMcaReleaseTick <= 6
+                && getCombatActionSequence() == clientMcaReleaseSeq
+                && getSyncedAttackFsmState() == AttackState.MELEE_ATTACK;
+    }
+
+    public int getClientMcaTargetSlot() {
+        return clientMcaTargetSlot;
+    }
+
+    public int effectiveSourceAttackB38() {
+        if (!level().isClientSide) return sourceAttackB38();
+        if (isClientMcaReleaseActive()) return 1;
+        return switch (getSyncedAttackFsmState()) {
+            case IDLE, WEAPON_CHANGE -> 1;
+            case RANGE_ATTACK -> isSyncedSourceRangeMovementOpen() ? 1 : 0;
+            case MELEE_ATTACK, SNIPER_ATTACK, GUARD_START, GUARDING, GUARD_REACT, GUARD_END,
+                    SPECIAL_MELEE_ATTACK, SPECIAL_MELEE_COMBO, SPECIAL_RANGED_ATTACK, SPECIAL_RANGED_COMBO,
+                    SPECIAL_MAP_WEAPON_ATTACK, SPECIAL_MAP_WEAPON_COMBO, SPECIAL_RUSH_ATTACK, SPECIAL_RUSH_COMBO -> 0;
+            default -> -1;
+        };
     }
 
     /** Attack +0xB38 from IdleInit, ordinary RangeInit and its observed message 3. */
@@ -9844,6 +9947,9 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             entityData.set(SOURCE_PULL_ATTACKER_ID,-1);
             entityData.set(SOURCE_PULL_WEAPON_ID,0);
         }
+        @Override public int attackB38() {
+            return effectiveSourceAttackB38();
+        }
         @Override public void beforeSourceUpdate(int step){
             if(!level().isClientSide||!sourceWorldMovementTick)return;
             if(validateSourceJumpAction(getRiderPlayer()))sourceJumpAction.beginSourceUpdate();
@@ -10254,8 +10360,13 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         }
         @Override public boolean sourceStepScheduling(){return true;}
         @Override public boolean observedSourceModelSplit(LivingEntity owner){
-            return owner==UnitEntity.this && sourceRetainedRangeClock!=null && sourceRetainedRangeClock.known()
-                    && sourceRetainedRangeClock.snapshot().raw().split();
+            if (owner != UnitEntity.this) return false;
+            if (sourceRetainedRangeClock != null && sourceRetainedRangeClock.known()) {
+                return sourceRetainedRangeClock.snapshot().raw().split();
+            }
+            var definition = getUnitDefinition();
+            return definition != null && dev.capsulearena.combat.SourceOrdinaryRangedPose.isModelSplit(
+                    getUnitId(), definition.getModelId());
         }
         @Override public void abortAttackSourceUpdate(LivingEntity owner,int tick,int substep){
             if(owner==UnitEntity.this&&!level().isClientSide) {
@@ -11239,6 +11350,9 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             }
             cameraInputState.transition(previous,next);syncCameraInputState();
         }
+        @Override public boolean isSourceCharging(LivingEntity owner) {
+            return owner == UnitEntity.this && sourceChargeShot.charging();
+        }
         @Override public int selectedWeaponSlot(LivingEntity owner, int activeActionSlot) {
             return getWeaponSlot();
         }
@@ -11255,8 +11369,13 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 return;
             }
             if (slot == getWeaponSlot()) return;
+            sourceChargeShot.resetOnWeaponChange();
+            stopSourceChargePresentation();
+            sourceChargeSubstepTapPending = false;
             var swap = dev.capsulearena.combat.SourceWeaponSelection.swap(getUnitId());
-            if (swap.present() && dev.capsulearena.combat.SourceWeaponSelection.playSwap(
+            AttackState curState = attackFSM.getCurrentState();
+            if (curState != AttackState.HURT_FLINCH && curState != AttackState.KNOCKDOWN
+                    && swap.present() && dev.capsulearena.combat.SourceWeaponSelection.playSwap(
                     getWeaponSlot(), slot, movementFSM.getCurrentState().getStateId())) {
                 pendingWeaponSelectionSlot = slot;
                 if(sourceRetainedRangeClock!=null)sourceRetainedRangeClock.adapterSwap();
@@ -15040,7 +15159,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         var guard = victim.getAttackFSM().getGuardSystem();
         int direction = SourceFunnelLinkedTargetRuntime.resolveDirectionClass(
                 sourceAttackDirectionClass(victim), victim.isSourceFunnelLinkedTarget());
-        return guard.acceptsSourceShieldHit(victim.getAttackFSM().getActiveSlot(), direction, slot.getHitType());
+        return guard.acceptsSourceShieldHit(victim.getWeaponSlot(), direction, slot.getHitType());
     }
 
     /** 6958E0/696BF0/698080: nonempty Weapon+120, local creator type9,
@@ -15819,6 +15938,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
      * implementing the bidirectional AttackFSM-MovementFSM lock from original.
      */
     public boolean isInAttackAction() {
+        if (level().isClientSide && isClientMcaReleaseActive()) return false;
         if(getSyncedAttackFsmState()==AttackState.RANGE_ATTACK) {
             var definition=getUnitDefinition();
             var weapon=definition==null?null:definition.getCombatWeapon(getCombatActiveSlot());
@@ -15948,6 +16068,94 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         if (!matches || !pressed) return;
         if (slot == SourceCombatItemRegistry.ITEM_ACTION_SLOT) tryUseSourceCombatItem();
         else if (sourceChargeOf(slot) == null) attackFSM.tryAttackSelected(slot, true);
+        else if (!held) sourceChargeSubstepTapPending = true;
+    }
+
+    public void tickClientCombatFeelPrediction(boolean pressed, boolean held, int slot) {
+        if (!level().isClientSide || !isControlledByLocalInstance() || !hasAppliedUnitDefinition()
+                || !isAlive() || !isSourceMatchCombatActive() || isSourceRespawning()
+                || isSourceKnockdownAttackBlocked() || isSourceReactionMovementLocked()
+                || !getTransformAnimationAction().isBlank() || isSourceCombatItemActionActive()) {
+            clientPredictedChargeShot.clearHeldOnNonChargeSlot();
+            dev.capsulearena.client.MechVfx.clearServerPlayedChargeCues(getUUID());
+            return;
+        }
+        AttackState state = getSyncedAttackFsmState();
+        if (!clientPredictedChargeUnitId.equals(getUnitId()) || clientPredictedChargeSlot != slot) {
+            clientPredictedChargeUnitId = getUnitId();
+            clientPredictedChargeSlot = slot;
+            clientPredictedChargeShot.resetOnWeaponChange();
+            clientPredictedChargePresentation.stop();
+            clientPredictedChargePresentation.drainCues();
+            dev.capsulearena.client.MechVfx.clearServerPlayedChargeCues(getUUID());
+        }
+        if (state != AttackState.IDLE && state != AttackState.HURT_FLINCH && state != AttackState.KNOCKDOWN) {
+            clientPredictedChargeShot.rangeExit();
+            clientPredictedChargePresentation.stop();
+            clientPredictedChargePresentation.drainCues();
+            dev.capsulearena.client.MechVfx.clearServerPlayedChargeCues(getUUID());
+            return;
+        }
+        if (slot >= 0 && slot < AttackFSM.WEAPON_SLOT_COUNT && slot != SourceCombatItemRegistry.ITEM_ACTION_SLOT
+                && attackFSM != null && isSyncedWeaponHudSlotEnabled(slot)) {
+            WeaponSlot weapon = attackFSM.getWeaponSlot(slot);
+            if (weapon != null) {
+                var profile = weapon.getSourceProfile();
+                var charge = sourceChargeOf(slot);
+                boolean ammoPositive = getSyncedWeaponHudAmmoMax(slot) <= 0 || getSyncedWeaponHudAmmoCurrent(slot) > 0;
+                boolean cooling = getSyncedWeaponHudCooldownCurrent(slot) > 0;
+                if (charge == null) {
+                    clientPredictedChargeShot.clearHeldOnNonChargeSlot();
+                    dev.capsulearena.client.MechVfx.clearServerPlayedChargeCues(getUUID());
+                    if (state == AttackState.IDLE
+                            && (pressed || (held && weapon.getHitType().getSourceRaw() == dev.capsulearena.combat.SourceAttackRefusal.HELD_COMMAND_HIT_TYPE))) {
+                        var refusal = dev.capsulearena.combat.SourceAttackRefusal.decide(
+                                profile.attackStyleRaw(), profile.rangeTypeRaw(),
+                                getSyncedWeaponHudAmmoMax(slot) > 0, getSyncedWeaponHudAmmoCurrent(slot), cooling, false);
+                        if (refusal != dev.capsulearena.combat.SourceAttackRefusal.Kind.NONE) {
+                            dev.capsulearena.client.audio.SourceAttackRefusalSound.playLocalPredicted(
+                                    getId(), refusal == dev.capsulearena.combat.SourceAttackRefusal.Kind.EMPTY,
+                                    dev.capsulearena.combat.SourceAttackRefusal.freshSample(weapon.getHitType().getSourceRaw()));
+                        }
+                    }
+                } else {
+                    if (!held) {
+                        dev.capsulearena.client.MechVfx.clearServerPlayedChargeCues(getUUID());
+                    }
+                    boolean releaseTriggered = false;
+                    if (pressed && !held) {
+                        clientPredictedChargeShot.sample(true);
+                        var tap = clientPredictedChargeShot.sample(false);
+                        releaseTriggered = tap.releaseCommand();
+                        clientPredictedChargeShot.charge(tap.chargeHeld(), charge, ammoPositive,
+                                clientPredictedChargePresentation);
+                    } else {
+                        for (int step = 0; step < 3; step++) {
+                            var input = clientPredictedChargeShot.sample(held);
+                            releaseTriggered |= input.releaseCommand();
+                            clientPredictedChargeShot.charge(input.chargeHeld(), charge, ammoPositive,
+                                    clientPredictedChargePresentation);
+                        }
+                    }
+                    if (releaseTriggered && state == AttackState.IDLE) {
+                        var refusal = dev.capsulearena.combat.SourceAttackRefusal.decide(
+                                profile.attackStyleRaw(), profile.rangeTypeRaw(),
+                                getSyncedWeaponHudAmmoMax(slot) > 0, getSyncedWeaponHudAmmoCurrent(slot), cooling, false);
+                        if (refusal != dev.capsulearena.combat.SourceAttackRefusal.Kind.NONE) {
+                            dev.capsulearena.client.audio.SourceAttackRefusalSound.playLocalPredicted(
+                                    getId(), refusal == dev.capsulearena.combat.SourceAttackRefusal.Kind.EMPTY,
+                                    dev.capsulearena.combat.SourceAttackRefusal.freshSample(weapon.getHitType().getSourceRaw()));
+                        }
+                    }
+                    for (var cue : clientPredictedChargePresentation.drainCues()) {
+                        dev.capsulearena.client.MechVfx.playLocalPredictedChargeCue(getId(), getUUID(), cue);
+                    }
+                }
+            }
+        } else {
+            clientPredictedChargeShot.clearHeldOnNonChargeSlot();
+            dev.capsulearena.client.MechVfx.clearServerPlayedChargeCues(getUUID());
+        }
     }
 
     public boolean matchesPilotCombatFrame(int actorId, String form) {
@@ -16188,10 +16396,22 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
      * states mirror a native Attack that stays Idle through Move's Hurt and Knockdown. */
     private void sampleSourceChargeShot() {
         int slot = originalPrimaryAttackSlot;
-        if (originalPrimaryAttackSelectionBound && slot != getWeaponSlot()) return;
         var charge = sourceChargeOf(slot);
-        if (charge == null || getRiderPlayer() == null) return;
-        var input = sourceChargeShot.sample(originalPrimaryAttackInputHeld);
+        if ((originalPrimaryAttackSelectionBound && slot != getWeaponSlot())
+                || (attackFSM != null && attackFSM.getCurrentState() == AttackState.WEAPON_CHANGE)
+                || charge == null || getRiderPlayer() == null) {
+            sourceChargeShot.clearHeldOnNonChargeSlot();
+            sourceChargeSubstepTapPending = false;
+            return;
+        }
+        dev.capsulearena.combat.SourceChargeShot.Input input;
+        if (sourceChargeSubstepTapPending) {
+            sourceChargeSubstepTapPending = false;
+            sourceChargeShot.sample(true);
+            input = sourceChargeShot.sample(false);
+        } else {
+            input = sourceChargeShot.sample(originalPrimaryAttackInputHeld);
+        }
         if (input.releaseCommand()) {
             if (originalPrimaryAttackSelectionBound) attackFSM.tryAttackSelected(slot, true);
             else attackFSM.tryAttack(slot);
@@ -16444,6 +16664,9 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         if (sourcePrimaryShieldCrashed) attackFlags |= PRIMARY_SHIELD_CRASHED;
         if (sourceAlternateShieldCrashed) attackFlags |= ALTERNATE_SHIELD_CRASHED;
         attackFlags |= (sourceShieldCrashSequence & SHIELD_CRASH_SEQ_MASK) << SHIELD_CRASH_SEQ_SHIFT;
+        if (attackFSM != null && attackFSM.sourceRangeMovementOpen()) attackFlags |= SOURCE_RANGE_MOVEMENT_OPEN;
+        if (attackFSM != null && attackFSM.getCurrentState() == AttackState.MELEE_ATTACK
+                && attackFSM.getMeleeContinuationTicksRemaining() > 0) attackFlags |= MELEE_SHEATH_OPEN;
         return (byte) attackFlags;
     }
 
