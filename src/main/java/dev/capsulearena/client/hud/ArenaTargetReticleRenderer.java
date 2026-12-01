@@ -128,16 +128,6 @@ public final class ArenaTargetReticleRenderer {
         Vector3f up = new Vector3f(0.0f, 1.0f, 0.0f)
                 .rotate(cameraRotation);
 
-        boolean previousBlend = GL11.glIsEnabled(GL11.GL_BLEND);
-        boolean previousDepthTest = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
-        boolean previousDepthWrite = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
-        boolean previousCull = GL11.glIsEnabled(GL11.GL_CULL_FACE);
-        int sourceRgb = GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB);
-        int destinationRgb = GL11.glGetInteger(GL14.GL_BLEND_DST_RGB);
-        int sourceAlpha = GL11.glGetInteger(GL14.GL_BLEND_SRC_ALPHA);
-        int destinationAlpha = GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA);
-        int equationRgb = GL11.glGetInteger(GL20.GL_BLEND_EQUATION_RGB);
-        int equationAlpha = GL11.glGetInteger(GL20.GL_BLEND_EQUATION_ALPHA);
         float[] previousColor = RenderSystem.getShaderColor().clone();
         ShaderInstance previousShader = RenderSystem.getShader();
         int previousTexture = RenderSystem.getShaderTexture(0);
@@ -178,15 +168,15 @@ public final class ArenaTargetReticleRenderer {
                 BufferUploader.drawWithShader(mesh);
             }
         } finally {
-            // Restore the shader uniform as well as the caller's GL state.
+            // Restore the shader uniform as well as RenderSystem GL state.
             alphaRef.set(previousAlphaRef);
             RenderSystem.setShaderColor(previousColor[0], previousColor[1], previousColor[2], previousColor[3]);
-            RenderSystem.blendFuncSeparate(sourceRgb, destinationRgb, sourceAlpha, destinationAlpha);
-            GL20.glBlendEquationSeparate(equationRgb, equationAlpha);
-            if (previousBlend) RenderSystem.enableBlend(); else RenderSystem.disableBlend();
-            if (previousDepthTest) RenderSystem.enableDepthTest(); else RenderSystem.disableDepthTest();
-            RenderSystem.depthMask(previousDepthWrite);
-            if (previousCull) RenderSystem.enableCull(); else RenderSystem.disableCull();
+            RenderSystem.defaultBlendFunc();
+            RenderSystem.blendEquation(GL14.GL_FUNC_ADD);
+            RenderSystem.enableBlend();
+            RenderSystem.enableDepthTest();
+            RenderSystem.depthMask(true);
+            RenderSystem.enableCull();
             RenderSystem.setShader(() -> previousShader);
             RenderSystem.setShaderTexture(0, previousTexture);
             RenderSystem.setShaderTexture(2, previousLightTexture);

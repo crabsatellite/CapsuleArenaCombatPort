@@ -158,7 +158,9 @@ public final class MechVfx {
                             cinematicPause=sample!=null&&sample.profile().action().equals(action.getAnimationName())
                                     &&dev.capsulearena.client.render.SourcePreparedModelBank.sameAnimation(action,sample.profile().animation());
                         }
-                        if(!cinematicPause&&(!bank.modelId().equals(actor.getCombatPlaybackSourceModel())||!action.getAnimationName().equals(actor.getCombatPlaybackSourceAction())
+                        boolean localPredictedOwner=dev.capsulearena.client.renderer.UnitMeshRenderer.isLocallyPredictedObsAction(actor,bank.modelId(),action)
+                                &&bank.authoritativeMotion(action,event);
+                        if(!cinematicPause&&!localPredictedOwner&&(!bank.modelId().equals(actor.getCombatPlaybackSourceModel())||!action.getAnimationName().equals(actor.getCombatPlaybackSourceAction())
                                 ||!dev.capsulearena.client.render.SourcePreparedModelBank.sameAnimation(action,actor.getCombatPlaybackAnimationId())
                                 ||actor.getReplicatedSourcePlaybackSnapshot()==null))
                             throw new IllegalStateException("source root control has no current authoritative owner: type="+event.rawEventType
@@ -684,14 +686,15 @@ public final class MechVfx {
         // A model-kept effect whose run ended stays detached (BEA570).
         boolean ended = effect.isSourceModelResourceOwned() && effect.wasSourceEverAttached()
                 && !effect.isSourceLogicalActive();
-        boolean attached = !ended && info != null && info.model().hasSourceNodeExact(node);
+        String attachNode = info == null ? null : resolveRootNodeOrFallback(info.model(), node);
+        boolean attached = !ended && info != null && attachNode != null;
         effect.setSourceModelParked(!attached);
         if (!attached) return;
         bindModelOpacity(effect, entityId);
-        boolean admitted = info.model().isEffectAttachmentVisible(node, info.visibility().snapshot());
+        boolean admitted = info.model().isEffectAttachmentVisible(attachNode, info.visibility().snapshot());
         effect.setRenderEnabled(admitted);
         effect.setSourceChildRenderAdmission(admitted);
-        manager.attachEffect(handle, info.binding(), node, info.scale(), info.floorMinY(), position, yaw);
+        manager.attachEffect(handle, info.binding(), attachNode, info.scale(), info.floorMinY(), position, yaw);
         manager.updateBoneTransform(handle, position, yaw);
     }
 
@@ -851,7 +854,16 @@ public final class MechVfx {
     private static long exactNodeAttachSuccessCount;
     private static long exactNodeAttachFailureCount;
     private static final String SOURCE_DIVE_EFFECT_NODE = "NULL";
+    private static final Vec3 SOURCE_DIVE_EFFECT_ROTATION = new Vec3(90.0, 0.0, 0.0);
     private static final Vec3 SOURCE_DIVE_EFFECT_SCALE = new Vec3(0.2, 0.2, 0.2);
+
+    private static @org.jetbrains.annotations.Nullable String resolveRootNodeOrFallback(
+            @org.jetbrains.annotations.Nullable BakedArenaModel model, String preferredNode) {
+        if (model == null) return null;
+        if (model.hasSourceNodeExact(preferredNode)) return preferredNode;
+        String rootName = model.getRootBoneName();
+        return rootName != null && !rootName.isBlank() && model.hasSourceNodeExact(rootName) ? rootName : null;
+    }
 
     private MechVfx() {}
 
@@ -1209,8 +1221,8 @@ public final class MechVfx {
         }
 
         BindingInfo info = bindingCache.get(entityId);
-        boolean exactNodeResolved = info != null && info.model() != null
-                && info.model().hasSourceNodeExact(SOURCE_DIVE_EFFECT_NODE);
+        String diveNode = info == null ? null : resolveRootNodeOrFallback(info.model(), SOURCE_DIVE_EFFECT_NODE);
+        boolean exactNodeResolved = diveNode != null;
         if (effectId == null) {
             ArenaEffectDef definition = manager.getOrLoadEffectDef(dev.capsulearena.content.SourceEngineResources.get().effect("dive"));
             if (definition == null) return;
@@ -1220,13 +1232,13 @@ public final class MechVfx {
             bindModelOpacity(effect, entityId);
             if (effect != null) {
                 effect.setSourceAttachmentTransform(
-                        Vec3.ZERO, Vec3.ZERO, SOURCE_DIVE_EFFECT_SCALE);
+                        Vec3.ZERO, SOURCE_DIVE_EFFECT_ROTATION, SOURCE_DIVE_EFFECT_SCALE);
             }
         }
         if (effect == null) return;
         effect.setRenderEnabled(exactNodeResolved);
         if (exactNodeResolved) {
-            manager.attachEffect(effectId, info.binding(), SOURCE_DIVE_EFFECT_NODE,
+            manager.attachEffect(effectId, info.binding(), diveNode,
                     info.scale(), info.floorMinY(), entityPos, entityYaw);
             manager.updateBoneTransform(effectId, entityPos, entityYaw);
         }
@@ -1362,8 +1374,8 @@ public final class MechVfx {
         }
 
         BindingInfo info = bindingCache.get(entityId);
-        boolean exactRoot = info != null && info.model() != null
-                && info.model().hasSourceNodeExact(SourceTerrainBoostVfxRuntime.ROOT_NODE);
+        String rootNode = info == null ? null : resolveRootNodeOrFallback(info.model(), SourceTerrainBoostVfxRuntime.ROOT_NODE);
+        boolean exactRoot = rootNode != null;
         ArenaEffectManager manager = ArenaEffectManager.getInstance();
         for (TerrainBoostEffectEntry entry : terrainBoostEffects.getOrDefault(
                 entityId, List.of())) {
@@ -1371,8 +1383,10 @@ public final class MechVfx {
             if (effect == null) continue;
             effect.setRenderEnabled(exactRoot);
             if (exactRoot) {
+                String attachNode = SourceTerrainBoostVfxRuntime.ROOT_NODE.equals(entry.profile().nodeName())
+                        ? rootNode : entry.profile().nodeName();
                 manager.attachEffect(entry.effectId(), info.binding(),
-                        entry.profile().nodeName(), info.scale(), info.floorMinY(),
+                        attachNode, info.scale(), info.floorMinY(),
                         entityPos, entityYaw);
                 manager.updateBoneTransform(entry.effectId(), entityPos, entityYaw);
             }

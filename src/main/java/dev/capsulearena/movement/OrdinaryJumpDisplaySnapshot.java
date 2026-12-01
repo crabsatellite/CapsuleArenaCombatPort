@@ -15,8 +15,11 @@ public record OrdinaryJumpDisplaySnapshot(UUID driver,long pilotEpoch,long jumpE
                 ||movement<0||movement>7||phase<1||phase>8||direction<0||direction>8
                 ||noNewAnimation&&phase!=5))throw new IllegalArgumentException("invalid ordinary jump display");
     }
+    private static final OrdinaryJumpDisplaySnapshot UNAVAILABLE =
+            new OrdinaryJumpDisplaySnapshot(null, 0, 0, 0, 0, "", -1, 0, 1, 0, false, 0);
+
     public boolean available(){return driver!=null;}
-    public static OrdinaryJumpDisplaySnapshot unavailable(){return new OrdinaryJumpDisplaySnapshot(null,0,0,0,0,"",-1,0,1,0,false,0);}
+    public static OrdinaryJumpDisplaySnapshot unavailable(){return UNAVAILABLE;}
     public OrdinaryJumpDisplaySnapshot received(long tick){return !available()?this:new OrdinaryJumpDisplaySnapshot(driver,pilotEpoch,jumpEpoch,sample,
             capturedTick,unit,actionSequence,movement,phase,direction,noNewAnimation,tick);}
     public String encode(){return available()?JSON.toJson(this):"";}

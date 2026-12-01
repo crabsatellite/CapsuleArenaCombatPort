@@ -96,12 +96,8 @@ public final class ArenaHitWordRenderer {
         }
         Vec3 right=new Vec3(new org.joml.Vector3f(1,0,0).rotate(camera.rotation()));
         Vec3 up=new Vec3(new org.joml.Vector3f(0,1,0).rotate(camera.rotation()));
-        boolean blend=GL11.glIsEnabled(GL11.GL_BLEND),depth=GL11.glIsEnabled(GL11.GL_DEPTH_TEST),cull=GL11.glIsEnabled(GL11.GL_CULL_FACE),write=GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
-        int sr=GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB),dr=GL11.glGetInteger(GL14.GL_BLEND_DST_RGB),sa=GL11.glGetInteger(GL14.GL_BLEND_SRC_ALPHA),da=GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA);
         var oldShader=RenderSystem.getShader();int oldTexture=RenderSystem.getShaderTexture(0);float[] oldColor=RenderSystem.getShaderColor().clone();
         float oldRef=Objects.requireNonNull(shader.getUniform("AlphaRef")).getFloatBuffer().get(0);List<Draw> observed=new ArrayList<>();
-        int activeTexture=GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE),program=GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
-        RenderSystem.activeTexture(GL13.GL_TEXTURE0);int boundTexture=GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
         try{
             RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();RenderSystem.enableDepthTest();RenderSystem.depthMask(false);RenderSystem.disableCull();
             RenderSystem.setShader(()->dev.capsulearena.client.compat.ShaderPackCompat.world(ArenaShaders.sourceUiShader(),DefaultVertexFormat.POSITION_TEX_COLOR));
@@ -128,8 +124,7 @@ public final class ArenaHitWordRenderer {
             if(observer!=null)observer.afterDraw();
         }finally{
             shader.safeGetUniform("AlphaRef").set(oldRef);RenderSystem.setShader(()->oldShader);RenderSystem.setShaderTexture(0,oldTexture);RenderSystem.setShaderColor(oldColor[0],oldColor[1],oldColor[2],oldColor[3]);
-            RenderSystem.blendFuncSeparate(sr,dr,sa,da);if(blend)RenderSystem.enableBlend();else RenderSystem.disableBlend();if(depth)RenderSystem.enableDepthTest();else RenderSystem.disableDepthTest();RenderSystem.depthMask(write);if(cull)RenderSystem.enableCull();else RenderSystem.disableCull();
-            RenderSystem.bindTexture(boundTexture);RenderSystem.activeTexture(activeTexture);GL20.glUseProgram(program);
+            RenderSystem.defaultBlendFunc();RenderSystem.enableBlend();RenderSystem.enableDepthTest();RenderSystem.depthMask(true);RenderSystem.enableCull();
         }
     }
 }

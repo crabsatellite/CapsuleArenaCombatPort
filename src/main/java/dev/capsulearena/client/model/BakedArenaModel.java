@@ -363,6 +363,10 @@ public class BakedArenaModel {
         return getSourceNodeByExactName(name) != null;
     }
 
+    public @Nullable String getRootBoneName() {
+        return allBones.isEmpty() ? null : allBones.getFirst().name;
+    }
+
     /**
      * Apply source recursive node visibility and weapon-parent visibility to an
      * effect attached in the separate Minecraft ZFX render pass.

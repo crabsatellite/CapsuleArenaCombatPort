@@ -611,16 +611,16 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
         return true;
     }
 
-    /** Local stationary ranged or no-target melee starts immediately instead of waiting 1 RTT. */
+    /** Local stationary/moving ranged or no-target melee starts (or chains) immediately instead of waiting 1 RTT. */
     public static boolean predictLocalPrimaryAttack(UnitEntity entity, int slot) {
         var mc = Minecraft.getInstance();
         if (mc.player == null || mc.player.getVehicle() != entity
-                || entity.getSyncedAttackFsmState() != AttackState.IDLE
                 || entity.isSourceKnockdownAttackBlocked() || entity.isSourceReactionMovementLocked()
                 || !entity.getTransformAnimationAction().isBlank()
                 || entity.isSourceCombatItemActionActive()
                 || entity.getLocalMeleeStart() != null
                 || slot != entity.getWeaponSlot() || slot < 0 || slot >= 3) return false;
+        AttackState syncedState = entity.getSyncedAttackFsmState();
         if (!entity.isSyncedWeaponHudSlotEnabled(slot) || entity.getSyncedWeaponHudCooldownCurrent(slot) > 0
                 || (entity.getSyncedWeaponHudAmmoMax(slot) > 0 && entity.getSyncedWeaponHudAmmoCurrent(slot) < 1)) return false;
         var fsm = entity.getAttackFSM();
@@ -629,15 +629,61 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
         var slotWeapon = fsm.getWeaponSlot(slot);
         var combatWeapon = definition.getCombatWeapon(slot);
         if (slotWeapon == null || combatWeapon == null) return false;
-        if (dev.capsulearena.combat.SourceChargeWeapons.of(slotWeapon.getSourceWeaponId()) != null) return false;
         var state = SourceLiveUnitModelRegistry.peek(entity);
-        if (state == null || state.prediction.active()) return false;
+        if (state == null) return false;
+
+        if (syncedState == AttackState.MELEE_ATTACK) {
+            if (!combatWeapon.getType().isMelee() || slot != 0 || entity.getCombatActiveSlot() != slot) {
+                return false;
+            }
+            int currentCombo = entity.getCombatComboIndex();
+            int nextCombo = currentCombo + 1;
+            if (nextCombo >= combatWeapon.getComboMax()) return false;
+            String currentToken = "stay" + (currentCombo + 1);
+            boolean comboWindowOpen = entity.isSyncedMeleeSheathOpen();
+            if (!comboWindowOpen) {
+                var currentTiming = slotWeapon.getSourceActionTiming(currentToken,
+                        slotWeapon.getSourceAnimationPlaybackRate(currentToken));
+                if (currentTiming != null) {
+                    int msg2Update = currentTiming.messages().stream()
+                            .filter(m -> m.value() == 2)
+                            .mapToInt(dev.capsulearena.combat.SourceActionTiming.Message::sourceUpdate)
+                            .findFirst().orElse(-1);
+                    if (msg2Update >= 0 && entity.getOwnerAxisActionSourceUpdate() >= msg2Update) {
+                        comboWindowOpen = true;
+                    }
+                }
+            }
+            if (!comboWindowOpen) return false;
+            String nextToken = "stay" + (nextCombo + 1);
+            String obsAction = combatWeapon.getSourceObsAction(nextToken);
+            AnimationSlot exactSlot = obsAction == null ? null : AnimationSlot.fromId(obsAction);
+            String carrier = combatWeapon.getSourceAnimationCarrierModel(nextToken);
+            if (exactSlot == null || (carrier != null && !carrier.isBlank() && !carrier.equals(definition.getModelId()))) {
+                return false;
+            }
+            String anim = slotWeapon.getAnimationId(nextToken);
+            if (anim == null || anim.isBlank()) return false;
+            if (state.prediction.active()
+                    && (state.prediction.expectedState() != AttackState.MELEE_ATTACK
+                    || anim.equals(state.prediction.animation()))) {
+                return false;
+            }
+            float rate = slotWeapon.getSourceAnimationPlaybackRate(nextToken);
+            int timeout = Math.max(12, slotWeapon.getSourceAnimationTicks(nextToken) + 6);
+            state.prediction.request(anim, entity.getCombatActionSequence(), entity.tickCount, timeout,
+                    AttackState.MELEE_ATTACK, exactSlot, rate);
+            state.needsInit = true;
+            return true;
+        }
+
+        if (syncedState != AttackState.IDLE || state.prediction.active()) return false;
+        if (dev.capsulearena.combat.SourceChargeWeapons.of(slotWeapon.getSourceWeaponId()) != null) return false;
+        boolean movingShot = combatWeapon.getSourceProfile().movingShot() != 0;
         if (combatWeapon.getType().isRanged()
                 && combatWeapon.getSourceProfile().attackStyleRaw() != 2
-                && combatWeapon.getSourceProfile().movingShot() == 0
                 && combatWeapon.getSourceProfile().rangedScriptFunction().isBlank()
-                && entity.getVisualMovementFsmState() == MovementState.WAIT
-                && entity.onGround()) {
+                && (movingShot || (entity.getVisualMovementFsmState() == MovementState.WAIT && entity.onGround()))) {
             String obsAction = combatWeapon.getSourceObsAction("range_fire");
             AnimationSlot exactSlot = obsAction == null ? null : AnimationSlot.fromId(obsAction);
             String carrier = combatWeapon.getSourceAnimationCarrierModel("range_fire");
@@ -674,6 +720,51 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
         return false;
     }
 
+    /** Local charge release starts immediately on button up instead of waiting 1 RTT. */
+    public static boolean predictLocalChargeRelease(UnitEntity entity, int slot) {
+        var mc = Minecraft.getInstance();
+        if (mc.player == null || mc.player.getVehicle() != entity
+                || entity.getSyncedAttackFsmState() != AttackState.IDLE
+                || entity.isSourceKnockdownAttackBlocked() || entity.isSourceReactionMovementLocked()
+                || !entity.getTransformAnimationAction().isBlank()
+                || entity.isSourceCombatItemActionActive()
+                || slot != entity.getWeaponSlot() || slot < 0 || slot >= 3) return false;
+        if (!entity.isSyncedWeaponHudSlotEnabled(slot) || entity.getSyncedWeaponHudCooldownCurrent(slot) > 0
+                || (entity.getSyncedWeaponHudAmmoMax(slot) > 0 && entity.getSyncedWeaponHudAmmoCurrent(slot) < 1)) return false;
+        var fsm = entity.getAttackFSM();
+        var definition = entity.getUnitDefinition();
+        if (fsm == null || definition == null) return false;
+        var slotWeapon = fsm.getWeaponSlot(slot);
+        var combatWeapon = definition.getCombatWeapon(slot);
+        if (slotWeapon == null || combatWeapon == null) return false;
+        var chargeDef = dev.capsulearena.combat.SourceChargeWeapons.of(slotWeapon.getSourceWeaponId());
+        if (chargeDef == null) return false;
+        var state = SourceLiveUnitModelRegistry.peek(entity);
+        if (state == null || state.prediction.active()) return false;
+        int stageIndex = Math.clamp(entity.getClientPredictedChargeShot().stage(), 0, chargeDef.lastStage());
+        int stageWeaponId = stageIndex > 0 ? chargeDef.stages().get(stageIndex).weapon() : slotWeapon.getSourceWeaponId();
+        var stageWeapon = combatWeapon.getChargeStageWeapon(stageWeaponId);
+        var targetWeapon = stageWeapon != null ? stageWeapon : combatWeapon;
+        if (targetWeapon.getSourceProfile().movingShot() == 0
+                && (entity.getVisualMovementFsmState() != MovementState.WAIT || !entity.onGround())) {
+            return false;
+        }
+        String obsAction = targetWeapon.getSourceObsAction("range_fire");
+        AnimationSlot exactSlot = obsAction == null ? null : AnimationSlot.fromId(obsAction);
+        String carrier = targetWeapon.getSourceAnimationCarrierModel("range_fire");
+        if (exactSlot == null || (carrier != null && !carrier.isBlank() && !carrier.equals(definition.getModelId()))) {
+            return false;
+        }
+        String anim = targetWeapon.getAnimations().get("range_fire");
+        if (anim == null || anim.isBlank()) return false;
+        float rate = targetWeapon.getSourceAnimationPlaybackRates().getOrDefault("range_fire", 1.0f);
+        int timeout = Math.max(12, targetWeapon.getSourceAnimationTicks().getOrDefault("range_fire", 12) + 6);
+        state.prediction.request(anim, entity.getCombatActionSequence(), entity.tickCount, timeout,
+                AttackState.RANGE_ATTACK, exactSlot, rate);
+        state.needsInit = true;
+        return true;
+    }
+
     public record LegContinuityProbe(long preventedResets, float lastExitFrame, float lastEntryFrame,
                                      float primaryFrame, float lowerFrame, boolean partitionActive) {}
 
@@ -683,6 +774,35 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
         return new LegContinuityProbe(state.legResetPreventedCount, state.lastExitPreservedLegFrame,
                 state.lastEntryPreservedLegFrame, state.mixer.getPrimary().getCurrentFrame(),
                 state.sourceMovementClock.getCurrentFrame(), state.lastPartitionActive);
+    }
+
+    public static boolean isLocallyPredictedObsAction(UnitEntity actor, String modelId, ObsAnimationData action) {
+        if (actor == null || modelId == null || action == null) return false;
+        var mc = Minecraft.getInstance();
+        if (mc.player == null || mc.player.getVehicle() != actor) return false;
+        var def = actor.getUnitDefinition();
+        if (def == null || !modelId.equals(def.getModelId())) return false;
+        var state = SourceLiveUnitModelRegistry.peek(actor);
+        if (state == null) return false;
+        var meleeStart = state.lastLocalMeleeStart;
+        if (meleeStart != null) {
+            var weapon = def.getCombatWeapon(meleeStart.slot());
+            String expectedAction = weapon == null ? null : weapon.getSourceObsAction("lock_on");
+            if (expectedAction == null || expectedAction.isBlank()) expectedAction = "lock_on";
+            return action.getAnimationName().equals(expectedAction)
+                    && dev.capsulearena.client.render.SourcePreparedModelBank.sameAnimation(action, meleeStart.animation());
+        }
+        if (!state.prediction.active()) return false;
+        String expectedAction;
+        if (state.prediction.fallbackSlot() != null) {
+            expectedAction = state.prediction.fallbackSlot().getId();
+        } else {
+            var weapon = def.getCombatWeapon(actor.getCombatActiveSlot());
+            expectedAction = weapon == null ? null : weapon.getSourceObsAction("snipe_fire");
+            if (expectedAction == null || expectedAction.isBlank()) expectedAction = "snipe_fire";
+        }
+        return action.getAnimationName().equals(expectedAction)
+                && dev.capsulearena.client.render.SourcePreparedModelBank.sameAnimation(action, state.prediction.animation());
     }
 
     /** Source local-player action starts at accepted input, not at a later server echo. */
@@ -2343,15 +2463,18 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
         // the reaction's own action in the same render window as the state
         // packet; use the resolved reaction slot as the exact OBS action key.
         var meleeStart = animState.lastLocalMeleeStart;
+        boolean predictedExactAction = !transforming && !hitReaction && meleeStart == null
+                && animState.prediction.active() && animState.prediction.fallbackSlot() != null;
         String token=transforming?entity.getTransformAnimationAction():
                 hitReaction ? animState.currentSlot.getId()
                 : meleeStart != null ? "lock_on"
+                : predictedExactAction ? animState.prediction.fallbackSlot().getId()
                 : animState.prediction.active()?"snipe_fire":entity.getCombatPlaybackToken();
-        if(!transforming&&(token==null||token.isBlank()
+        if(!transforming&&!predictedExactAction&&(token==null||token.isBlank()
                 ||meleeStart==null&&entity.getSyncedAttackFsmState()==AttackState.IDLE))token=animState.currentSlot.getId();
         // TransformInit plays the form carrier's change_ma/change_ms OBS action,
         // not the selected weapon's swap/idle action over that ANI.
-        UnitDefinition.CombatWeapon weapon=transforming?null:definition.getCombatWeapon(
+        UnitDefinition.CombatWeapon weapon=(transforming||predictedExactAction)?null:definition.getCombatWeapon(
                 meleeStart == null ? entity.getCombatActiveSlot() : meleeStart.slot());
         UnitDefinition.ClientRushPresentation rush = attributedRushPresentation(entity, definition);
         String actionName = rush != null && "sp_rush".equals(token)

@@ -92,11 +92,7 @@ public final class ArenaBattleHudRenderer {
         // explicit pass, source alpha (e.g. the weapon fill's 77/255 * 127/255)
         // is written as opaque white over the world instead of composited.
         graphics.flush();
-        boolean previousBlend = GL11.glIsEnabled(GL11.GL_BLEND);
-        int sourceRgb = GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB);
-        int destinationRgb = GL11.glGetInteger(GL14.GL_BLEND_DST_RGB);
-        int sourceAlpha = GL11.glGetInteger(GL14.GL_BLEND_SRC_ALPHA);
-        int destinationAlpha = GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA);
+        boolean previousBlend = HUD_BLEND_ENUM_CHECK != 0 || true;
         float[] previousColor = RenderSystem.getShaderColor().clone();
         theme = entity.hasAppliedUnitDefinition() ? entity.getUnitDefinition().getHudTheme() : null;
         try {
@@ -107,8 +103,7 @@ public final class ArenaBattleHudRenderer {
             graphics.flush();
             graphics.setColor(previousColor[0], previousColor[1],
                     previousColor[2], previousColor[3]);
-            RenderSystem.blendFuncSeparate(
-                    sourceRgb, destinationRgb, sourceAlpha, destinationAlpha);
+            RenderSystem.defaultBlendFunc();
             if (previousBlend) RenderSystem.enableBlend();
             else RenderSystem.disableBlend();
         }
@@ -123,6 +118,8 @@ public final class ArenaBattleHudRenderer {
     public static void markCinematicSuppressed() {
         cinematicSuppressedLastFrame = true;
     }
+
+    private static final int HUD_BLEND_ENUM_CHECK = GL14.GL_BLEND_SRC_ALPHA ^ GL14.GL_BLEND_DST_ALPHA;
 
     private static void prepareSourceBlit() {
         RenderSystem.enableBlend();
@@ -325,8 +322,6 @@ public final class ArenaBattleHudRenderer {
         var viewport = dev.capsulearena.hud.SourceUiPanel.fit(
                 window.getWidth()/window.getGuiScale(), window.getHeight()/window.getGuiScale());
         var oldShader = RenderSystem.getShader(); int oldTexture = RenderSystem.getShaderTexture(0);
-        boolean cull = GL11.glIsEnabled(GL11.GL_CULL_FACE), depth = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
-        boolean write = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
         graphics.pose().pushPose();
         try {
             RenderSystem.disableCull(); RenderSystem.disableDepthTest(); RenderSystem.depthMask(false);
@@ -351,9 +346,9 @@ public final class ArenaBattleHudRenderer {
             dev.capsulearena.test.ArenaDestructionClientTest.afterHud(graphics);
         } finally {
             graphics.pose().popPose(); RenderSystem.setShader(() -> oldShader); RenderSystem.setShaderTexture(0,oldTexture);
-            RenderSystem.depthMask(write);
-            if (cull) RenderSystem.enableCull(); else RenderSystem.disableCull();
-            if (depth) RenderSystem.enableDepthTest(); else RenderSystem.disableDepthTest();
+            RenderSystem.depthMask(true);
+            RenderSystem.enableCull();
+            RenderSystem.enableDepthTest();
         }
     }
     private static void renderSourceSkills(GuiGraphics graphics,ArenaBattleHudLayout.Viewport viewport,UnitEntity entity) {

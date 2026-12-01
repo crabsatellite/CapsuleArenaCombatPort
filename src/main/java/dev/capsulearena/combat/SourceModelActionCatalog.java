@@ -74,7 +74,7 @@ public final class SourceModelActionCatalog {
     }
 
     private static void preloadModel(String model) {
-        if (model == null || model.isBlank()) return;
+        if (model == null || model.isBlank() || Boolean.getBoolean("neoforge.gameTestServer")) return;
         synchronized (PACKAGED_CACHE) {
             if (PACKAGED_CACHE.get(model) != null || PREFETCH_FAILURES.contains(model)
                     || PREPARING.size() >= PACKAGED_CACHE_LIMIT || !PREPARING.add(model)) return;

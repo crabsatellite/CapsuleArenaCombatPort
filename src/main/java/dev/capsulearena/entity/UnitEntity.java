@@ -828,6 +828,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     /** Client-side: previous tick's space bar state for edge detection. */
     private boolean prevClientJump = false;
     private boolean clientSourceJumpInputHeld;
+    private boolean unpilotedFallActive;
 
     /** Client-side: double-jump consumed (reset on ground). */
     private boolean doubleJumpUsedClient = false;
@@ -1085,6 +1086,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     private int clientQuickDashTimer = 0;
     private int clientQuickDashDirection;
     private dev.capsulearena.movement.SourceDirectionalInput.Frame clientSubstepInputFrame;
+    private dev.capsulearena.client.input.SourcePilotKeyTransitions.Substeps clientKeyTransitions;
     private boolean clientAttackPrevChargeHeld;
     private boolean clientBoostGaugeInitialized;
     private float clientBoostGaugeValue;
@@ -1555,6 +1557,8 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
      * No MC armor attribute (original uses defense stat). Knockback resistance is 0
      * because original knockback is handled entirely by AttackFSM.handleHit().
      */
+    public static final double SOURCE_STEP_HEIGHT_BLOCKS = 1.5;
+
     public static AttributeSupplier.Builder createAttributes() {
         // original does NOT use flat armor; damage scaling comes from attack/defense
         // stats through ArenaDamageFormula. MC's ARMOR attribute would cause a
@@ -1565,7 +1569,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 .add(Attributes.MAX_HEALTH, 500.0)         // 250 hearts (overridden per unit)
                 .add(Attributes.MOVEMENT_SPEED, BASE_SPEED) // overridden per unit
                 .add(Attributes.KNOCKBACK_RESISTANCE, 0.0)  // original knockback handled by AttackFSM
-                .add(Attributes.STEP_HEIGHT, 1.0);          // step up full blocks
+                .add(Attributes.STEP_HEIGHT, SOURCE_STEP_HEIGHT_BLOCKS);
     }
 
     // =========================================================================
@@ -3757,6 +3761,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         if(motion.secondsPerStep()!=.05)throw new IllegalArgumentException("unsupported private actor movement quantum");
         resolvedActorMotion=motion;
         this.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(motion.runBlocksPerStep());
+        ensureSourceStepHeight();
         movementFSM.setMaxRunSpeed(motion.runBlocksPerStep());movementFSM.setBoostDashSpeed(motion.boostBlocksPerStep());
         movementFSM.setQuickStepSpeed(motion.sideStepBlocksPerStep());boostSystem.setMaxBoost(motion.boostCapacity());
         boostSystem.setRegenPerSecond(motion.boostRegenerationPerSecond());boostSystem.setDrainPerSecond(motion.boostDrainPerSecond());
@@ -6656,9 +6661,17 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         }
     }
 
+    private void ensureSourceStepHeight() {
+        var stepAttr = this.getAttribute(Attributes.STEP_HEIGHT);
+        if (stepAttr != null && stepAttr.getBaseValue() < SOURCE_STEP_HEIGHT_BLOCKS) {
+            stepAttr.setBaseValue(SOURCE_STEP_HEIGHT_BLOCKS);
+        }
+    }
+
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
+        ensureSourceStepHeight();
         if (tag.contains("UnitId")) {
             setUnitId(tag.getString("UnitId"));
         }
@@ -6903,7 +6916,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         // Explicit owned bots still need LivingEntity.travel on the SERVER;
         // remote clients must only interpolate authoritative position packets.
         if (!level().isClientSide && ((practiceBotController != null && isSourceMatchCombatActive())
-                || isServerPullTravelActive())) return true;
+                || isServerPullTravelActive() || isServerUnpilotedFallActive())) return true;
         Entity passenger = this.getControllingPassenger();
         if (passenger instanceof Player player) {
             return player.isLocalPlayer();
@@ -7262,14 +7275,16 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             }
         }
         boolean targetContact = false;
-        if (state == AttackState.MELEE_TRACKING && target != null) {
-            MeleeTrackingSweep sweep = sweepMeleeTrackingContact(target, displacement);
-            displacement = sweep.displacement();
-            targetContact = sweep.targetContact();
+        if ((state == AttackState.MELEE_TRACKING || state == AttackState.LOCK_ON) && target != null) {
+            if (state == AttackState.MELEE_TRACKING) {
+                MeleeTrackingSweep sweep = sweepMeleeTrackingContact(target, displacement);
+                displacement = sweep.displacement();
+                targetContact = sweep.targetContact();
+            }
             Vec3 sceneSwept = sweepRushSceneBodies(position(), displacement);
             if (sceneSwept.lengthSqr() + 1.0E-10 < displacement.lengthSqr()) {
                 displacement = sceneSwept;
-                targetContact = true;
+                if (state == AttackState.MELEE_TRACKING) targetContact = true;
             }
         }
         queueClientCombatTravel(displacement);
@@ -7424,11 +7439,24 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         if (ownerSphere != null) ownerSphere = new SourceMeleeCollision.Sphere(
                 ownerSphere.center().add(originOffset), ownerSphere.radiusBlocks());
         var targetSphere = sourceMeleeTargetSphere(target);
-        if (ownerSphere != null && targetSphere != null) {
+        if (ownerSphere != null && targetSphere != null && ownerSphere.intersects(targetSphere)) {
             Vec3 relative = ownerSphere.center().subtract(targetSphere.center());
-            // Contact does not prohibit a literal backwards/sideways retreat.
-            if (ownerSphere.intersects(targetSphere) && relative.dot(displacement) >= 0.0)
-                return displacement;
+            Vec3 horizRel = new Vec3(relative.x, 0.0, relative.z);
+            Vec3 horizDisp = new Vec3(displacement.x, 0.0, displacement.z);
+            if (horizRel.lengthSqr() > 1.0E-8 && horizDisp.lengthSqr() > 1.0E-8) {
+                Vec3 outward = horizRel.normalize();
+                double dotNorm = outward.dot(horizDisp.normalize());
+                if (dotNorm >= 0.5) {
+                    return displacement;
+                }
+                double radial = horizDisp.dot(outward);
+                if (radial > 0.0) {
+                    return new Vec3(outward.x * radial, displacement.y, outward.z * radial);
+                }
+                return Math.abs(displacement.y) > 1.0E-9 ? new Vec3(0.0, displacement.y, 0.0) : Vec3.ZERO;
+            }
+            return relative.dot(displacement) > 0.0 ? displacement
+                    : (Math.abs(displacement.y) > 1.0E-9 ? new Vec3(0.0, displacement.y, 0.0) : Vec3.ZERO);
         }
         return sweepMeleeTrackingContact(target, displacement, originOffset).displacement();
     }
@@ -7591,6 +7619,8 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
      * The resulting position is synced to the server via vehicle movement packets.
      */
     private void clientTickMovement(Player rider) {
+        clientKeyTransitions = dev.capsulearena.client.input.SourcePilotKeyTransitions.drainForTick(
+                net.minecraft.client.Minecraft.getInstance());
         boolean physicalJumpHeld = isJumpKeyDown();
         boolean diveHeld = isDiveKeyDown() && isSourceDiveEligible() && isSourceDiveAllowedByState();
         updateClientMovement(rider, physicalJumpHeld, diveHeld);
@@ -7655,9 +7685,16 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         // selects its recovered native decrement instead of held Space.
         boolean wasJumpInputHeld = clientSourceJumpInputHeld;
         boolean rushSpace = getRushPhase() != RushRuntime.Phase.IDLE;
+        var jumpTransitions = clientKeyTransitions;
+        boolean subTickTapPress = !rushSpace && jumpTransitions != null && !physicalJumpHeld
+                && (jumpTransitions.jumpPressedAfterReleaseInTick()
+                || (!wasJumpInputHeld && jumpTransitions.jumpPressedInTick()));
+        boolean effectivePhysicalJump = physicalJumpHeld || subTickTapPress;
+        boolean freshJumpPress = !prevClientJump
+                || (jumpTransitions != null && jumpTransitions.jumpPressedAfterReleaseInTick());
         clientSourceJumpInputHeld = rushSpace ? physicalJumpHeld
                 : dev.capsulearena.movement.SourceJumpPressGate.sampleOrdinarySpace(
-                        physicalJumpHeld, !prevClientJump, wasJumpInputHeld, getBoostGauge());
+                        effectivePhysicalJump, freshJumpPress, wasJumpInputHeld, getBoostGauge());
         boolean jumpHeld = clientSourceJumpInputHeld;
         // Standing on the water surface (+0xD8D, the last move's) lands and counts as ground like an
         // object contact; terrain contact (+BC) stays the block floor. Also probe immediately below
@@ -7823,7 +7860,8 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         // terrain 0x1500), and a hold that returns to the air with +B5 sets both off 0x1500.
         boolean sourcePressGateAdmitted=true;
         boolean attackBlocksSecondJump=dev.capsulearena.movement.SourceJumpAttackGates.reducedAirBranch(getSyncedAttackFsmState());
-        if(sourcePressGateAdmitted&&clientSourceJumpActive&&!jumpHold&&!jumpHeld&&!inStartSquat)
+        if(sourcePressGateAdmitted&&clientSourceJumpActive&&!jumpHold&&!inStartSquat
+                &&(!jumpHeld||(jumpTransitions!=null&&jumpTransitions.jumpReleasedInTick())))
             clientSourceJumpReleased=true;
         var sourcePressDecision=dev.capsulearena.movement.SourceJumpPressGate.decide(
                 jumpHeld,clientSourceJumpReleased,doubleJumpUsedClient,getBoostGauge()>=25.0f,attackBlocksSecondJump);
@@ -8286,7 +8324,11 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
 
     public boolean requestClientMcaRelease(int targetSlot) {
         if (!level().isClientSide || !isControlledByLocalInstance() || attackFSM == null) return false;
-        if (getSyncedAttackFsmState() != AttackState.MELEE_ATTACK || !isSyncedMeleeSheathOpen()) return false;
+        AttackState syncedState = getSyncedAttackFsmState();
+        boolean meleeRelease = syncedState == AttackState.MELEE_ATTACK && isSyncedMeleeSheathOpen();
+        boolean rangeRelease = syncedState == AttackState.RANGE_ATTACK
+                && (isSyncedSourceRangeMovementOpen() || isClientMovingShotWeapon());
+        if (!meleeRelease && !rangeRelease) return false;
         if (targetSlot < 0 || targetSlot >= AttackFSM.WEAPON_SLOT_COUNT
                 || targetSlot == getCombatActiveSlot()) return false;
         if (!isSyncedWeaponHudSlotEnabled(targetSlot)) return false;
@@ -8301,13 +8343,24 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     }
 
     public boolean isClientMcaReleaseActive() {
+        AttackState syncedState = getSyncedAttackFsmState();
         return level().isClientSide && tickCount - clientMcaReleaseTick <= 6
                 && getCombatActionSequence() == clientMcaReleaseSeq
-                && getSyncedAttackFsmState() == AttackState.MELEE_ATTACK;
+                && (syncedState == AttackState.MELEE_ATTACK || syncedState == AttackState.RANGE_ATTACK);
     }
 
     public int getClientMcaTargetSlot() {
+        return clientMcaReleaseSlotOrDefault();
+    }
+
+    private int clientMcaReleaseSlotOrDefault() {
         return clientMcaTargetSlot;
+    }
+
+    private boolean isClientMovingShotWeapon() {
+        var def = getUnitDefinition();
+        var weapon = def == null ? null : def.getCombatWeapon(getCombatActiveSlot());
+        return weapon != null && weapon.getSourceProfile().movingShot() != 0;
     }
 
     public int effectiveSourceAttackB38() {
@@ -8315,7 +8368,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         if (isClientMcaReleaseActive()) return 1;
         return switch (getSyncedAttackFsmState()) {
             case IDLE, WEAPON_CHANGE -> 1;
-            case RANGE_ATTACK -> isSyncedSourceRangeMovementOpen() ? 1 : 0;
+            case RANGE_ATTACK -> (isSyncedSourceRangeMovementOpen() || isClientMovingShotWeapon()) ? 1 : 0;
             case MELEE_ATTACK, SNIPER_ATTACK, GUARD_START, GUARDING, GUARD_REACT, GUARD_END,
                     SPECIAL_MELEE_ATTACK, SPECIAL_MELEE_COMBO, SPECIAL_RANGED_ATTACK, SPECIAL_RANGED_COMBO,
                     SPECIAL_MAP_WEAPON_ATTACK, SPECIAL_MAP_WEAPON_COMBO, SPECIAL_RUSH_ATTACK, SPECIAL_RUSH_COMBO -> 0;
@@ -8676,7 +8729,9 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
      */
     private void detectDoubleTapDash(Player rider) {
         var mc = net.minecraft.client.Minecraft.getInstance();
-        var substeps = dev.capsulearena.client.input.SourcePilotKeyTransitions.drainForTick(mc);
+        var substeps = clientKeyTransitions != null ? clientKeyTransitions
+                : dev.capsulearena.client.input.SourcePilotKeyTransitions.drainForTick(mc);
+        clientKeyTransitions = null;
         if (substeps.hasDirectionalTransitions()) {
             clientDashing = clientDirectionalInput.minecraftPollSubsteps(tickCount,
                     substeps.pressed0(), substeps.held0(),
@@ -9460,6 +9515,12 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 }
             }
         } else {
+            if (!practiceBot && unpilotedFallActive) {
+                if (isNoGravity()) setNoGravity(false);
+                if (onGround() && getDeltaMovement().y <= 0.0) {
+                    unpilotedFallActive = false;
+                }
+            }
             serverJumpGaugeBridge.reset();
             networkJumpInputHeld = false;
             networkBoostInputHeld = false;
@@ -9779,7 +9840,50 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             movement=practiceBotController.constrainScriptMotion(this,movement);
         }
         Vec3 before=position();
+        if (type == MoverType.SELF && !clientCombatTravelQueued && movement.lengthSqr() > 1.0E-12) {
+            AttackState activeAttackState = level().isClientSide
+                    ? getSyncedAttackFsmState()
+                    : (attackFSM != null ? attackFSM.getCurrentState() : AttackState.IDLE);
+            if (activeAttackState == AttackState.LOCK_ON
+                    || activeAttackState == AttackState.MELEE_TRACKING
+                    || activeAttackState == AttackState.MELEE_ATTACK) {
+                movement = sweepRushSceneBodies(before, movement);
+            }
+        }
+        AABB boxBefore = getBoundingBox();
         super.move(type,movement);
+        if (type == MoverType.SELF && !onGround() && horizontalCollision
+                && movement.horizontalDistanceSqr() > 1.0E-8 && movement.y >= -0.08) {
+            Vec3 actual = position().subtract(before);
+            if (actual.horizontalDistanceSqr() < movement.horizontalDistanceSqr() * 0.85
+                    && !level().noCollision(this, boxBefore.move(0.0, -0.6, 0.0))) {
+                double maxStep = Math.max(maxUpStep(), (float) SOURCE_STEP_HEIGHT_BLOCKS);
+                double[] rises = {0.55, 1.05, maxStep};
+                for (double rise : rises) {
+                    if (rise <= 0.0 || rise > maxStep + 1.0E-4) continue;
+                    if (!level().noCollision(this, boxBefore.move(0.0, rise, 0.0))) continue;
+                    if (!level().noCollision(this, boxBefore.move(movement.x, rise, movement.z))) continue;
+                    double highestFloorY = before.y;
+                    AABB sweepBox = boxBefore.move(movement.x, 0.0, movement.z).expandTowards(0.0, rise, 0.0);
+                    for (var shape : level().getBlockCollisions(this, sweepBox)) {
+                        double maxY = shape.max(net.minecraft.core.Direction.Axis.Y);
+                        if (maxY <= before.y + rise + 1.0E-4) {
+                            highestFloorY = Math.max(highestFloorY, maxY);
+                        }
+                    }
+                    double finalY = Math.max(before.y, highestFloorY);
+                    if (finalY > before.y
+                            && level().noCollision(this, boxBefore.move(movement.x, finalY - before.y, movement.z))) {
+                        setPos(before.x + movement.x, finalY, before.z + movement.z);
+                        if (movement.y <= 0.0) {
+                            setOnGround(true);
+                        }
+                        horizontalCollision = false;
+                        break;
+                    }
+                }
+            }
+        }
         if(type==MoverType.SELF)sourcePlatformLifted=liftOntoSourcePlatform(before,movement);
     }
 
@@ -10565,7 +10669,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         }
         @Override
         public void advanceInactiveWeaponBanks(LivingEntity owner, int update) {
-            if (level().isClientSide || owner != UnitEntity.this) return;
+            if (level().isClientSide || owner != UnitEntity.this || sourceWeaponBanks.size() <= 1) return;
             for (SourceWeaponBank bank : sourceWeaponBanks.values()) {
                 if (bank == attackFSM.getWeaponBank()) continue;
                 java.util.function.IntToDoubleFunction rate = slot -> resolveSourceBankReloadRate(bank, slot,
@@ -11049,11 +11153,11 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                     : new MeleeTrackingSweep(planned, false);
             planned = targetSweep.displacement();
             boolean blockedBySceneBody = false;
-            if (state == AttackState.MELEE_TRACKING) {
+            if (state == AttackState.MELEE_TRACKING || state == AttackState.LOCK_ON) {
                 Vec3 sceneSwept = sweepRushSceneBodies(position(), planned);
                 if (sceneSwept.lengthSqr() + 1.0E-10 < planned.lengthSqr()) {
                     planned = sceneSwept;
-                    blockedBySceneBody = true;
+                    if (state == AttackState.MELEE_TRACKING) blockedBySceneBody = true;
                 }
             }
             Vec3 before = position();
@@ -14201,6 +14305,11 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                         || !machine.getSourceStealthState().blocksAutoLock());
     }
 
+    private boolean isServerUnpilotedFallActive() {
+        return unpilotedFallActive && getControllingPassenger() == null
+                && isAlive() && isSourceMatchCombatActive();
+    }
+
     private boolean isServerPullTravelActive() {
         if (getControllingPassenger() != null || !isAlive() || !isSourceMatchCombatActive()) return false;
         if (getSourcePullAttackerId() >= 0) return true;
@@ -15520,6 +15629,9 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     @Override
     protected void addPassenger(Entity passenger) {
         super.addPassenger(passenger);
+        if (!level().isClientSide) {
+            unpilotedFallActive = false;
+        }
         if(level().isClientSide){
             clientMovementFrame=null;
             clientMovementPilotEpoch++;
@@ -15541,6 +15653,27 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             clientMovementPilotEpoch++;
             clientSourceJumpInputHeld=false;
             prevClientJump=false;
+            clientSourceJumpActive=false;
+            clientSourceJumpReleased=false;
+            clientJumpGroundAirborne=false;
+            clientSourceVerticalStep=0.0f;
+            clientHoverTicks=0;
+            clientDashing=false;
+            doubleJumpUsedClient=false;
+            clientOrdinaryJumpTravelConsumed=false;
+            setNoGravity(false);
+        } else {
+            unpilotedFallActive = !onGround() || getDeltaMovement().y > 0.0;
+            setNoGravity(false);
+            if (boostSystem != null) {
+                boostSystem.exitFlight();
+            }
+            if (movementFSM != null) {
+                Vec3 fsmVel = movementFSM.getVelocity();
+                movementFSM.setVelocity(new Vec3(0.0, fsmVel.y, 0.0));
+            }
+            Vec3 dm = getDeltaMovement();
+            setDeltaMovement(0.0, dm.y, 0.0);
         }
         refreshOriginalCombatInputOwner();
     }
@@ -16510,6 +16643,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             return;
         }
         dev.capsulearena.combat.SourceChargeShot.Input input;
+        sourceChargeShot.setPendingRelease(attackFSM != null && attackFSM.hasPendingSourceOrdinaryRange());
         if (sourceChargeSubstepTapPending) {
             sourceChargeSubstepTapPending = false;
             sourceChargeShot.sample(true);
@@ -16562,6 +16696,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     }
 
     public dev.capsulearena.combat.SourceChargeShot getSourceChargeShotForGameTest() { return sourceChargeShot; }
+    public dev.capsulearena.combat.SourceChargeShot getClientPredictedChargeShot() { return clientPredictedChargeShot; }
     /** The charge stage the last Ranged init fired, or -1 before any. */
     public int getSourceChargeStageAtFireForGameTest() { return sourceChargeStageAtFire; }
 

@@ -44,6 +44,11 @@ public final class SourceChargeShot {
     private int stage;
     private int stageUpdates;
     private boolean blocked;
+    private boolean pendingRelease;
+
+    public void setPendingRelease(boolean pending) {
+        this.pendingRelease = pending;
+    }
 
     /**
      * 0x672FD0 for a weapon that charges, in one update. While the key is
@@ -119,12 +124,14 @@ public final class SourceChargeShot {
 
     /** 0x6B5CE0: a charging weapon's shot is in flight and fires the reached stage. */
     public int rangeInit(boolean weaponCharges) {
+        pendingRelease = false;
         if (weaponCharges) shotInFlight = true;
         return stage;
     }
 
     /** 0x6B5D30: every Ranged exit clears the shot, the stage, its count and the block. */
     public void rangeExit() {
+        pendingRelease = false;
         shotInFlight = false;
         stage = 0;
         stageUpdates = 0;
@@ -133,7 +140,7 @@ public final class SourceChargeShot {
 
     /** 0x68F130 (Idle's init), 0x6B9600 (weapon selection) and 0x670080. */
     public void resetUnlessInFlight() {
-        if (shotInFlight) return;
+        if (shotInFlight || pendingRelease) return;
         stage = 0;
         stageUpdates = 0;
         blocked = false;
@@ -143,12 +150,14 @@ public final class SourceChargeShot {
     public void clearHeldOnNonChargeSlot() {
         previousHeld = false;
         heldUpdates = 0;
+        pendingRelease = false;
     }
 
     /** 0x6B9600 ChangeWeapon clears active charge state and detach status immediately. */
     public void resetOnWeaponChange() {
         charging = false;
         shotInFlight = false;
+        pendingRelease = false;
         stage = 0;
         stageUpdates = 0;
         blocked = false;
@@ -165,6 +174,7 @@ public final class SourceChargeShot {
      * by Move's Hurt (0x6DBD90) and Knockdown (0x6DC0E0) inits. */
     public void block() {
         blocked = true;
+        pendingRelease = false;
         stage = 0;
     }
 
@@ -179,6 +189,7 @@ public final class SourceChargeShot {
     /** HurtRelease 0x6D7E70 and KnockUpRelease 0x6D8040: +0xC40 = 0 and +0xC38 = 0. */
     public void reactionRelease() {
         blocked = false;
+        pendingRelease = false;
         stage = 0;
     }
 

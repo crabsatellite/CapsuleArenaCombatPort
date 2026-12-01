@@ -34,12 +34,7 @@ public final class ArenaTagHudRenderer {
         lastDraws=SourceTagHud.bundled().draws(ArenaTagClient.view(),ArenaTagClient.modal());
         if(lastDraws.isEmpty()){completedRenderPasses++;return;}
         graphics.flush();if(observer!=null)observer.beforeDraw();
-        boolean blend=GL11.glIsEnabled(GL11.GL_BLEND),depth=GL11.glIsEnabled(GL11.GL_DEPTH_TEST),cull=GL11.glIsEnabled(GL11.GL_CULL_FACE);
-        boolean write=GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
-        int src=GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB),dst=GL11.glGetInteger(GL14.GL_BLEND_DST_RGB),srcA=GL11.glGetInteger(GL14.GL_BLEND_SRC_ALPHA),dstA=GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA);
         var shader=RenderSystem.getShader();int texture=RenderSystem.getShaderTexture(0);float[] color=RenderSystem.getShaderColor().clone();
-        int activeTexture=GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);RenderSystem.activeTexture(GL13.GL_TEXTURE0);
-        int boundTexture=GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
         var v=viewport();graphics.pose().pushPose();
         try{
             if(ArenaShaders.sourceUiShader()==null)throw new IllegalStateException("Tag UI shader unavailable");
@@ -50,7 +45,7 @@ public final class ArenaTagHudRenderer {
                 var resource=ResourceLocation.parse(d.texture());var tex=Minecraft.getInstance().getTextureManager().getTexture(resource);
                 // Negative native portrait V is meaningful. Default MC clamp
                 // would stretch the top row; native UV must repeat instead.
-                tex.bind();int wrapS=GL11.glGetTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_WRAP_S),wrapT=GL11.glGetTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_WRAP_T);
+                tex.bind();
                 try{
                     GL11.glTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_WRAP_S,GL11.GL_REPEAT);GL11.glTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_WRAP_T,GL11.GL_REPEAT);
                     RenderSystem.setShaderTexture(0,resource);var b=Tesselator.getInstance().begin(VertexFormat.Mode.QUADS,DefaultVertexFormat.POSITION_TEX_COLOR);
@@ -60,15 +55,13 @@ public final class ArenaTagHudRenderer {
                     b.addVertex(matrix,d.x()+d.width(),d.y(),0).setUv(d.u1(),d.v0()).setColor(d.argb());
                     BufferUploader.drawWithShader(b.buildOrThrow());
                 }finally{
-                    tex.bind();GL11.glTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_WRAP_S,wrapS);GL11.glTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_WRAP_T,wrapT);
+                    tex.bind();GL11.glTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_WRAP_S,org.lwjgl.opengl.GL12.GL_CLAMP_TO_EDGE);GL11.glTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_WRAP_T,org.lwjgl.opengl.GL12.GL_CLAMP_TO_EDGE);
                 }
             }
             renderedFrames++;
         }finally{
-            graphics.pose().popPose();RenderSystem.setShader(()->shader);RenderSystem.setShaderTexture(0,texture);RenderSystem.setShaderColor(color[0],color[1],color[2],color[3]);RenderSystem.blendFuncSeparate(src,dst,srcA,dstA);
-            if(blend)RenderSystem.enableBlend();else RenderSystem.disableBlend();if(depth)RenderSystem.enableDepthTest();else RenderSystem.disableDepthTest();RenderSystem.depthMask(write);
-            if(cull)RenderSystem.enableCull();else RenderSystem.disableCull();
-            RenderSystem.bindTexture(boundTexture);RenderSystem.activeTexture(activeTexture);
+            graphics.pose().popPose();RenderSystem.setShader(()->shader);RenderSystem.setShaderTexture(0,texture);RenderSystem.setShaderColor(color[0],color[1],color[2],color[3]);RenderSystem.defaultBlendFunc();
+            RenderSystem.enableBlend();RenderSystem.enableDepthTest();RenderSystem.depthMask(true);RenderSystem.enableCull();
         }
         completedRenderPasses++;
         if(observer!=null)observer.afterDraw();

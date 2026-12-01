@@ -110,19 +110,11 @@ public final class ArenaUnitHealthRenderer {
     private static void draw(List<Draw> draws) {
         var shader=ArenaShaders.sourceUiShader();
         if (shader==null) throw new IllegalStateException("source world UI shader unavailable");
-        boolean blend=GL11.glIsEnabled(GL11.GL_BLEND),depth=GL11.glIsEnabled(GL11.GL_DEPTH_TEST),
-                cull=GL11.glIsEnabled(GL11.GL_CULL_FACE),write=GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
-        int src=GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB),dst=GL11.glGetInteger(GL14.GL_BLEND_DST_RGB),
-                srcA=GL11.glGetInteger(GL14.GL_BLEND_SRC_ALPHA),dstA=GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA),
-                eq=GL11.glGetInteger(GL20.GL_BLEND_EQUATION_RGB),eqA=GL11.glGetInteger(GL20.GL_BLEND_EQUATION_ALPHA);
         var oldShader=RenderSystem.getShader(); float[] color=RenderSystem.getShaderColor().clone();
-        int texture=RenderSystem.getShaderTexture(0),active=GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE),program=GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
+        int texture=RenderSystem.getShaderTexture(0);
         var alphaUniform=shader.getUniform("AlphaRef");
         if(alphaUniform==null)throw new IllegalStateException("source world UI alpha uniform unavailable");
         float alphaRef=alphaUniform.getFloatBuffer().get(0);
-        RenderSystem.activeTexture(GL13.GL_TEXTURE0); int bound=GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
-        var atlas=Minecraft.getInstance().getTextureManager().getTexture(healthTexture()); atlas.bind();
-        int min=GL11.glGetTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_MIN_FILTER),mag=GL11.glGetTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_MAG_FILTER);
         try {
             RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();RenderSystem.blendEquation(GL14.GL_FUNC_ADD);
             RenderSystem.enableDepthTest();RenderSystem.depthMask(false);RenderSystem.disableCull();
@@ -130,6 +122,7 @@ public final class ArenaUnitHealthRenderer {
                     ArenaShaders.sourceUiShader(),com.mojang.blaze3d.vertex.DefaultVertexFormat.POSITION_TEX_COLOR));
             alphaUniform.set(8/255f);RenderSystem.setShaderTexture(0,healthTexture());
             // Explicit point-sampled MC UI adapter; source sampler parity is separate.
+            var atlas=Minecraft.getInstance().getTextureManager().getTexture(healthTexture()); atlas.bind();
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_MIN_FILTER,GL11.GL_NEAREST);
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_MAG_FILTER,GL11.GL_NEAREST);
             var buffer=Tesselator.getInstance().begin(VertexFormat.Mode.QUADS,DefaultVertexFormat.POSITION_TEX_COLOR);
@@ -142,11 +135,9 @@ public final class ArenaUnitHealthRenderer {
             }
             BufferUploader.drawWithShader(buffer.buildOrThrow());
         } finally {
-            atlas.bind();GL11.glTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_MIN_FILTER,min);GL11.glTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_MAG_FILTER,mag);
             alphaUniform.set(alphaRef);RenderSystem.setShader(()->oldShader);RenderSystem.setShaderTexture(0,texture);
-            RenderSystem.setShaderColor(color[0],color[1],color[2],color[3]);RenderSystem.blendFuncSeparate(src,dst,srcA,dstA);GL20.glBlendEquationSeparate(eq,eqA);
-            if(blend)RenderSystem.enableBlend();else RenderSystem.disableBlend();if(depth)RenderSystem.enableDepthTest();else RenderSystem.disableDepthTest();
-            RenderSystem.depthMask(write);if(cull)RenderSystem.enableCull();else RenderSystem.disableCull();RenderSystem.bindTexture(bound);RenderSystem.activeTexture(active);GL20.glUseProgram(program);
+            RenderSystem.setShaderColor(color[0],color[1],color[2],color[3]);RenderSystem.defaultBlendFunc();RenderSystem.blendEquation(GL14.GL_FUNC_ADD);
+            RenderSystem.enableBlend();RenderSystem.enableDepthTest();RenderSystem.depthMask(true);RenderSystem.enableCull();
         }
     }
 }

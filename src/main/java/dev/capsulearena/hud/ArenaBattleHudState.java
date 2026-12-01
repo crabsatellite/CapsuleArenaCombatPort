@@ -181,6 +181,18 @@ public record ArenaBattleHudState(
             if (!enabled || cooldownMax <= 0) return 0.0f;
             return Math.clamp(cooldownCurrent / (float) cooldownMax, 0.0f, 1.0f);
         }
+
+        /** Copies primary weapon slot ammo counts (0..3) while ignoring auxiliary slots such as combat items. */
+        public static void copyPrimarySlotAmmo(List<WeaponState> weapons, int[] current, int[] max) {
+            int limit = Math.min(current.length, max.length);
+            for (WeaponState weapon : weapons) {
+                int slot = weapon.slot();
+                if (slot >= 0 && slot < limit) {
+                    current[slot] = weapon.ammoCurrent();
+                    max[slot] = weapon.ammoMax();
+                }
+            }
+        }
     }
 
     public record RadarContact(

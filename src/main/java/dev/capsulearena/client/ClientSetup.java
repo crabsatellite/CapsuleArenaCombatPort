@@ -144,6 +144,10 @@ public final class ClientSetup {
     private static int lastMovementDirection;
     private static dev.capsulearena.movement.SourceJumpGaugeFrame lastJumpGaugeFrame;
     private static boolean lastJumpDisplayAvailable;
+    private static int lastCombatControlSyncTick = Integer.MIN_VALUE;
+    private static int lastCombatControlEntityId = -1;
+    private static double lastSentCamPosX, lastSentCamPosY, lastSentCamPosZ;
+    private static float lastSentCamDirX, lastSentCamDirY, lastSentCamDirZ;
     private static net.minecraft.client.player.LocalPlayer pilotInputPlayer;
     private static UnitEntity pilotInputOwner;
     private static long pilotInputEpoch;
@@ -172,6 +176,8 @@ public final class ClientSetup {
         lastJumpGaugeFrame=null;
         lastJumpDisplayAvailable=false;
         lastMovementInputEmission=null;
+        lastCombatControlSyncTick = Integer.MIN_VALUE;
+        lastCombatControlEntityId = -1;
     }
 
     /** Do not release physical keys or lose a raw scope edge already accepted
@@ -724,45 +730,70 @@ public final class ClientSetup {
                 if (primaryAttackPressed && machine.getLocalMeleeStart() == null) {
                     dev.capsulearena.client.renderer.UnitMeshRenderer.predictLocalPrimaryAttack(
                             machine, primaryAttackSlot);
+                } else if (!primaryAttackHeld && lastPrimaryAttackHeld && !primaryAimSuppressed) {
+                    dev.capsulearena.client.renderer.UnitMeshRenderer.predictLocalChargeRelease(
+                            machine, primaryAttackSlot);
                 }
             }
             // Actual render-camera axes, including pitch/roll. Never reconstruct
             // a custom Funnel spread plane from its actor or from forward alone.
             var cameraRight = new org.joml.Vector3f(1,0,0).rotate(aimCamera.rotation());
             var cameraUp = new org.joml.Vector3f(0,1,0).rotate(aimCamera.rotation());
+            boolean cameraMoved = !hasCameraRay || machine.getId() != lastCombatControlEntityId
+                    || Math.abs(cameraPosition.x - lastSentCamPosX) > 0.01
+                    || Math.abs(cameraPosition.y - lastSentCamPosY) > 0.01
+                    || Math.abs(cameraPosition.z - lastSentCamPosZ) > 0.01
+                    || (cameraDirection.x() * lastSentCamDirX + cameraDirection.y() * lastSentCamDirY
+                    + cameraDirection.z() * lastSentCamDirZ) < 0.9999f;
+            boolean activeCombatAim = machine.getSyncedAttackFsmState() != dev.capsulearena.combat.AttackState.IDLE
+                    || sniperHeld || guardHeld || autoLockHeld || muzzleSnapshot != null;
             if (pilotChanged || hasCameraRay || combatControlChanged || primaryAttackHeld) {
-                // Vanilla processes hotbar keys after its usual carried-item
-                // sync. Flush through the same sender before the fire frame.
-                if (mc.gameMode != null) {
-                    ((dev.capsulearena.mixin.CarriedItemSynchronizer) mc.gameMode).capsulearena$flushCarriedItem();
+                boolean transmitCombatControl = pilotChanged || combatControlChanged || primaryAttackHeld
+                        || activeCombatAim || cameraMoved || (machine.tickCount - lastCombatControlSyncTick >= 20);
+                if (transmitCombatControl) {
+                    // Vanilla processes hotbar keys after its usual carried-item
+                    // sync. Flush through the same sender before the fire frame.
+                    if (mc.gameMode != null) {
+                        ((dev.capsulearena.mixin.CarriedItemSynchronizer) mc.gameMode).capsulearena$flushCarriedItem();
+                    }
+                    PacketDistributor.sendToServer(
+                            new CombatControlInputPayload(
+                                    guardHeld, sniperHeld,
+                                    primaryAttackHeld, primaryAttackPressed,
+                                    primaryAttackSlot,
+                                    muzzleSnapshot != null,
+                                    machine.getId(),machine.getUnitId(),machine.getSourceHardpointAmmoIdentity(primaryAttackSlot),
+                                    (float) muzzleOffset.x, (float) muzzleOffset.y,
+                                    (float) muzzleOffset.z,
+                                    hasCameraRay,
+                                    cameraPosition.x, cameraPosition.y, cameraPosition.z,
+                                    cameraDirection.x(), cameraDirection.y(), cameraDirection.z(),
+                                    mc.gameRenderer.getDepthFar(),
+                                    muzzleSnapshot != null && muzzleSnapshot.hasDirection(),
+                                    muzzleSnapshot != null ? (float)muzzleSnapshot.dx() : 0,
+                                    muzzleSnapshot != null ? (float)muzzleSnapshot.dy() : 0,
+                                    muzzleSnapshot != null ? (float)muzzleSnapshot.dz() : 0,
+                                    muzzleSnapshot != null && muzzleSnapshot.hasSecondary(),
+                                    muzzleSnapshot != null ? (float)muzzleSnapshot.ux() : 0,
+                                    muzzleSnapshot != null ? (float)muzzleSnapshot.uy() : 0,
+                                    muzzleSnapshot != null ? (float)muzzleSnapshot.uz() : 0,
+                                    MechVfx.getWeaponMembers(machine,primaryAttackSlot),hasCameraRay,
+                                    cameraRight.x(),cameraRight.y(),cameraRight.z(),cameraUp.x(),cameraUp.y(),cameraUp.z(),MechVfx.hasFreshWeaponSamples(machine)));
+                    lastCombatControlSyncTick = machine.tickCount;
+                    lastCombatControlEntityId = machine.getId();
+                    if (hasCameraRay) {
+                        lastSentCamPosX = cameraPosition.x;
+                        lastSentCamPosY = cameraPosition.y;
+                        lastSentCamPosZ = cameraPosition.z;
+                        lastSentCamDirX = cameraDirection.x();
+                        lastSentCamDirY = cameraDirection.y();
+                        lastSentCamDirZ = cameraDirection.z();
+                    }
+                    lastGuardHeld = guardHeld;
+                    lastSniperHeld = sniperHeld;
+                    lastPrimaryAttackHeld = primaryAttackHeld;
+                    lastPrimaryAttackSlot = primaryAttackSlot;
                 }
-                PacketDistributor.sendToServer(
-                        new CombatControlInputPayload(
-                                guardHeld, sniperHeld,
-                                primaryAttackHeld, primaryAttackPressed,
-                                primaryAttackSlot,
-                                muzzleSnapshot != null,
-                                machine.getId(),machine.getUnitId(),machine.getSourceHardpointAmmoIdentity(primaryAttackSlot),
-                                (float) muzzleOffset.x, (float) muzzleOffset.y,
-                                (float) muzzleOffset.z,
-                                hasCameraRay,
-                                cameraPosition.x, cameraPosition.y, cameraPosition.z,
-                                cameraDirection.x(), cameraDirection.y(), cameraDirection.z(),
-                                mc.gameRenderer.getDepthFar(),
-                                muzzleSnapshot != null && muzzleSnapshot.hasDirection(),
-                                muzzleSnapshot != null ? (float)muzzleSnapshot.dx() : 0,
-                                muzzleSnapshot != null ? (float)muzzleSnapshot.dy() : 0,
-                                muzzleSnapshot != null ? (float)muzzleSnapshot.dz() : 0,
-                                muzzleSnapshot != null && muzzleSnapshot.hasSecondary(),
-                                muzzleSnapshot != null ? (float)muzzleSnapshot.ux() : 0,
-                                muzzleSnapshot != null ? (float)muzzleSnapshot.uy() : 0,
-                                muzzleSnapshot != null ? (float)muzzleSnapshot.uz() : 0,
-                                MechVfx.getWeaponMembers(machine,primaryAttackSlot),hasCameraRay,
-                                cameraRight.x(),cameraRight.y(),cameraRight.z(),cameraUp.x(),cameraUp.y(),cameraUp.z(),MechVfx.hasFreshWeaponSamples(machine)));
-                lastGuardHeld = guardHeld;
-                lastSniperHeld = sniperHeld;
-                lastPrimaryAttackHeld = primaryAttackHeld;
-                lastPrimaryAttackSlot = primaryAttackSlot;
             }
             dev.capsulearena.client.camera.ArenaSniperKeyInput.flush(machine);
             if (pilotChanged) pendingPilotInputSnapshot = new PilotInputSnapshot(machine.getId(),

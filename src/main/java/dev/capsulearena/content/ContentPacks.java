@@ -555,7 +555,7 @@ public final class ContentPacks {
     public static void warmInBackground() {
         var content = get(); var directory = cacheDirectory();
         if (content == null || directory == null || content.clips().isEmpty() && content.models().isEmpty()) return;
-        if (Boolean.getBoolean("capsulearena.tests.enabled") && !Boolean.getBoolean("capsulearena.content.warmTests")) return;
+        if ((Boolean.getBoolean("capsulearena.tests.enabled") || Boolean.getBoolean("neoforge.gameTestServer")) && !Boolean.getBoolean("capsulearena.content.warmTests")) return;
         synchronized (ContentPacks.class) { if (warming) return; warming = true; }
         var thread = new Thread(() -> warm(content, directory), "capsulearena-content-warmup");
         thread.setDaemon(true); thread.setPriority(Thread.MIN_PRIORITY); thread.start();

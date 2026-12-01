@@ -439,6 +439,13 @@ public class AttackFSM {
     private int meleeContinuationSourceUpdatesRemaining;
     private boolean meleeMessage2Latched;
     private boolean meleeRawHandleArmed;
+    private int pendingMeleeComboCommandSlot = -1;
+    private int pendingMeleeComboCommandTick = Integer.MIN_VALUE;
+
+    public boolean isMeleeComboCancelWindowOpen() {
+        return currentState == AttackState.MELEE_ATTACK
+                && (meleeContinuationSourceUpdatesRemaining > 0 || meleeMessage2Latched);
+    }
     private List<String> activeScriptAnimationTokens = List.of();
     private int activeScriptAnimationIndex = -1;
     private int activeScriptAnimationTicksRemaining;
@@ -1007,7 +1014,10 @@ public class AttackFSM {
         var receiptOwner=ownerAxisMotionCursor;
         int receiptSlot=activeSlot;
         WeaponSlot slot = weaponSlots[activeSlot];
-            boolean currentInput = pendingAttackSlot == activeSlot && attackMatchesSelection(activeSlot);
+            boolean bufferedComboCommand = pendingMeleeComboCommandSlot == activeSlot
+                    && currentTick - pendingMeleeComboCommandTick <= 2;
+            boolean currentInput = (pendingAttackCommandSlot == activeSlot || bufferedComboCommand)
+                    && attackMatchesSelection(activeSlot);
             boolean changedPendingWeapon = pendingWeaponSelection >= 0
                     && pendingWeaponSelection != activeSlot;
             var decision = decideMeleeReceipt(
@@ -1039,6 +1049,7 @@ public class AttackFSM {
             if (decision.continueNow()) {
                 pendingAttackSlot = -1;
                 pendingAttackCommandSlot = -1;
+                pendingMeleeComboCommandSlot = -1;
                 startMeleeContinuation(currentTick);
                 slot = weaponSlots[activeSlot];
                 // An unresolved next action has no admitted raw clock. Do not
@@ -1241,7 +1252,9 @@ public class AttackFSM {
                 // Dropping every non-idle request made source sheath/MCA
                 // impossible. A wind-up is still not freely cancellable.
                 if (SourceWeaponSelection.canSheathMelee(currentState,
-                        meleeContinuationSourceUpdatesRemaining))
+                        meleeContinuationSourceUpdatesRemaining)
+                        || (currentState == AttackState.RANGE_ATTACK && sourceRangeMovementOpen
+                        && SourceWeaponSelection.admitsDestination(destination)))
                     doEnterState(AttackState.IDLE, currentTick);
                 boolean waiting = currentState == AttackState.MELEE_ATTACK
                         || currentState == AttackState.RANGE_ATTACK
@@ -1334,7 +1347,20 @@ public class AttackFSM {
             } else if (currentState == AttackState.LOCK_ON || currentState == AttackState.MELEE_TRACKING) {
                 // MeleeTrackingUpdate 0x697600 never calls the attack head: it reads the
                 // press only for its own end test, so any other press is lost.
+            } else if (currentState == AttackState.MELEE_ATTACK && requestedSlot == activeSlot) {
+                boolean bufferedComboCommand = pendingMeleeComboCommandSlot == requestedSlot
+                        && currentTick - pendingMeleeComboCommandTick <= 2;
+                if (command || bufferedComboCommand) {
+                    if (isMeleeContinuationRequest(requestedSlot)) {
+                        pendingMeleeComboCommandSlot = -1;
+                        startMeleeContinuation(currentTick);
+                    } else {
+                        pendingMeleeComboCommandSlot = requestedSlot;
+                        pendingMeleeComboCommandTick = currentTick;
+                    }
+                }
             } else if (isMeleeContinuationRequest(requestedSlot)) {
+                pendingMeleeComboCommandSlot = -1;
                 startMeleeContinuation(currentTick);
             } else if (currentState == AttackState.IDLE && !command && !heldKeyIssuesCommand(requestedSlot)) {
                 // 0x6BA6D0: Idle calls the head for a held key only when the weapon's hit type is 2.
@@ -1421,6 +1447,7 @@ public class AttackFSM {
         pendingAttackSlot = -1;
         pendingAttackCommandSlot = -1;
         pendingAttackRequiresSelection = false;
+        pendingMeleeComboCommandSlot = -1;
     }
 
     /**
@@ -1437,6 +1464,10 @@ public class AttackFSM {
         pendingAttackSlot = slot;
         pendingAttackCommandSlot = slot;
         pendingAttackRequiresSelection = false;
+        if (currentState == AttackState.MELEE_ATTACK && slot == activeSlot) {
+            pendingMeleeComboCommandSlot = slot;
+            pendingMeleeComboCommandTick = owner != null ? owner.tickCount : 0;
+        }
     }
 
     /** The attack key held down (0x672FD0 {@code +0xDCE}) without a new press. Idle turns it into a
@@ -1932,6 +1963,7 @@ public class AttackFSM {
         if(nextState==AttackState.RANGE_ATTACK)sourceRangeMovementOpen=false;
         var outgoingRawCursor=ownerAxisMotionCursor;
         if (!retainMeleeRawPlayback) ownerAxisMotionCursor = null;
+        pendingMeleeComboCommandSlot = -1;
         rushActionSourceUpdate=-1;
         rangedPreparationSourceUpdate=-1;
         activeSourceActionOverride = null;

@@ -79,34 +79,26 @@ public final class ArenaLeaderMarkerRenderer {
     }
     private static void draw(Matrix4f modelView,List<Draw> draws){
         if(ArenaShaders.sourceUiShader()==null)throw new IllegalStateException("Leader display shader unavailable");
-        boolean blend=GL11.glIsEnabled(GL11.GL_BLEND),depth=GL11.glIsEnabled(GL11.GL_DEPTH_TEST),cull=GL11.glIsEnabled(GL11.GL_CULL_FACE),write=GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
-        int src=GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB),dst=GL11.glGetInteger(GL14.GL_BLEND_DST_RGB),srcA=GL11.glGetInteger(GL14.GL_BLEND_SRC_ALPHA),dstA=GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA),eq=GL11.glGetInteger(GL20.GL_BLEND_EQUATION_RGB),eqA=GL11.glGetInteger(GL20.GL_BLEND_EQUATION_ALPHA);
         var shader=RenderSystem.getShader();int texture=RenderSystem.getShaderTexture(0);float[] color=RenderSystem.getShaderColor().clone();
         var displayShader=ArenaShaders.sourceUiShader();float oldAlphaRef=Objects.requireNonNull(displayShader.getUniform("AlphaRef")).getFloatBuffer().get(0);
-        int program=GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
-        int active=GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);RenderSystem.activeTexture(GL13.GL_TEXTURE0);int bound=GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
         try{
             RenderSystem.enableDepthTest();RenderSystem.depthMask(false);RenderSystem.disableCull();RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();GL20.glBlendEquationSeparate(GL14.GL_FUNC_ADD,GL14.GL_FUNC_ADD);
             RenderSystem.setShaderColor(1,1,1,1);displayShader.safeGetUniform("AlphaRef").set(8/255f);
             RenderSystem.setShader(()->dev.capsulearena.client.compat.ShaderPackCompat.world(ArenaShaders.sourceUiShader(),DefaultVertexFormat.POSITION_TEX_COLOR));
             for(var d:draws){
                 var q=d.quad();var resource=ResourceLocation.parse(q.texture());var tex=Minecraft.getInstance().getTextureManager().getTexture(resource);tex.bind();
-                int min=GL11.glGetTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_MIN_FILTER),mag=GL11.glGetTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_MAG_FILTER);
-                try{
-                    // Explicit MC point-sampler bridge; native texture sampler OPEN.
-                    GL11.glTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_MIN_FILTER,GL11.GL_NEAREST);GL11.glTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_MAG_FILTER,GL11.GL_NEAREST);
-                    RenderSystem.setShaderTexture(0,resource);var b=Tesselator.getInstance().begin(VertexFormat.Mode.QUADS,DefaultVertexFormat.POSITION_TEX_COLOR);
-                    // World pass already has the camera ModelViewMat in shader
-                    // state. Applying event's matrix here would rotate twice.
-                    for(int i=0;i<4;i++){Point p=q.corners().get(i);b.addVertex((float)p.x(),(float)p.y(),(float)p.z()).setUv(i<2?q.u0():q.u1(),i==0 || i==3?q.v0():q.v1()).setColor(q.argb());}
-                    BufferUploader.drawWithShader(b.buildOrThrow());
-                }finally{tex.bind();GL11.glTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_MIN_FILTER,min);GL11.glTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_MAG_FILTER,mag);}
+                // Explicit MC point-sampler bridge; native texture sampler OPEN.
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_MIN_FILTER,GL11.GL_NEAREST);GL11.glTexParameteri(GL11.GL_TEXTURE_2D,GL11.GL_TEXTURE_MAG_FILTER,GL11.GL_NEAREST);
+                RenderSystem.setShaderTexture(0,resource);var b=Tesselator.getInstance().begin(VertexFormat.Mode.QUADS,DefaultVertexFormat.POSITION_TEX_COLOR);
+                // World pass already has the camera ModelViewMat in shader
+                // state. Applying event's matrix here would rotate twice.
+                for(int i=0;i<4;i++){Point p=q.corners().get(i);b.addVertex((float)p.x(),(float)p.y(),(float)p.z()).setUv(i<2?q.u0():q.u1(),i==0 || i==3?q.v0():q.v1()).setColor(q.argb());}
+                BufferUploader.drawWithShader(b.buildOrThrow());
             }
         }finally{
             displayShader.safeGetUniform("AlphaRef").set(oldAlphaRef);
-            RenderSystem.setShader(()->shader);RenderSystem.setShaderTexture(0,texture);RenderSystem.setShaderColor(color[0],color[1],color[2],color[3]);RenderSystem.blendFuncSeparate(src,dst,srcA,dstA);GL20.glBlendEquationSeparate(eq,eqA);
-            if(blend)RenderSystem.enableBlend();else RenderSystem.disableBlend();if(depth)RenderSystem.enableDepthTest();else RenderSystem.disableDepthTest();RenderSystem.depthMask(write);if(cull)RenderSystem.enableCull();else RenderSystem.disableCull();RenderSystem.bindTexture(bound);RenderSystem.activeTexture(active);
-            GL20.glUseProgram(program);
+            RenderSystem.setShader(()->shader);RenderSystem.setShaderTexture(0,texture);RenderSystem.setShaderColor(color[0],color[1],color[2],color[3]);RenderSystem.defaultBlendFunc();GL20.glBlendEquationSeparate(GL14.GL_FUNC_ADD,GL14.GL_FUNC_ADD);
+            RenderSystem.enableBlend();RenderSystem.enableDepthTest();RenderSystem.depthMask(true);RenderSystem.enableCull();
         }
     }
 }

@@ -18,6 +18,7 @@ import java.util.List;
 public final class SourcePilotKeyTransitions {
     public static final int DASH_LEFT = 1 << 4;
     public static final int DASH_RIGHT = 1 << 5;
+    public static final int JUMP = 1 << 6;
 
     private record Event(int mask, boolean pressed, long nanos) {}
 
@@ -27,7 +28,10 @@ public final class SourcePilotKeyTransitions {
             int pressed1, int held1,
             int pressed2, int held2,
             boolean quickLeftEdge,
-            boolean quickRightEdge) {}
+            boolean quickRightEdge,
+            boolean jumpPressedInTick,
+            boolean jumpReleasedInTick,
+            boolean jumpPressedAfterReleaseInTick) {}
 
     private static final List<Event> EVENTS = new ArrayList<>(16);
     private static long tickWindowStartNanos = System.nanoTime();
@@ -63,7 +67,7 @@ public final class SourcePilotKeyTransitions {
             tickWindowStartNanos = System.nanoTime();
             hasWindowStartState = true;
             return new Substeps(false, 0, currentMask & 0x0F, 0, currentMask & 0x0F,
-                    0, currentMask & 0x0F, false, false);
+                    0, currentMask & 0x0F, false, false, false, false, false);
         }
 
         long now = System.nanoTime();
@@ -71,6 +75,10 @@ public final class SourcePilotKeyTransitions {
         boolean anyDirectional = false;
         boolean quickLeftEdge = false;
         boolean quickRightEdge = false;
+        boolean jumpPressedInTick = false;
+        boolean jumpReleasedInTick = false;
+        boolean jumpPressedAfterReleaseInTick = false;
+        boolean jumpWasReleasedOrUp = (knownHeldAtWindowStart & JUMP) == 0;
 
         int[] substepPressed = new int[3];
         int[] substepReleased = new int[3];
@@ -86,6 +94,17 @@ public final class SourcePilotKeyTransitions {
             }
             if (e.pressed && (e.mask & DASH_LEFT) != 0) quickLeftEdge = true;
             if (e.pressed && (e.mask & DASH_RIGHT) != 0) quickRightEdge = true;
+            if ((e.mask & JUMP) != 0) {
+                if (e.pressed) {
+                    jumpPressedInTick = true;
+                    if (jumpWasReleasedOrUp) {
+                        jumpPressedAfterReleaseInTick = true;
+                    }
+                } else {
+                    jumpReleasedInTick = true;
+                    jumpWasReleasedOrUp = true;
+                }
+            }
             double fraction = Math.max(0.0, Math.min(0.999, (double) (e.nanos - tickWindowStartNanos) / (double) span));
             int bucket = Math.min(2, Math.max(0, (int) (fraction * 3.0)));
             if (e.pressed) {
@@ -132,7 +151,8 @@ public final class SourcePilotKeyTransitions {
                 pressedOut[0], heldOut[0],
                 pressedOut[1], heldOut[1],
                 pressedOut[2], heldOut[2],
-                quickLeftEdge, quickRightEdge);
+                quickLeftEdge, quickRightEdge,
+                jumpPressedInTick, jumpReleasedInTick, jumpPressedAfterReleaseInTick);
     }
 
     private static int currentPhysicalMask(Minecraft mc) {
@@ -144,6 +164,7 @@ public final class SourcePilotKeyTransitions {
         if (mc.options.keyLeft.isDown()) mask |= SourceDirectionalInput.LEFT;
         if (mc.options.keyDrop.isDown()) mask |= DASH_LEFT;
         if (mc.options.keyInventory.isDown()) mask |= DASH_RIGHT;
+        if (mc.options.keyJump.isDown()) mask |= JUMP;
         return mask;
     }
 
@@ -155,6 +176,7 @@ public final class SourcePilotKeyTransitions {
         if (mc.options.keyLeft.matches(key, scan)) mask |= SourceDirectionalInput.LEFT;
         if (mc.options.keyDrop.matches(key, scan)) mask |= DASH_LEFT;
         if (mc.options.keyInventory.matches(key, scan)) mask |= DASH_RIGHT;
+        if (mc.options.keyJump.matches(key, scan)) mask |= JUMP;
         return mask;
     }
 }
