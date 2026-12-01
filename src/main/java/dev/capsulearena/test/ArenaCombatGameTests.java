@@ -26529,4 +26529,90 @@ public final class ArenaCombatGameTests {
             helper.succeed();
         });
     }
+
+    @GameTest(template = EMPTY_TEMPLATE, batch = "arenaWave0148", timeoutTicks = 60)
+    public static void wave0148_qe_mid_boost_opposed_keys_and_wall_graze_preserve_momentum(GameTestHelper helper) {
+        var owner = spawn(helper, new BlockPos(4, 2, 4), "10001");
+        owner.setNoAi(true);
+        var pilot = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        assertTrue(pilot.startRiding(owner, true), "fixture owns mounted pilot");
+        owner.setYRot(0.0f);
+        owner.getBoostSystem().setBoostGauge(100.0f);
+
+        owner.queueNetworkMovementControlInput(new dev.capsulearena.network.MovementControlInputPayload(
+                false, false, false, false, false, 2, 1,
+                dev.capsulearena.movement.SourceJumpGaugeFrame.unavailable(1),
+                dev.capsulearena.movement.OrdinaryJumpDisplaySnapshot.unavailable()));
+        advanceOwnTick(owner);
+        advanceOwnTick(owner);
+        assertTrue(owner.getFirstSourceMovementInputSnapshot().dashDirection == 2,
+                "first direction must collapse to held direction on subsequent ticks; got="
+                        + owner.getFirstSourceMovementInputSnapshot().dashDirection);
+
+        var boost = InputState.fromSourceDirection(1, false, true, false, false, false);
+        for (int i = 0; i < 6; i++) {
+            owner.getMovementFSM().tick(boost, boost, 100.0f);
+        }
+        assertTrue(owner.getMovementFSM().getCurrentState() == MovementState.BOOST_DASH,
+                "expected BOOST_DASH state");
+        owner.getMovementFSM().tick(InputState.fromSourceDirection(4, false, false, true, false, false),
+                boost, 95.0f);
+        assertTrue(owner.getMovementFSM().getCurrentState() == MovementState.BOOST_DASH,
+                "Q/E side-thrust command during boost must not abort BOOST_DASH");
+
+        helper.setBlock(new BlockPos(4, 2, 6), net.minecraft.world.level.block.Blocks.STONE);
+        helper.setBlock(new BlockPos(4, 3, 6), net.minecraft.world.level.block.Blocks.STONE);
+        owner.setPos(owner.getX(), owner.getY(), owner.getZ() + 1.0);
+        owner.getMovementFSM().tick(boost, boost, 90.0f);
+        Vec3 preTravelVel = owner.getMovementFSM().getVelocity();
+        assertTrue(preTravelVel.z > 0.05, "expected positive Z velocity before graze");
+        owner.setDeltaMovement(0.0, 0.0, preTravelVel.z);
+        owner.travel(Vec3.ZERO);
+        assertTrue(owner.getMovementFSM().getVelocity().z > 0.05,
+                "horizontal block graze must preserve MoveFSM Z inertia; got=" + owner.getMovementFSM().getVelocity().z);
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY_TEMPLATE, batch = "arenaWave0148", timeoutTicks = 40)
+    public static void wave0148_ground_ms_dive_ineligible_and_air_boost_skips_end(GameTestHelper helper) {
+        var groundMs = spawn(helper, new BlockPos(4, 2, 4), "10001");
+        assertTrue(!groundMs.isSourceDiveEligible(),
+                "ordinary ground MS 10001 must not be dive-eligible under 0x0067C480");
+        var maUnit = spawn(helper, new BlockPos(6, 2, 4), "10043");
+        assertTrue(maUnit.isSourceDiveEligible(),
+                "MA form-index-1 unit 10043 must remain dive-eligible");
+
+        groundMs.setNoAi(true);
+        var pilot = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        assertTrue(pilot.startRiding(groundMs, true), "air boost fixture owns mounted pilot");
+        groundMs.setOnGround(false);
+        groundMs.setNoGravity(true);
+        groundMs.setPos(groundMs.getX(), groundMs.getY() + 6.0, groundMs.getZ());
+        groundMs.setNetworkMovementControlInputs(true, false, true, false, false, 1);
+        groundMs.getBoostSystem().setBoostGauge(100.0f);
+        var boost = InputState.fromSourceDirection(1, false, true, false, false, false);
+        for (int i = 0; i < 6; i++) {
+            groundMs.getMovementFSM().tickSubsteps(boost, boost, boost, 100.0f, null);
+        }
+        assertTrue(groundMs.getMovementFSM().getCurrentState() == MovementState.BOOST_DASH,
+                "airborne boost setup expected BOOST_DASH");
+        var idle = InputState.fromSourceDirection(0, false, false, false, false, false);
+        groundMs.getMovementFSM().beginMinecraftTick(idle, idle, 90.0f);
+        try {
+            groundMs.getMovementFSM().advanceSourceStep(0, idle);
+            groundMs.getMovementFSM().advanceSourceStep(1, idle);
+            assertTrue(groundMs.getMovementFSM().isBoostEndNoNewAnimation(),
+                    "releasing boost mid-air must enter no-new-animation boost-end (jump_48==YES); got state="
+                            + groundMs.getMovementFSM().getCurrentState()
+                            + " membership=" + groundMs.getMovementFSM().getBoostEndJump48Membership());
+            groundMs.getMovementFSM().advanceSourceStep(2, idle);
+            assertTrue(groundMs.getMovementFSM().getCurrentState() == MovementState.WAIT,
+                    "no-new-animation air boost-end must hand straight to WAIT; got="
+                            + groundMs.getMovementFSM().getCurrentState());
+            groundMs.getMovementFSM().endMinecraftTick();
+        } finally {
+            groundMs.getMovementFSM().abortMinecraftTick();
+        }
+        helper.succeed();
+    }
 }

@@ -582,6 +582,7 @@ public final class ArenaBareMetalBatchSession {
         if(ArenaCombatParityClientTest.handles(scenario))ArenaCombatParityClientTest.resetForBatch(scenario);
         if(ArenaWave0146ClientScenario.handles(scenario))ArenaWave0146ClientScenario.resetForBatch(scenario);
         if(ArenaWave0147ClientScenario.handles(scenario))ArenaWave0147ClientScenario.resetForBatch(scenario);
+        if(ArenaWave0148ClientScenario.handles(scenario))ArenaWave0148ClientScenario.resetForBatch(scenario);
         ArenaActorPacketClientTrace.begin(scenario);
         if(scenario.equals(ArenaFloorAnchorClientTest.SCENARIO))ArenaFloorAnchorClientTest.resetForBatch();
         if(scenario.equals(ArenaCreativeMechPlacementClientTest.SCENARIO))ArenaCreativeMechPlacementClientTest.resetForBatch();
@@ -785,6 +786,7 @@ public final class ArenaBareMetalBatchSession {
         if(ArenaCombatParityClientTest.handles(scenario))return ArenaCombatParityClientTest.tick();
         if(ArenaWave0146ClientScenario.handles(scenario))return ArenaWave0146ClientScenario.tick();
         if(ArenaWave0147ClientScenario.handles(scenario))return ArenaWave0147ClientScenario.tick();
+        if(ArenaWave0148ClientScenario.handles(scenario))return ArenaWave0148ClientScenario.tick();
         if (ArenaDestructionClientTest.handles(scenario)) return ArenaDestructionClientTest.tick();
         if (dev.capsulearena.showcase.ArenaShowcaseDirector.handles(scenario)) return dev.capsulearena.showcase.ArenaShowcaseDirector.tick(scenario);
         if (ArenaDeliveryClientTest.handles(scenario)) return ArenaDeliveryClientTest.tick();

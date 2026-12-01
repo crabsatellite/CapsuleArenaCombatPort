@@ -574,6 +574,7 @@ public final class ClientSetup {
         dev.capsulearena.client.render.SourceTerrainDecalRuntime.clear();
         ArenaTagClient.reset();
         ArenaGridClient.reset();
+        dev.capsulearena.client.input.SourcePilotKeyTransitions.clear();
         dev.capsulearena.client.hud.ArenaRoomClient.reset();
         synchronizePilotInputOwner(null, null);
         if (savedCameraType != null) {
@@ -680,6 +681,8 @@ public final class ClientSetup {
                     mc.player.getInventory().selected, machine.getWeaponSlot(), machine.getSyncedAttackFsmState());
             machine.setOriginalCombatControlInputs(
                     guardHeld, sniperHeld, primaryAttackHeld, primaryAttackSlot);
+            machine.onClientCombatButtonBoostDemotion(
+                    primaryAttackSlot, primaryAttackPressed, primaryAttackHeld, primaryAimSuppressed);
             // The renderer resolves the literal 0011.gdt node against the live
             // ANI pose.  Send a relative offset so the server can apply it to
             // the current entity position when the projectile release frame arrives.
@@ -753,7 +756,7 @@ public final class ClientSetup {
             var jumpGaugeFrame=movementFrame.jumpGauge();
             if (pilotChanged || lastJumpGaugeFrame == null || movementInput.jumpEdge || movementInput.jump != lastJumpHeld
                     || movementInput.boost != lastBoostHeld
-                    || movementInput.dash != lastDashHeld
+                    || firstMovementInput.dash != lastDashHeld
                     || diveHeld != lastDiveHeld
                     || movementInput.dashDirection != lastMovementDirection
                     || firstMovementInput.dashDirection != movementInput.dashDirection
@@ -761,7 +764,7 @@ public final class ClientSetup {
                     ||lastJumpDisplayAvailable) {
                 var movementPayload=new MovementControlInputPayload(
                         movementInput.jump, movementInput.jumpEdge, movementInput.boost,
-                        movementInput.dash, diveHeld, movementInput.dashDirection,
+                        firstMovementInput.dash, diveHeld, movementInput.dashDirection,
                         firstMovementInput.dashDirection,jumpGaugeFrame,movementFrame.jumpDisplay());
                 PacketDistributor.sendToServer(movementPayload);
                 if(Boolean.getBoolean(ArenaRuntimeTests.ENABLED_PROP))
@@ -769,7 +772,7 @@ public final class ClientSetup {
                             movementFrame.gameTick(),machine.getClientSourceDiveLatched(),movementPayload);
                 lastJumpHeld = movementInput.jump;
                 lastBoostHeld = movementInput.boost;
-                lastDashHeld = movementInput.dash;
+                lastDashHeld = firstMovementInput.dash;
                 lastDiveHeld = diveHeld;
                 lastMovementDirection = movementInput.dashDirection;
                 lastJumpGaugeFrame=jumpGaugeFrame;
@@ -789,6 +792,7 @@ public final class ClientSetup {
                 savedCameraType = null;
             }
             resetPilotInputHistory();
+            dev.capsulearena.client.input.SourcePilotKeyTransitions.clear();
         }
     }
 

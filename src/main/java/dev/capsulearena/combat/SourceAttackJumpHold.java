@@ -64,7 +64,7 @@ public final class SourceAttackJumpHold {
 
     private static boolean exitReleases(AttackState previous, AttackState next) {
         return switch (previous) {
-            case RANGE_ATTACK, MELEE_TRACKING, SNIPER_ATTACK, GUARD_END,
+            case RANGE_ATTACK, MELEE_TRACKING, GUARD_END,
                  SPECIAL_MELEE_ATTACK, SPECIAL_MELEE_COMBO, SPECIAL_RANGED_ATTACK, SPECIAL_RANGED_COMBO,
                  SPECIAL_MAP_WEAPON_ATTACK, SPECIAL_MAP_WEAPON_COMBO, SPECIAL_RUSH_ATTACK, SPECIAL_RUSH_COMBO -> true;
             case LOCK_ON -> next != AttackState.MELEE_TRACKING;

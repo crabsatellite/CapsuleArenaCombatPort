@@ -1833,8 +1833,15 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
                                 projection == null ? modelOpacity : liveMaterial.diffuse().a(),
                                 emission, light, overlay, nodePolicy);
                 if (!handledByShaderPackBlend) {
-                    if(!paired)ArenaVertexEmitter.emitGroup(bufferSource.getBuffer(groupRenderType), pose, group, worldTM,
-                            projection==null?group.color:projection.color(),projection==null?modelOpacity:1f,light,overlay);
+                    if(!paired) {
+                        if (groupRenderType.mode() == com.mojang.blaze3d.vertex.VertexFormat.Mode.TRIANGLES) {
+                            ArenaVertexEmitter.emitTriangleGroup(bufferSource.getBuffer(groupRenderType), pose, group, worldTM,
+                                    projection==null?group.color:projection.color(),projection==null?modelOpacity:1f,light,overlay);
+                        } else {
+                            ArenaVertexEmitter.emitGroup(bufferSource.getBuffer(groupRenderType), pose, group, worldTM,
+                                    projection==null?group.color:projection.color(),projection==null?modelOpacity:1f,light,overlay);
+                        }
+                    }
                     if (shaderPackEmission && projection != null) {
                         int emissionColor = SourceModelMaterialAlpha.pack(emission.r(), emission.g(), emission.b(),
                                 liveMaterial.diffuse().a());
@@ -2979,8 +2986,10 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
         if (slot == null || definition.getSourceMovementProfile() == null) return 1.0f;
         String action = slot.getId();
         if (action.startsWith("run_")) {
-            return SourceMovementAnimationRate.runRateFromMinecraftSpeed(
-                    entity.getMovementFSM().getVelocity().horizontalDistance());
+            double horizontalSpeed = entity.isControlledByLocalInstance()
+                    ? entity.getMovementFSM().getVelocity().horizontalDistance()
+                    : Math.hypot(entity.getX() - entity.xo, entity.getZ() - entity.zo);
+            return SourceMovementAnimationRate.runRateFromMinecraftSpeed(horizontalSpeed);
         }
         float motiveRate = entity.getSourceMovementMotionRate();
         float additiveBonus = entity.getSourceMovementAnimationRateBonus();

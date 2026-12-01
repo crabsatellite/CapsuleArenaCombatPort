@@ -113,7 +113,6 @@ public final class ArenaVertexEmitter {
         emitGroup(vc, pose, group, worldTM, packedColor, 1.0f, light, overlay);
     }
 
-    /** Emit one group while multiplying the source material alpha. */
     public static void emitGroup(VertexConsumer vc,
                                  PoseStack.Pose pose,
                                  BakedArenaModel.BakedMeshGroup group,
@@ -122,6 +121,30 @@ public final class ArenaVertexEmitter {
                                  float alphaMultiplier,
                                  int light,
                                  int overlay) {
+        emitGroup(vc, pose, group, worldTM, packedColor, alphaMultiplier, light, overlay, true);
+    }
+
+    /** Emit one group as native 3-vertex triangles (for VertexFormat.Mode.TRIANGLES). */
+    public static void emitTriangleGroup(VertexConsumer vc,
+                                         PoseStack.Pose pose,
+                                         BakedArenaModel.BakedMeshGroup group,
+                                         float[] worldTM,
+                                         int packedColor,
+                                         float alphaMultiplier,
+                                         int light,
+                                         int overlay) {
+        emitGroup(vc, pose, group, worldTM, packedColor, alphaMultiplier, light, overlay, false);
+    }
+
+    private static void emitGroup(VertexConsumer vc,
+                                  PoseStack.Pose pose,
+                                  BakedArenaModel.BakedMeshGroup group,
+                                  float[] worldTM,
+                                  int packedColor,
+                                  float alphaMultiplier,
+                                  int light,
+                                  int overlay,
+                                  boolean quad) {
         emitGroup(vc, pose, group,
                 worldTM[0], worldTM[1], worldTM[2],
                 worldTM[4], worldTM[5], worldTM[6],
@@ -129,7 +152,7 @@ public final class ArenaVertexEmitter {
                 worldTM[12], worldTM[13], worldTM[14],
                 red(packedColor), green(packedColor), blue(packedColor),
                 multipliedAlpha(packedColor, alphaMultiplier),
-                light, overlay);
+                light, overlay, quad);
     }
 
     public static void emitGroup(VertexConsumer vc,
@@ -142,13 +165,39 @@ public final class ArenaVertexEmitter {
                                  int r, int g, int b, int a,
                                  int light,
                                  int overlay) {
+        emitGroup(vc, pose, group,
+                m00, m01, m02, m10, m11, m12, m20, m21, m22, tx, ty, tz,
+                r, g, b, a, light, overlay, true);
+    }
+
+    /** Test-only toggle simulating flat per-face normals on triangle primitives. */
+    public static volatile boolean forceFlatTriangleNormalsForTest;
+
+    private static void emitGroup(VertexConsumer vc,
+                                  PoseStack.Pose pose,
+                                  BakedArenaModel.BakedMeshGroup group,
+                                  float m00, float m01, float m02,
+                                  float m10, float m11, float m12,
+                                  float m20, float m21, float m22,
+                                  float tx, float ty, float tz,
+                                  int r, int g, int b, int a,
+                                  int light,
+                                  int overlay,
+                                  boolean quad) {
         var normalTransform = sourceNormalTransform(m00,m01,m02,m10,m11,m12,m20,m21,m22);
         var pool=NormalWorkspacesHolder.NORMALS.get();var normals=pool.acquire(group.positions.length/3);
+        boolean flatNormals = forceFlatTriangleNormalsForTest;
         try {
         for (int faceIdx = 0; faceIdx < group.faceCount; faceIdx++) {
             int vertIdx0 = group.indices[faceIdx * 3] & 0xFFFF;
             int vertIdx1 = group.indices[faceIdx * 3 + 1] & 0xFFFF;
             int vertIdx2 = group.indices[faceIdx * 3 + 2] & 0xFFFF;
+            if (flatNormals) {
+                emitFlatTriangle(vc, pose, group, vertIdx0, vertIdx1, vertIdx2,
+                        m00, m01, m02, m10, m11, m12, m20, m21, m22, tx, ty, tz,
+                        r, g, b, a, light, overlay, quad);
+                continue;
+            }
 
             emitVertex(vc, pose, group, vertIdx0,
                     m00, m01, m02, m10, m11, m12, m20, m21, m22, tx, ty, tz,
@@ -159,11 +208,47 @@ public final class ArenaVertexEmitter {
             emitVertex(vc, pose, group, vertIdx2,
                     m00, m01, m02, m10, m11, m12, m20, m21, m22, tx, ty, tz,
                     r, g, b, a, light, overlay, normalTransform, normals.source, normals);
-            emitVertex(vc, pose, group, vertIdx2,
-                    m00, m01, m02, m10, m11, m12, m20, m21, m22, tx, ty, tz,
-                    r, g, b, a, light, overlay, normalTransform, normals.source, normals);
+            if (quad) {
+                emitVertex(vc, pose, group, vertIdx2,
+                        m00, m01, m02, m10, m11, m12, m20, m21, m22, tx, ty, tz,
+                        r, g, b, a, light, overlay, normalTransform, normals.source, normals);
+            }
         }
         } finally {pool.release();}
+    }
+
+    private static void emitFlatTriangle(VertexConsumer vc, PoseStack.Pose pose,
+                                         BakedArenaModel.BakedMeshGroup group,
+                                         int i0, int i1, int i2,
+                                         float m00, float m01, float m02,
+                                         float m10, float m11, float m12,
+                                         float m20, float m21, float m22,
+                                         float tx, float ty, float tz,
+                                         int r, int g, int b, int a, int light, int overlay, boolean quad) {
+        float x0 = group.positions[i0 * 3], y0 = group.positions[i0 * 3 + 1], z0 = group.positions[i0 * 3 + 2];
+        float x1 = group.positions[i1 * 3], y1 = group.positions[i1 * 3 + 1], z1 = group.positions[i1 * 3 + 2];
+        float x2 = group.positions[i2 * 3], y2 = group.positions[i2 * 3 + 1], z2 = group.positions[i2 * 3 + 2];
+        float wx0 = x0 * m00 + y0 * m10 + z0 * m20 + tx, wy0 = x0 * m01 + y0 * m11 + z0 * m21 + ty, wz0 = -(x0 * m02 + y0 * m12 + z0 * m22 + tz);
+        float wx1 = x1 * m00 + y1 * m10 + z1 * m20 + tx, wy1 = x1 * m01 + y1 * m11 + z1 * m21 + ty, wz1 = -(x1 * m02 + y1 * m12 + z1 * m22 + tz);
+        float wx2 = x2 * m00 + y2 * m10 + z2 * m20 + tx, wy2 = x2 * m01 + y2 * m11 + z2 * m21 + ty, wz2 = -(x2 * m02 + y2 * m12 + z2 * m22 + tz);
+        float ax = wx1 - wx0, ay = wy1 - wy0, az = wz1 - wz0;
+        float bx = wx2 - wx0, by = wy2 - wy0, bz = wz2 - wz0;
+        float fnx = ay * bz - az * by, fny = az * bx - ax * bz, fnz = ax * by - ay * bx;
+        float len = (float) Math.sqrt(fnx * fnx + fny * fny + fnz * fnz);
+        if (len > 1.0e-7f) { fnx /= len; fny /= len; fnz /= len; }
+        else { fnx = 0.0f; fny = 1.0f; fnz = 0.0f; }
+        int[] idx = quad ? new int[]{i0, i1, i2, i2} : new int[]{i0, i1, i2};
+        float[] wx = quad ? new float[]{wx0, wx1, wx2, wx2} : new float[]{wx0, wx1, wx2};
+        float[] wy = quad ? new float[]{wy0, wy1, wy2, wy2} : new float[]{wy0, wy1, wy2};
+        float[] wz = quad ? new float[]{wz0, wz1, wz2, wz2} : new float[]{wz0, wz1, wz2};
+        for (int k = 0; k < idx.length; k++) {
+            int vi = idx[k];
+            vc.addVertex(pose, wx[k], wy[k], wz[k])
+                    .setColor(r, g, b, a)
+                    .setUv(group.uvs[vi * 2], group.uvs[vi * 2 + 1])
+                    .setOverlay(overlay).setLight(light)
+                    .setNormal(pose, fnx, fny, fnz);
+        }
     }
 
     public static void emitVertex(VertexConsumer vc,

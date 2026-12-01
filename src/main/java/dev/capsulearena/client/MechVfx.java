@@ -1120,7 +1120,9 @@ public final class MechVfx {
             diveEffects.remove(entityId);
             effectId = null;
         }
-        if (!enabled) {
+        boolean admissible = enabled && !entity.onGround()
+                && entity.isSourceDiveEligible() && !entity.isSourceReactionMovementLocked();
+        if (!admissible) {
             if (effectId != null) {
                 manager.destroyEffect(effectId);
                 diveEffects.remove(entityId);

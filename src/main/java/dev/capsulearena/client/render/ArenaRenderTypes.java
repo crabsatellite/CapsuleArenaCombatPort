@@ -59,6 +59,8 @@ public final class ArenaRenderTypes {
     }
     // Emission is source-authored/static or a discrete OBS write. Alpha/fade is
     // vertex data, NOT a cache key, so continuous fading cannot grow this cache.
+    private record ShaderPackModelKey(ResourceLocation texture, boolean sorted, SourceNodeRenderPolicy policy) {}
+    private static final Map<ShaderPackModelKey, RenderType> SHADER_PACK_MODEL_CACHE = new HashMap<>();
     private record ModelKey(ResourceLocation texture,boolean sorted,float r,float g,float b,SourceNodeRenderPolicy policy) {}
     private static final Map<ModelKey,RenderType> MODEL_CACHE=new HashMap<>();
     private static final Map<ResourceLocation, RenderType> ADDITIVE_CACHE    = new HashMap<>();
@@ -213,9 +215,41 @@ public final class ArenaRenderTypes {
      * material's independent emission term through the pack's eyes layer.
      */
     private static RenderType shaderPackModel(ResourceLocation texture,boolean sorted,SourceNodeRenderPolicy policy) {
-        if(policy.blend()!=SourceNodeRenderPolicy.Blend.NORMAL)return RenderType.entityTranslucentEmissive(texture);
-        if(sorted)return RenderType.entityTranslucent(texture);
-        return policy.cull()?RenderType.entityCutout(texture):RenderType.entityCutoutNoCull(texture);
+        // Submit model meshes with VertexFormat.Mode.TRIANGLES (3 vertices per triangle, sortOnUpload=false)
+        // so shader packs preserve per-vertex normals and smooth tangents rather than overwriting degenerate
+        // quad normals in fillExtendedData(4).
+        return SHADER_PACK_MODEL_CACHE.computeIfAbsent(new ShaderPackModelKey(texture, sorted, policy), key -> {
+            var builder = RenderType.CompositeState.builder()
+                    .setTextureState(new RenderStateShard.TextureStateShard(key.texture(), false, false));
+            String suffix;
+            if (key.policy().blend() != SourceNodeRenderPolicy.Blend.NORMAL) {
+                suffix = "translucent_emissive";
+                builder.setShaderState(RenderStateShard.RENDERTYPE_ENTITY_TRANSLUCENT_EMISSIVE_SHADER)
+                        .setTransparencyState(RenderStateShard.TRANSLUCENT_TRANSPARENCY)
+                        .setCullState(RenderStateShard.NO_CULL)
+                        .setWriteMaskState(RenderStateShard.COLOR_WRITE)
+                        .setOverlayState(RenderStateShard.OVERLAY);
+            } else if (key.sorted()) {
+                suffix = key.policy().cull() ? "translucent" : "translucent_nocull";
+                builder.setShaderState(RenderStateShard.RENDERTYPE_ENTITY_TRANSLUCENT_SHADER)
+                        .setTransparencyState(RenderStateShard.TRANSLUCENT_TRANSPARENCY)
+                        .setCullState(key.policy().cull() ? RenderStateShard.CULL : RenderStateShard.NO_CULL)
+                        .setLightmapState(RenderStateShard.LIGHTMAP)
+                        .setOverlayState(RenderStateShard.OVERLAY);
+            } else {
+                suffix = key.policy().cull() ? "cutout" : "cutout_nocull";
+                builder.setShaderState(key.policy().cull()
+                                ? RenderStateShard.RENDERTYPE_ENTITY_CUTOUT_SHADER
+                                : RenderStateShard.RENDERTYPE_ENTITY_CUTOUT_NO_CULL_SHADER)
+                        .setTransparencyState(RenderStateShard.NO_TRANSPARENCY)
+                        .setCullState(key.policy().cull() ? RenderStateShard.CULL : RenderStateShard.NO_CULL)
+                        .setLightmapState(RenderStateShard.LIGHTMAP)
+                        .setOverlayState(RenderStateShard.OVERLAY);
+            }
+            return RenderType.create("capsulearena_shader_pack_model_" + suffix,
+                    DefaultVertexFormat.NEW_ENTITY, VertexFormat.Mode.TRIANGLES, 1536, false, false,
+                    builder.createCompositeState(false));
+        });
     }
 
     /**

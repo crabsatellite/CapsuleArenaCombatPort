@@ -32,7 +32,8 @@ public record MovementControlInputPayload(
     }
     public MovementControlInputPayload(boolean jumpHeld, boolean jumpEdge, boolean boostHeld,
                                        boolean dashHeld, boolean diveHeld, int direction) {
-        this(jumpHeld, jumpEdge, boostHeld, dashHeld, diveHeld, direction, direction);
+        this(jumpHeld, jumpEdge, boostHeld, dashHeld, diveHeld,
+                dashHeld && (direction == 3 || direction == 4) ? 0 : direction, direction);
     }
     public static final Type<MovementControlInputPayload> TYPE = new Type<>(
             ResourceLocation.fromNamespaceAndPath(CapsuleArena.MODID, "movement_control_input"));

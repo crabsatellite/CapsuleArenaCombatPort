@@ -399,9 +399,30 @@ public class MovementFSM {
             throw new IllegalArgumentException("Expected a facing for each of the three source movement updates");
         beginMinecraftTick(first,held,boostEnergy);
         try {
+            if (stepFacings == null) {
+                for (int frame = 0; frame < 3; frame++) advanceSourceStep(frame);
+            } else {
+                for (int frame = 0; frame < 3; frame++) {
+                    setFacingDirection(stepFacings[frame]);
+                    advanceSourceStep(frame);
+                }
+            }
+            endMinecraftTick();
+        } finally {
+            abortMinecraftTick();
+        }
+    }
+
+    /** Executes three distinct per-substep inputs in order inside one Minecraft tick. */
+    public void tickSubsteps(InputState step0, InputState step1, InputState step2, float boostEnergy, Vec3[] stepFacings) {
+        if (stepFacings != null && stepFacings.length != 3)
+            throw new IllegalArgumentException("Expected a facing for each of the three source movement updates");
+        beginMinecraftTick(step0, step2, boostEnergy);
+        try {
+            InputState[] steps = {step0, step1, step2};
             for (int frame = 0; frame < 3; frame++) {
                 if (stepFacings != null) setFacingDirection(stepFacings[frame]);
-                advanceSourceStep(frame);
+                advanceSourceStep(frame, steps[frame]);
             }
             endMinecraftTick();
         } finally {
@@ -854,7 +875,7 @@ public class MovementFSM {
             // 6DF6C4 checks command 1 for idle. Commands 2 (Run) and 3
             // (Boost) both keep the active boost when their direction matches.
             boolean idle = !input.boost && !input.isMoving();
-            if(boostEnergy<=0||idle||input.dashDirection!=boostDirection)
+            if (boostEnergy <= 0 || (!input.dash && (idle || input.dashDirection != boostDirection)))
                 queueSourceState(MovementState.BOOST_END,false);
         }
         // FUN_006d79f0 with direction != 0: vel = vel * 0.6 + speed * dir (ADDITIVE).

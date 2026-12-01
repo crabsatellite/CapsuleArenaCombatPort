@@ -74,25 +74,31 @@ public final class SourceDirectionalInput {
     }
 
     public Sample minecraftPoll(int tick, boolean forward, boolean backward, boolean right, boolean left) {
+        int held = (forward ? FORWARD : 0) | (backward ? BACKWARD : 0)
+                | (right ? RIGHT : 0) | (left ? LEFT : 0);
+        int pressed = held & ~previousKeys;
+        return minecraftPollSubsteps(tick, pressed, held, 0, held, 0, held);
+    }
+
+    public Sample minecraftPollSubsteps(int tick,
+                                        int pressed0, int held0,
+                                        int pressed1, int held1,
+                                        int pressed2, int held2) {
         if (previousMinecraftTick != null) {
             long elapsed = (long) tick - previousMinecraftTick;
             if (elapsed <= 0) throw new IllegalStateException("Directional input polled twice or clock regressed");
             if (elapsed > 1) {
-                // Dismount/input ownership loss must not retain a held command
-                // or turn a much later remount into a second tap.
                 tapAge += (elapsed - 1) * 3;
                 previousKeys = 0;
                 command = IDLE;
+                pressed0 = held0;
             }
         }
-        int held = (forward ? FORWARD : 0) | (backward ? BACKWARD : 0)
-                | (right ? RIGHT : 0) | (left ? LEFT : 0);
-        int pressed = held & ~previousKeys;
-        Sample first = sourcePoll(pressed, held);
-        Sample second = sourcePoll(0, held);
-        Sample third = sourcePoll(0, held);
+        Sample first = sourcePoll(pressed0 & held0, held0);
+        Sample second = sourcePoll(pressed1 & held1, held1);
+        Sample third = sourcePoll(pressed2 & held2, held2);
         frame = new Frame(first, second, third);
-        previousKeys = held;
+        previousKeys = held2;
         previousMinecraftTick = tick;
         return snapshot();
     }

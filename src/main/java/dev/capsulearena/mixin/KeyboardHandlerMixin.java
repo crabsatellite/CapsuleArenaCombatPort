@@ -44,7 +44,11 @@ public abstract class KeyboardHandlerMixin implements SourceKeyboardTestAccess {
         if(dev.capsulearena.client.ArenaGridClient.key(key,scan,action)){ci.cancel();return;}
         if(dev.capsulearena.client.ArenaTagClient.key(key,scan,action)){ci.cancel();return;}
         ArenaSniperKeyInput.key(key,scan,action);
-        if(mc.player==null || mc.screen!=null || !(mc.player.getVehicle() instanceof UnitEntity g))return;
+        if(mc.player==null || mc.screen!=null || !(mc.player.getVehicle() instanceof UnitEntity g)) {
+            dev.capsulearena.client.input.SourcePilotKeyTransitions.clear();
+            return;
+        }
+        dev.capsulearena.client.input.SourcePilotKeyTransitions.recordKey(mc, key, scan, action);
         if(action==GLFW.GLFW_RELEASE)return;
         for(int slot=0;slot<4;slot++)if(mc.options.keyHotbarSlots[slot].matches(key,scan)
                 && (action==GLFW.GLFW_REPEAT || SourceSniperControl.blocksWeaponSelection(g.getSyncedAttackFsmState()))) {
