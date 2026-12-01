@@ -787,8 +787,9 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
         var meleeStart = state.lastLocalMeleeStart;
         if (meleeStart != null) {
             var weapon = def.getCombatWeapon(meleeStart.slot());
-            String expectedAction = weapon == null ? null : weapon.getSourceObsAction("lock_on");
-            if (expectedAction == null || expectedAction.isBlank()) expectedAction = "lock_on";
+            String meleeToken = meleeStart.token();
+            String expectedAction = weapon == null ? null : weapon.getSourceObsAction(meleeToken);
+            if (expectedAction == null || expectedAction.isBlank()) expectedAction = meleeToken;
             return action.getAnimationName().equals(expectedAction)
                     && dev.capsulearena.client.render.SourcePreparedModelBank.sameAnimation(action, meleeStart.animation());
         }
@@ -1164,7 +1165,11 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
                         ? animState.prediction.fallbackSlot()
                         : resolveDetailedCombatSlot(entity, AttackState.SNIPER_ATTACK))
                 : resolvePrimarySlot(entity, animState);
-        if (localMeleeStart != null) targetSlot = resolveMeleeComboSlot(entity);
+        if (localMeleeStart != null) {
+            targetSlot = "dash02".equals(localMeleeStart.token())
+                    ? AnimationSlot.ATK01_DASH02
+                    : resolveMeleeComboSlot(entity);
+        }
         if(cinematicVictim!=null)targetSlot=AnimationSlot.HURT_SPECIAL;
         if(reactionPoseOwner!=null){
             // Exact authored action identity, including command-raw3's
@@ -2467,7 +2472,7 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
                 && animState.prediction.active() && animState.prediction.fallbackSlot() != null;
         String token=transforming?entity.getTransformAnimationAction():
                 hitReaction ? animState.currentSlot.getId()
-                : meleeStart != null ? "lock_on"
+                : meleeStart != null ? meleeStart.token()
                 : predictedExactAction ? animState.prediction.fallbackSlot().getId()
                 : animState.prediction.active()?"snipe_fire":entity.getCombatPlaybackToken();
         if(!transforming&&!predictedExactAction&&(token==null||token.isBlank()
@@ -2921,8 +2926,8 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
                 &&jumpAuthority.model().equals(definition.getModelId());
         AnimationSlot slot=flightSlot!=null?flightSlot:boost?resolveBoostSlot(entity):retainedJump?AnimationSlot.JUMP_01:switch(entity.getMovementState()){
             case UnitEntity.STATE_WALK -> resolveDirectionalWalk(entity);
-            case UnitEntity.STATE_DASH,UnitEntity.STATE_FLIGHT -> resolveBoostSlot(entity);
-            case UnitEntity.STATE_HOVER,UnitEntity.STATE_AIRBORNE -> AnimationSlot.JUMP_02;
+            case UnitEntity.STATE_DASH -> resolveBoostSlot(entity);
+            case UnitEntity.STATE_HOVER,UnitEntity.STATE_FLIGHT,UnitEntity.STATE_AIRBORNE -> AnimationSlot.JUMP_02;
             case UnitEntity.STATE_JUMP -> AnimationSlot.JUMP_01;
             case UnitEntity.STATE_LANDING -> AnimationSlot.JUMP_03;
             default -> AnimationSlot.WAIT_01;
@@ -2967,7 +2972,7 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
             case UnitEntity.STATE_WALK -> resolveDirectionalWalk(entity);
             case UnitEntity.STATE_DASH -> resolveBoostSlot(entity);
             case UnitEntity.STATE_HOVER -> AnimationSlot.JUMP_02;
-            case UnitEntity.STATE_FLIGHT -> resolveBoostSlot(entity);
+            case UnitEntity.STATE_FLIGHT -> AnimationSlot.JUMP_02;
             case UnitEntity.STATE_JUMP -> AnimationSlot.JUMP_01;
             case UnitEntity.STATE_AIRBORNE -> AnimationSlot.JUMP_02;
             case UnitEntity.STATE_LANDING -> AnimationSlot.JUMP_03;

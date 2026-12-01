@@ -265,4 +265,25 @@ class SourceJumpActionRuntimeTest {
             assertTrue(jump.snapshot().rawStartRetained(),"Range B39=0 cannot request jump_02");
         }
     }
+    @Test void directAirStateEntrySupportsLandingJump03ToGround(){
+        var jump=new SourceJumpActionRuntime();
+        jump.admitAirState("90004",pilot);
+        assertTrue(jump.snapshot().available());
+        assertEquals(SourceJumpActionRuntime.JUMP,jump.snapshot().current());
+        assertFalse(jump.snapshot().rawStartRetained());
+        jump.beginSourceUpdate();
+        jump.finishAfterAttack(false,true);
+        assertEquals(SourceJumpActionRuntime.JUMP,jump.snapshot().current());
+        jump.queueLanding(landingProfile(),8,1f);
+        assertEquals(SourceJumpActionRuntime.LANDING,jump.snapshot().effectiveState());
+        int updates=0;
+        while(jump.snapshot().effectiveState()==SourceJumpActionRuntime.LANDING&&updates<32){
+            jump.advanceSourceUpdate();updates++;
+        }
+        assertTrue(updates>0&&updates<32);
+        assertEquals(SourceJumpActionRuntime.GROUND,jump.snapshot().pending());
+        jump.advanceSourceUpdate();
+        assertFalse(jump.snapshot().available());
+        assertEquals("source-jump-landing-complete",jump.snapshot().disposition());
+    }
 }

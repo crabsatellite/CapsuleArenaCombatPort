@@ -1064,8 +1064,8 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     /** Duration of jump ascent animation in ticks. */
     private static final int JUMP_ASCENT_TICKS = 8;
 
-    /** Duration of landing animation in ticks (~0.15s, cancellable by any input). */
-    private static final int LANDING_ANIM_TICKS = 3;
+    /** Fallback duration of landing animation in ticks (~0.20s, derived from jump_03 when loaded). */
+    private static final int LANDING_ANIM_TICKS = 4;
 
     // ---- Client-side dash system (original: double-tap hold + Q/E quick dash) ----
     //
@@ -2482,7 +2482,18 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     /**6CA770 observes active E90 OR independent persistent EA0, never E98. */
     public Boolean getSourceGaugeFeature(int feature){
         if(level().isClientSide)return null;
-        Boolean active=dev.capsulearena.combat.SourceUnitFeatureRegistry.selectedFeature(getSourceEffectiveUnitSkillIds(),feature);
+        var effectiveIds = getSourceEffectiveUnitSkillIds();
+        Boolean active=dev.capsulearena.combat.SourceUnitFeatureRegistry.selectedFeature(effectiveIds,feature);
+        if(active==null){
+            boolean allObserved=true;
+            for(int id:effectiveIds){
+                if(dev.capsulearena.combat.SourceUnitFeatureRegistry.selectedFeature(List.of(id),feature)!=null)continue;
+                var stats=SourceUnitSkillStats.profile(id);
+                if(stats==null){allObserved=false;continue;}
+                if(stats.feature()==feature){active=true;break;}
+            }
+            if(active==null&&allObserved)active=false;
+        }
         for(var profile:activeSourceCombatItemStatuses())if(profile.featureRaw()==feature)return true;
         Boolean persistent=sourcePersistentFeatures.query(feature);
         if(Boolean.TRUE.equals(active)||Boolean.TRUE.equals(persistent))return true;
@@ -4450,6 +4461,10 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         if (level().isClientSide && isControlledByLocalInstance() && clientBoostGaugeInitialized) {
             return clientBoostGaugeValue;
         }
+        return this.entityData.get(BOOST_GAUGE);
+    }
+
+    public float getServerSyncedBoostGauge() {
         return this.entityData.get(BOOST_GAUGE);
     }
 
@@ -7083,8 +7098,13 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
 
     /** Presentation only until the server admits this same action and target. */
     public record LocalMeleeStart(Player pilot, String form, int slot, int actionSequence,
-                                  LivingEntity target, String animation, float playbackRate, int startTick,
-                                  float startYaw, float targetYaw) {
+                                  LivingEntity target, String token, String animation, float playbackRate,
+                                  int startTick, float startYaw, float targetYaw) {
+        public LocalMeleeStart(Player pilot, String form, int slot, int actionSequence,
+                               LivingEntity target, String animation, float playbackRate,
+                               int startTick, float startYaw, float targetYaw) {
+            this(pilot, form, slot, actionSequence, target, "lock_on", animation, playbackRate, startTick, startYaw, targetYaw);
+        }
         public float heading(int tick) {
             return SourceMeleeTrackingRuntime.turnToward(startYaw, targetYaw,
                     (tick - startTick) * SourceMeleeTrackingRuntime.SOURCE_UPDATES_PER_MINECRAFT_TICK + 1);
@@ -7141,7 +7161,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         float heading = SourceMeleeTrackingRuntime.yawToward(
                 new SourceMeleeTrackingRuntime.Horizontal(offset.x, offset.z));
         localMeleeStart = new LocalMeleeStart(pilot, getUnitId(), slot, getCombatActionSequence(), target,
-                animation, weapon.getSourceAnimationPlaybackRate(animKey), tickCount, getYRot(), heading);
+                animKey, animation, weapon.getSourceAnimationPlaybackRate(animKey), tickCount, getYRot(), heading);
     }
 
     private boolean allowsOrdinaryMeleeTracking(@Nullable LivingEntity target) {
@@ -7890,6 +7910,8 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 clientSourceJumpActive = true;
                 clientSourceJumpReleased = false;
                 doubleJumpUsedClient = false;
+                clientSourceJumpActionAdmitted = (sourceTerrainFlags & 0x1500) == 0 && clientSourceJumpActionContextEligible();
+                if (clientSourceJumpActionAdmitted) beginSourceJumpAirState(rider);
                 clientSourceVerticalStep = 0.0f;
                 clientJumpTicks = 0;
             } else if (onGround || clientJumpGroundAirborne) {
@@ -7997,7 +8019,9 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                     && movementFSM.getCurrentState() == MovementState.BOOST_DASH
                     && sourceCustomGaugeInputs.customFeatures().query(16) == dev.capsulearena.movement.SourceGaugeRuntime.Truth.YES;
             if (!inStartSquat && !suppressBoostHover) {
-                applyClientHoverBoostDebit(heldUpdates);
+                int debitUpdates = secondJumpAdmitted
+                        ? SourceJumpCurve.SOURCE_STEPS_PER_MINECRAFT_TICK : heldUpdates;
+                applyClientHoverBoostDebit(debitUpdates);
             }
         } else if (inStartSquat && onGround) {
             clientSourceJumpActive = true;
@@ -8101,9 +8125,13 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
 
         // ---- Landing edge detection ----
         boolean isAirborne = !onGround;
+        MovementState moveBeforeLanding = movementFSM != null ? effectiveMovementState() : MovementState.WAIT;
+        boolean moveSkipsLanding = isBoostThrustOrTransform(moveBeforeLanding);
         if (wasAirborneClient && onGround) {
-            // Just landed — trigger landing animation
-            clientLandingTicks = LANDING_ANIM_TICKS;
+            // 0x6D44B0: trigger jump_03 only when !Space, non-0x400 space terrain, and Move is not Boost/Thrust/Transform.
+            if (!jumpHeld && (sourceTerrainFlags & 0x400) == 0 && !moveSkipsLanding) {
+                clientLandingTicks = resolveFallbackLandingTicks();
+            }
             clientJumpTicks = 0;
         }
         wasAirborneClient = isAirborne;
@@ -8123,8 +8151,6 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         //   7. WALK     — grounded + directional input
         //   8. IDLE     — grounded + no input
         // ============================================================
-        if (!sourceJumpAction.snapshot().available() && (input.isMoving() || input.jump))
-            clientLandingTicks = 0;
 
         MovementState fsmState = null;
 
@@ -8157,6 +8183,10 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             } finally {clientCollectReleasedGravity=false;clientOrdinaryJumpContact=false;}
 
             fsmState = movementFSM.getCurrentState();
+        }
+        if (!sourceJumpAction.snapshot().available()
+                && (!onGround || jumpHeld || input.jump || isBoostThrustOrTransform(fsmState))) {
+            clientLandingTicks = 0;
         }
         boolean fsmThrust = fsmState != null && isThrustState(fsmState);
         if (dashSubstep0 && !fsmThrust) clientQuickDashTimer = 0;
@@ -8519,6 +8549,37 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         sourceJumpTerminalHistory=null;
         sourceJumpActionObservedAirborne=!onGround();
         publishSourceJumpAction();
+    }
+
+    private void beginSourceJumpAirState(Player driver) {
+        if (driver == null) return;
+        sourceJumpAction.admitAirState(getUnitId(), driver.getUUID());
+        sourceRetainedFollowsJump = false;
+        sourceJumpTerminalHistory = null;
+        sourceJumpActionObservedAirborne = !onGround();
+        publishSourceJumpAction();
+    }
+
+    private static boolean isBoostThrustOrTransform(@Nullable MovementState state) {
+        return state == MovementState.BOOST_START || state == MovementState.BOOST_DASH || state == MovementState.BOOST_END
+                || state == MovementState.THRUST_START || state == MovementState.THRUST_DASH || state == MovementState.THRUST_END
+                || state == MovementState.TRANSFORM;
+    }
+
+    private int resolveFallbackLandingTicks() {
+        var definition = getUnitDefinition();
+        var location = definition == null ? null : definition.getAnimationLocation(dev.capsulearena.data.AnimationSlot.JUMP_03);
+        if (location != null) {
+            try {
+                int terminal = dev.capsulearena.movement.SourceMovementAnimationTimeline.terminalFrame(location);
+                float rate = dev.capsulearena.movement.SourceMovementAnimationRate.jumpOrTransformRate(
+                        getSourceMovementMotionRate(), getSourceMovementAnimationRateBonus());
+                if (terminal > 0 && Float.isFinite(rate) && rate > 0.0f) {
+                    return Math.clamp(Math.round((terminal + 1) / (rate * 1.5f)), LANDING_ANIM_TICKS, 12);
+                }
+            } catch (RuntimeException ignored) { }
+        }
+        return LANDING_ANIM_TICKS;
     }
 
     private boolean validateSourceJumpAction(Player driver){
@@ -9494,7 +9555,8 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         // without a dedicated synched data field.
         boolean hoverInput = !onGround
                 && !networkDiveInputHeld
-                && (this.isNoGravity() || isEffectiveNetworkSourceJumpInputHeld());
+                && (rider != null ? isEffectiveNetworkSourceJumpInputHeld()
+                    : (this.isNoGravity() || isEffectiveNetworkSourceJumpInputHeld()));
 
         if (rider != null) {
             // Original original keys 1/2/3/4 select normal slots and fatal/special.
@@ -9669,7 +9731,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 boostSystem.consume(lastCompatibilityJumpBudget.debitPerSourceUpdate());
             return;
         }
-        boostSystem.advanceCompatibilityGaugeStep(hoverInput,!onGround,sustained,lastCompatibilityJumpBudget,
+        boostSystem.advanceCompatibilityGaugeStep(hoverInput && eligibleHold,!onGround,sustained,lastCompatibilityJumpBudget,
                 !flightRegeneration && !contactRegeneration);
     }
 
@@ -16806,7 +16868,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 input.dashHeld(), input.diveHeld(), input.direction(),!input.jumpGauge().available());
         var jumpResult=serverJumpGaugeBridge.apply(input.jumpGauge(),getUnitId(),getCombatActionSequence(),
                 input.jumpHeld(),input.diveHeld(),serverJumpGaugeContextEligible(),boostSystem.getBoostGauge(),
-                sourceSecondJumpGaugeCost() == 0);
+                sourceSecondJumpGaugeCost() == 0,input.jumpEdge());
         serverJumpGaugeDisposition=jumpResult.disposition();
         if(jumpResult.accepted()&&input.jumpGauge().phase()==dev.capsulearena.movement.SourceJumpGaugeFrame.Phase.GROUND_START)
             beginSourceJumpAction(rider);

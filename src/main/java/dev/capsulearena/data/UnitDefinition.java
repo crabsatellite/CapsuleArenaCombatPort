@@ -623,6 +623,34 @@ public final class UnitDefinition {
     /** The unit's ammo reset, or {@code null} when it declares none (every original unit). */
     public AmmoReset getAmmoReset() { return ammoReset; }
 
+    /** Optional per-unit movement loop audio overrides ({@code thruster} and {@code spaceIdle}). */
+    public record MovementSound(String path, float nearRaw, float farRaw) {
+        public MovementSound {
+            if (path == null || path.isBlank() || !Float.isFinite(nearRaw) || !Float.isFinite(farRaw)
+                    || nearRaw < 0 || farRaw <= nearRaw)
+                throw new IllegalArgumentException("invalid unit movement sound data");
+        }
+        static MovementSound parse(JsonObject row) {
+            float near = row.has("nearRaw") ? row.get("nearRaw").getAsFloat() : 1000.0f;
+            float far = row.has("farRaw") ? row.get("farRaw").getAsFloat() : 3000.0f;
+            return new MovementSound(row.get("path").getAsString(), near, far);
+        }
+    }
+    public record MovementAudio(MovementSound thruster, MovementSound spaceIdle) {
+        public static MovementAudio parse(JsonObject root) {
+            if (!root.has("movementAudio") || !root.get("movementAudio").isJsonObject()) return null;
+            JsonObject obj = root.getAsJsonObject("movementAudio");
+            MovementSound thruster = obj.has("thruster") && obj.get("thruster").isJsonObject()
+                    ? MovementSound.parse(obj.getAsJsonObject("thruster")) : null;
+            MovementSound spaceIdle = obj.has("spaceIdle") && obj.get("spaceIdle").isJsonObject()
+                    ? MovementSound.parse(obj.getAsJsonObject("spaceIdle")) : null;
+            return thruster == null && spaceIdle == null ? null : new MovementAudio(thruster, spaceIdle);
+        }
+    }
+    private MovementAudio movementAudio;
+    /** Per-unit movement audio override, or {@code null} to use the global runtime table. */
+    public MovementAudio getMovementAudio() { return movementAudio; }
+
     private static HudTheme parseHudTheme(JsonObject root) {
         if (!root.has("hudTheme") || !root.get("hudTheme").isJsonObject()) return null;
         JsonObject theme = root.getAsJsonObject("hudTheme");
@@ -1016,6 +1044,7 @@ public final class UnitDefinition {
             definition.hudTheme = parseHudTheme(root);
             definition.hudPersona = HudPersona.parse(root);
             definition.ammoReset = AmmoReset.parse(root);
+            definition.movementAudio = MovementAudio.parse(root);
             return definition;
 
         } catch (Exception e) {

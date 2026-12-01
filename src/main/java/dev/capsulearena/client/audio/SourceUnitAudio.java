@@ -74,6 +74,12 @@ public final class SourceUnitAudio {
             SourceAudioBufferWarmup.prepare(SourceAcquiredSoundInstance.path());
             var definition = entity.getUnitDefinition();
             var paired = dev.capsulearena.combat.SourceWeaponBank.definition(definition.getUnitId());
+            if (definition.getMovementAudio() != null) {
+                if (definition.getMovementAudio().thruster() != null)
+                    SourceAudioBufferWarmup.prepare(definition.getMovementAudio().thruster().path());
+                if (definition.getMovementAudio().spaceIdle() != null)
+                    SourceAudioBufferWarmup.prepare(definition.getMovementAudio().spaceIdle().path());
+            }
             for (String form : paired == null || paired.alternateFormId().isBlank()
                     ? java.util.List.of(definition.getUnitId())
                     : java.util.List.of(definition.getUnitId(), paired.alternateFormId())) {
@@ -166,6 +172,17 @@ public final class SourceUnitAudio {
                 : unit.getSourceJumpActionState();
         if (jump == SourceJumpActionRuntime.UNKNOWN && space && unit.isSourceFlightTerrainAirState())
             jump = SourceJumpActionRuntime.JUMP;
+        if (jump == SourceJumpActionRuntime.UNKNOWN && unit.isControlledByLocalInstance()) {
+            int moveState = unit.getMovementState();
+            if (moveState == UnitEntity.STATE_LANDING) {
+                jump = SourceJumpActionRuntime.LANDING;
+            } else if (!unit.isClientJumpStateHeld() && (unit.isClientSourceJumpActive()
+                    || (!unit.onGround() && (moveState == UnitEntity.STATE_JUMP
+                    || moveState == UnitEntity.STATE_HOVER
+                    || moveState == UnitEntity.STATE_FLIGHT)))) {
+                jump = SourceJumpActionRuntime.JUMP;
+            }
+        }
         if (jump == SourceJumpActionRuntime.UNKNOWN && !space && unit.getControllingPassenger() == null
                 && !unit.onGround()
                 && (unit.getMovementState() == UnitEntity.STATE_JUMP
@@ -174,6 +191,18 @@ public final class SourceUnitAudio {
                 || unit.isNoGravity()
                 || unit.getDeltaMovement().y > 0.01)) {
             jump = SourceJumpActionRuntime.JUMP;
+        }
+        if (jump == SourceJumpActionRuntime.UNKNOWN && !space && !unit.isControlledByLocalInstance()
+                && unit.getControllingPassenger() != null) {
+            int moveState = unit.getMovementState();
+            if (moveState == UnitEntity.STATE_LANDING) {
+                jump = SourceJumpActionRuntime.LANDING;
+            } else if (!unit.onGround() && (moveState == UnitEntity.STATE_JUMP
+                    || moveState == UnitEntity.STATE_HOVER
+                    || moveState == UnitEntity.STATE_FLIGHT
+                    || unit.isNoGravity())) {
+                jump = SourceJumpActionRuntime.JUMP;
+            }
         }
         var attack = unit.getSyncedAttackFsmState();
         boolean rangedJumpHold = attack == AttackState.RANGE_ATTACK && unit.getSourceAttackJumpHold() != 0;
@@ -190,7 +219,14 @@ public final class SourceUnitAudio {
             return;
         }
         bank.clearMovement();
-        var profile = SourceMovementAudio.sound(mode);
+        SourceMovementAudio.Sound profile = null;
+        var customMovement = unit.getUnitDefinition() == null ? null : unit.getUnitDefinition().getMovementAudio();
+        if (customMovement != null && mode != SourceMovementAudio.Mode.SILENT) {
+            var override = mode == SourceMovementAudio.Mode.THRUSTER ? customMovement.thruster() : customMovement.spaceIdle();
+            if (override != null)
+                profile = new SourceMovementAudio.Sound(override.path(), override.nearRaw(), override.farRaw());
+        }
+        if (profile == null) profile = SourceMovementAudio.sound(mode);
         if (profile == null) return;
         bank.movementMode = mode;
         String eventId = ObsEventProcessor.soundEventIdFromPath(profile.path());

@@ -76,4 +76,33 @@ class SourceJumpGaugeTest {
         assertThrows(IllegalArgumentException.class,()->new SourceJumpGaugeFrame(0,"10001",0,HELD));
         assertThrows(IllegalArgumentException.class,()->new SourceJumpGaugeBudget(Float.NaN,0,true,false));
     }
+    @Test void subTickSecondJumpWithReleasedInTickBillsExactOnceAndRejectsRepeatOrLowGauge(){
+        var b=new SourceJumpGaugeBridge();
+        assertTrue(b.apply(f(1,GROUND_START),"10001",0,true,false,true,100).accepted());
+        assertFalse(b.apply(f(2,SECOND_START),"10001",0,true,false,true,100,false,false).accepted());
+        var b2=new SourceJumpGaugeBridge();
+        assertTrue(b2.apply(f(1,GROUND_START),"10001",0,true,false,true,100).accepted());
+        var second=b2.apply(f(2,SECOND_START),"10001",0,true,false,true,80,false,true);
+        assertTrue(second.accepted());
+        assertEquals(15,second.admissionCost());
+        assertTrue(b2.frame().consumerActive());
+        assertFalse(b2.apply(f(3,SECOND_START),"10001",0,true,false,true,80,false,true).accepted());
+        var low=new SourceJumpGaugeBridge();
+        assertTrue(low.apply(f(1,GROUND_START),"10001",0,true,false,true,100).accepted());
+        assertFalse(low.apply(f(2,SECOND_START),"10001",0,true,false,true,24.5f,false,true).accepted());
+    }
+    @Test void releasedFallCompatibilityStepDrainsZeroWhenHoverInputIsFalse(){
+        var b=new BoostSystem();
+        b.setBoostGauge(60.0f);
+        b.tick(false,true,true,false);
+        float beforeFall=b.getBoostGauge();
+        assertTrue(b.isHovering());
+        for(int tick=0;tick<10;tick++){
+            b.tickCompatibilityTimers(false,false,true);
+            for(int step=0;step<3;step++){
+                b.advanceCompatibilityGaugeStep(false,true,false,null,true);
+            }
+        }
+        assertEquals(beforeFall,b.getBoostGauge(),1.0e-5f);
+    }
 }

@@ -115,6 +115,38 @@ public final class SourceJumpActionRuntime {
         current=UNKNOWN;pending=START;rawStartRetained=false;disposition="source-jump-Start-queued";
     }
 
+    /** Direct air state entry from BoostDash (0x6D53F0 -> 0x6D68A0), skipping Start/jump_01. */
+    public void admitAirState(String nextUnit, UUID nextDriver) {
+        Objects.requireNonNull(nextUnit);
+        Objects.requireNonNull(nextDriver);
+        if (nextUnit.isBlank()) throw new IllegalArgumentException("exact jump Air unit required");
+        epoch++;
+        unit = nextUnit;
+        driver = nextDriver;
+        terminalObserved = false;
+        pending = 0;
+        cachedSnapshot = null;
+        previousJumpHeld = true;
+        lastReleaseWrite = null;
+        stagedReplacement = null;
+        unitReceipts = new SourceUnitAnimationReceipts<>(List.of(), List.of(), t -> t);
+        phaseOpen = false;
+        sourceStep = 0;
+        lastExecutedState = UNKNOWN;
+        firstTerminalSourceStep = -1;
+        ordinaryContactStep = -1;
+        landingProfile = null;
+        rawLandingRetained = false;
+        startMembershipObserved = false;
+        membershipDisposition = "direct-air-state-entry";
+        current = JUMP;
+        handle = dispatchHandle = 0;
+        model = animation = "";
+        cursor = null;
+        rawStartRetained = false;
+        disposition = "source-jump-air-state-admitted";
+    }
+
     /** 6899B0 model/receipt assembly, BEFORE this update's Attack query. */
     public void beginSourceUpdate(){
         if(!available())return;
