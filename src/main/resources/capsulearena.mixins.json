@@ -11,6 +11,6 @@
     "PilotKeyMappingClicks",
     "SourceSoundChannelMixin", "SourceSoundEngineMixin",
     "SourceSoundManagerTestAccessor", "SourceSoundEngineTestAccessor", "SourceSoundBufferTestAccessor", "ShowcasePresentationMixin",
-    "SourceSoundManagerBufferAccessor", "SourceSoundEngineBufferAccessor", "CreativeInventoryTestAccessor", "CreativeInventoryTabOrderMixin", "JourneyMapMinimapMixin", "ReactionRouteClientListenerMixin"],
+    "SourceSoundManagerBufferAccessor", "SourceSoundEngineBufferAccessor", "CreativeInventoryTestAccessor", "JourneyMapMinimapMixin", "ReactionRouteClientListenerMixin"],
   "injectors": {"defaultRequire": 1}
 }

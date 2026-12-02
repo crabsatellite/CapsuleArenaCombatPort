@@ -482,6 +482,35 @@ final class ArenaBattleHudContractTest {
                         0, 0).source());
     }
 
+    @Test
+    void pilotingSuppressesThirdPartyHealthOverlaysAtHighestPriorityAndLeavesNormalLayers() throws IOException {
+        String app = read("src/main/java/dev/capsulearena/CapsuleArena.java");
+        assertTrue(app.contains("addListener(EventPriority.HIGHEST, ClientSetup::onRenderGuiLayer)"));
+        assertTrue(ArenaBattleHudPolicy.suppressLayer(true, "retrodamageindicators", "health_bar"));
+        assertTrue(ArenaBattleHudPolicy.suppressLayer(true, "minecraft", "boss_overlay"));
+        assertFalse(ArenaBattleHudPolicy.suppressLayer(false, "retrodamageindicators", "health_bar"));
+        assertFalse(ArenaBattleHudPolicy.suppressLayer(false, "minecraft", "boss_overlay"));
+        assertFalse(ArenaBattleHudPolicy.suppressLayer(true, "minecraft", "chat"));
+        assertFalse(ArenaBattleHudPolicy.suppressLayer(true, "journeymap", "minimap"));
+    }
+
+    @Test
+    void creativeTabUsesDefaultNeoForgeOrderingWithoutFirstPageMixin() throws IOException {
+        assertFalse(Files.exists(ROOT.resolve(
+                "src/main/java/dev/capsulearena/mixin/CreativeInventoryTabOrderMixin.java")));
+        String mixins = read("src/main/resources/capsulearena.mixins.json");
+        assertFalse(mixins.contains("CreativeInventoryTabOrderMixin"));
+    }
+
+    @Test
+    void spReadyCuePlays0081OnlyAtFullSpecialGauge() throws IOException {
+        String renderer = read("src/main/java/dev/capsulearena/client/hud/ArenaBattleHudRenderer.java");
+        assertTrue(renderer.contains("SPECIAL_REQUIRED_SP"));
+        assertTrue(renderer.contains("\"source-hud-sp-ready-2D\", \"0081\""));
+        assertFalse(renderer.contains("\"0197\""));
+        assertFalse(renderer.contains("source-hud-sp-max-2D"));
+    }
+
     private static String read(String relative) throws IOException {
         return Files.readString(ROOT.resolve(relative), StandardCharsets.UTF_8);
     }

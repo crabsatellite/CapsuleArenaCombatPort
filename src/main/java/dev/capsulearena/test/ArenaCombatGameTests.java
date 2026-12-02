@@ -25217,6 +25217,7 @@ public final class ArenaCombatGameTests {
             float before = near.getHealth();
             var advance = monotonicAttackFixtureClock(attacker);
             var attack = attacker.getAttackFSM();
+            attacker.setWeaponSlot(0);
             attack.tryAttack(0);
             for (int i = 0; i < 80 && attack.getCurrentState() != AttackState.MELEE_ATTACK; i++) advance.accept(1);
             var plan = attack.getActiveSourceActionTiming();
@@ -25236,6 +25237,7 @@ public final class ArenaCombatGameTests {
             assertTrue(attack.getCurrentState() == AttackState.IDLE, "built-in unit " + id + " melee action ends: " + attack.getCurrentState());
             UnitEntity far = spawn(helper, new BlockPos(2, 2, 12));
             float farBefore = far.getHealth();
+            attacker.setWeaponSlot(1);
             attack.tryAttack(1);
             int release = sourceReleaseDelay(attacker, 1, "range_fire");
             int shot = 0;

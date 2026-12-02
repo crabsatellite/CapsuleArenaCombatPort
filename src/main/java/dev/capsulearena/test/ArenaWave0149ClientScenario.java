@@ -164,7 +164,7 @@ public final class ArenaWave0149ClientScenario {
                 advance();
             }
             case 2 -> {
-                // Verify HUD weapon-4 secondary sound (+0x5B9) and SP cues (0081 / 0197).
+                // Verify SP=10000 plays no SP cue, SP=30000 plays 0081 (no 0197 cue), and weapon-4 select cue (+0x5B9).
                 if (unit == null) return null;
                 if (ticks == 1) {
                     var uuid = unit.getUUID();
@@ -176,10 +176,10 @@ public final class ArenaWave0149ClientScenario {
                         }
                     });
                 }
-                if (ArenaBattleHudRenderer.spReadyCueCount() > baseSpReadyCues) spReadyPlayed = true;
-                if (ArenaBattleHudRenderer.spMaxCueCount() > baseSpMaxCues) spMaxPlayed = true;
-                if (ArenaBattleHudRenderer.weaponSelectCueCount() > baseSelectCues) weaponSelectSpPlayed = true;
-                if ((spReadyPlayed || ticks == 10) && !spMaxRequested) {
+                if (ticks >= 4 && ticks < 10 && ArenaBattleHudRenderer.spReadyCueCount() > baseSpReadyCues) {
+                    spMaxPlayed = false;
+                }
+                if (ticks == 10 && !spMaxRequested) {
                     spMaxRequested = true;
                     var uuid = unit.getUUID();
                     server.execute(() -> {
@@ -190,7 +190,14 @@ public final class ArenaWave0149ClientScenario {
                         }
                     });
                 }
-                if ((spMaxPlayed || ticks == 20) && !slot3Requested) {
+                if (ArenaBattleHudRenderer.spReadyCueCount() > baseSpReadyCues
+                        && "0081".equals(ArenaBattleHudRenderer.lastSpReadySoundPath())
+                        && ArenaBattleHudRenderer.spMaxCueCount() == baseSpMaxCues) {
+                    spReadyPlayed = true;
+                    spMaxPlayed = true;
+                }
+                if (ArenaBattleHudRenderer.weaponSelectCueCount() > baseSelectCues) weaponSelectSpPlayed = true;
+                if ((spReadyPlayed || ticks == 20) && !slot3Requested) {
                     slot3Requested = true;
                     ArenaKeyboardFixture.tapSlot(3);
                 }

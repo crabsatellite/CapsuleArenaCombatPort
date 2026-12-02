@@ -107,7 +107,7 @@ public class CapsuleArena {
             // ArenaEffectManager lifecycle: tick, render, cleanup, disconnect
             NeoForge.EVENT_BUS.addListener(ClientSetup::onClientTick_Effects);
             NeoForge.EVENT_BUS.addListener(ClientSetup::onRenderLevel);
-            NeoForge.EVENT_BUS.addListener(ClientSetup::onRenderGuiLayer);
+            NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, ClientSetup::onRenderGuiLayer);
             NeoForge.EVENT_BUS.addListener(ClientSetup::onRenderGui);
             NeoForge.EVENT_BUS.addListener(ClientSetup::onEntityLeaveLevel);
             NeoForge.EVENT_BUS.addListener(ClientSetup::onClientDisconnect);

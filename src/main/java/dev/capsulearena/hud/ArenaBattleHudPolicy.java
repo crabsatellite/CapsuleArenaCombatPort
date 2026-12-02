@@ -29,9 +29,27 @@ public final class ArenaBattleHudPolicy {
             "scoreboard_sidebar"
     );
 
+    public static final Set<String> SUPPRESSED_THIRD_PARTY_HUD_NAMESPACES = Set.of(
+            "retrodamageindicators",
+            "torohealth",
+            "neat",
+            "jade",
+            "wthit",
+            "theoneprobe",
+            "appleskin",
+            "healthoverlay",
+            "damageindicator"
+    );
+
     public static boolean suppressVanillaLayer(boolean piloting, String namespace,
                                                String path) {
         return piloting && "minecraft".equals(namespace)
                 && SUPPRESSED_VANILLA_LAYER_PATHS.contains(path);
+    }
+
+    public static boolean suppressLayer(boolean piloting, String namespace, String path) {
+        if (!piloting) return false;
+        if (suppressVanillaLayer(true, namespace, path)) return true;
+        return namespace != null && SUPPRESSED_THIRD_PARTY_HUD_NAMESPACES.contains(namespace);
     }
 }
