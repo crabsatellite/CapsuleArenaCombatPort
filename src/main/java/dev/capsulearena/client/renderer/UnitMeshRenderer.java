@@ -198,6 +198,8 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
             new ConcurrentHashMap<>();
     private static final Map<Integer, Float> LAST_RENDERED_STEALTH_ALPHA =
             new ConcurrentHashMap<>();
+    private static final Map<Integer, Float> LAST_RENDERED_PHASE_EVADE_ALPHA =
+            new ConcurrentHashMap<>();
     private static final Map<Integer, Float> LAST_RENDERED_STEALTH_TARGET_ALPHA =
             new ConcurrentHashMap<>();
     private static final Map<Integer, Float> LAST_RENDERED_HURT_OPACITY_368 =
@@ -832,6 +834,11 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
         return LAST_RENDERED_STEALTH_ALPHA.getOrDefault(entityId, Float.NaN);
     }
 
+    /** Bare-metal telemetry for Feature 40 phase-evade viewer opacity. */
+    public static float lastRenderedPhaseEvadeAlpha(int entityId) {
+        return LAST_RENDERED_PHASE_EVADE_ALPHA.getOrDefault(entityId, Float.NaN);
+    }
+
     /** Bare-metal telemetry for the viewer-specific source opacity target. */
     public static float lastRenderedStealthTargetAlpha(int entityId) {
         return LAST_RENDERED_STEALTH_TARGET_ALPHA.getOrDefault(entityId, Float.NaN);
@@ -864,6 +871,7 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
         LAST_RENDERED_TRANSITION_WEIGHT.remove(entityId);
         SOURCE_TRANSITION_FRAME_COUNT.remove(entityId);
         LAST_RENDERED_STEALTH_ALPHA.remove(entityId);
+        LAST_RENDERED_PHASE_EVADE_ALPHA.remove(entityId);
         LAST_RENDERED_STEALTH_TARGET_ALPHA.remove(entityId);
         LAST_RENDERED_HURT_OPACITY_368.remove(entityId);
         LAST_RENDERED_DISTANCE_OPACITY_EC.remove(entityId);
@@ -1603,12 +1611,29 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
                 sourceStealthAudience(entity);
         var opacityModel=animState.formAppearance.resolve(def.getUnitId(),model,model::getSourceMaterials);
         var opacityControl=opacityModel.fade();
-        float stealthTargetAlpha = SourceStealthVisualRuntime.targetAlpha(
-                entity.getSourceStealthState(), stealthAudience);
+        boolean phaseEvading = entity.isSourcePhaseEvadeActive();
+        float stealthTargetAlpha = phaseEvading
+                ? dev.capsulearena.combat.SourcePhaseEvadeRuntime.viewerOpacity(
+                        stealthAudience == SourceStealthVisualRuntime.Audience.OWNER_OR_ALLY)
+                : SourceStealthVisualRuntime.targetAlpha(entity.getSourceStealthState(), stealthAudience);
         var stealthProducer=entity.getSourceStealthState().producer();
         boolean writesOpacity=entity.getSourceStealthState().active()
                 &&stealthProducer!=dev.capsulearena.combat.SourceStealthRuntime.Producer.ITEM_FEATURE_37_LEADER_JAMMING;
-        if(advancePresentation){
+        if (phaseEvading) {
+            if (advancePresentation) {
+                opacityControl.program(stealthTargetAlpha, stealthTargetAlpha, 0.0f);
+                animState.phaseEvadeActive = true;
+            }
+            LAST_RENDERED_PHASE_EVADE_ALPHA.put(entity.getId(), stealthTargetAlpha);
+        } else {
+            if (advancePresentation && animState.phaseEvadeActive) {
+                opacityControl.program(SourceStealthVisualRuntime.OPAQUE_ALPHA,
+                        SourceStealthVisualRuntime.OPAQUE_ALPHA, 0.0f);
+                animState.phaseEvadeActive = false;
+            }
+            LAST_RENDERED_PHASE_EVADE_ALPHA.remove(entity.getId());
+        }
+        if(advancePresentation && !phaseEvading){
         opacityControl.consumeUnitProducer(writesOpacity,stealthProducer+"/"+stealthAudience+"/"+stealthTargetAlpha,
                 stealthTargetAlpha,SourceStealthVisualRuntime.ALPHA_PER_SOURCE_UPDATE);
         // Do not fold these event-owned writes into the per-unit stealth key:
@@ -1967,7 +1992,7 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
             }
         }
         var weaponVisibility = visibilityState.snapshot();
-        if(advancePresentation){
+        if(advancePresentation && (!phaseEvading || animState.stealthAlpha > 0.01f)){
         MechVfx.updateEffectPositionsFromRender(
                 entity, def, model, displayedWeapon,
                 renderPos, entityYaw, entity.getSyncedWeaponHudAmmoCurrent(displayedWeapon), weaponVisibility);
@@ -2021,7 +2046,8 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
         int weaponSlot = displayedWeapon;
 
         boolean sourceModelQueueEntered = distanceOpacity.factorEC() > 0.01f
-                && animState.hurtOpacity.factor368() > 0.01f;
+                && animState.hurtOpacity.factor368() > 0.01f
+                && (!phaseEvading || animState.stealthAlpha > 0.01f);
         if(inWorldRender)MechVfx.admitGlobalChildrenForRender(entity,def,model,playbackModel,weaponVisibility,sourceModelQueueEntered,displayedWeapon);
         java.util.List<String> visibilityDraws = captureDiag &&
                 (dev.capsulearena.test.ArenaBareMetalFunnelTest.observesWeaponDraw(entity)
@@ -3068,7 +3094,9 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
 
     private static AnimationSlot resolveDetailedCombatSlot(UnitEntity entity, AttackState state) {
         return switch (state) {
-            case LOCK_ON, MELEE_TRACKING, MELEE_ATTACK, RANGE_ATTACK, SNIPER_ATTACK,
+            case LOCK_ON -> resolveTrackingSlot(entity, true);
+            case MELEE_TRACKING -> resolveTrackingSlot(entity, false);
+            case MELEE_ATTACK, RANGE_ATTACK, SNIPER_ATTACK,
                  FUNNEL_DEPLOY, FUNNEL_READY, FUNNEL_RECALL ->
                     resolveActiveWeaponAttackSlot(entity);
             case SPECIAL_ATTACK, SPECIAL_MELEE_ATTACK, SPECIAL_MELEE_COMBO,
@@ -3096,6 +3124,32 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
         UnitDefinition definition = UnitRegistry.getUnit(entity.getUnitId());
         return definition != null && definition.hasAnimation(AnimationSlot.KNOCKDOWN_BACK)
                 ? AnimationSlot.KNOCKDOWN_BACK : AnimationSlot.KNOCKDOWN;
+    }
+
+    private static AnimationSlot resolveTrackingSlot(UnitEntity entity, boolean startPhase) {
+        int activeSlot = entity.getCombatActiveSlot();
+        UnitDefinition definition = entity.getUnitDefinition();
+        UnitDefinition.CombatWeapon weapon = definition == null || activeSlot < 0
+                ? null : definition.getCombatWeapon(activeSlot);
+        if (activeSlot == 3 || (weapon != null
+                && weapon.getSpecialAttackFamily() == dev.capsulearena.combat.SpecialAttackFamily.SPECIAL_MELEE)) {
+            AnimationSlot primary = startPhase ? AnimationSlot.ATK0_DASH01 : AnimationSlot.ATK0_DASH02;
+            if (definition != null && definition.hasAnimation(primary)) {
+                return primary;
+            }
+            AnimationSlot fallback = startPhase ? AnimationSlot.ATK01_DASH01 : AnimationSlot.ATK01_DASH02;
+            if (definition != null && definition.hasAnimation(fallback)) {
+                return fallback;
+            }
+            return resolveSpecialAttackSlot(entity);
+        }
+        if (weapon != null && weapon.getType().isMelee()) {
+            AnimationSlot meleeTracking = startPhase ? AnimationSlot.ATK01_DASH01 : AnimationSlot.ATK01_DASH02;
+            if (definition != null && definition.hasAnimation(meleeTracking)) {
+                return meleeTracking;
+            }
+        }
+        return resolveActiveWeaponAttackSlot(entity);
     }
 
     private static AnimationSlot resolveActiveWeaponAttackSlot(UnitEntity entity) {

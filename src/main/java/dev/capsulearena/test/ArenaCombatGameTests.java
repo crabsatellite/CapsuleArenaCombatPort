@@ -26788,4 +26788,173 @@ public final class ArenaCombatGameTests {
         shieldUnit.discard();
         helper.succeed();
     }
+
+    @GameTest(template = EMPTY_TEMPLATE, batch = "arenaWave0154", timeoutTicks = 80)
+    public static void wave0154_special_melee_lock_on_exits_without_hundred_tick_cooldown_freeze(GameTestHelper helper) {
+        UnitEntity owner = ModEntities.UNIT_ENTITY.get().create(helper.getLevel());
+        assertTrue(owner != null, "unit entity must instantiate");
+        WeaponSlot empty = WeaponSlot.disabled();
+        var profile = new dev.capsulearena.combat.WeaponSourceProfile(
+                2, 1, 0, 800, 0, 0,
+                "atk0_dash01", "atk0_dash02", 0.0f, 1.0f,
+                0, 0, 300, 1, 0, 0, 0, 0, 1,
+                0.0f, 0.0f, 0.0f, "", "", "", "", "", "", "",
+                0, "", "", java.util.Map.of(), "", 1.0f, "", "", "",
+                0.0f, 0, 0, 0, "", 0.0f,
+                java.util.List.of(), "not-applicable", dev.capsulearena.combat.ProjectileSubWeaponProfile.UNRESOLVED,
+                "source-literal-runtime-adapter-open");
+        WeaponSlot withTracking = new WeaponSlot(
+                dev.capsulearena.combat.WeaponType.MELEE, dev.capsulearena.combat.WeaponRank.C, 240.0f, 20.0f,
+                1, 100, 4, java.util.Map.of("lock_on", "0630", "dash02", "0631"),
+                WeaponHitType.SPECIAL_OR_STATUS, dev.capsulearena.combat.WeaponDeliveryKind.SPECIAL_MELEE,
+                SpecialAttackFamily.SPECIAL_MELEE, 43500, profile, 0)
+                .withSourceAnimationFrames(java.util.Map.of("lock_on", 11, "dash02", 11));
+        AttackFSM fsm = new AttackFSM(owner, empty, empty, empty, withTracking,
+                dev.capsulearena.combat.SourceGuardProfile.provisional(0.0f), 1.0f, 1.0f, 1.0f, 1.0f);
+        fsm.setRuntimeBridge(new AttackFSM.RuntimeBridge() {
+            @Override
+            public int resolveSpecialMeleeTrackingTarget(LivingEntity entity, WeaponSlot slot) {
+                return 42;
+            }
+        });
+        fsm.tryAttack(3);
+        fsm.tick(1);
+        assertTrue(fsm.getCurrentState() == AttackState.LOCK_ON && fsm.getAttackTimer() == 7,
+                "expected 7-tick LOCK_ON duration (11 frames), got state=" + fsm.getCurrentState()
+                        + " timer=" + fsm.getAttackTimer());
+        for (int tick = 2; tick <= 8; tick++) {
+            fsm.tick(tick);
+        }
+        assertTrue(fsm.getCurrentState() == AttackState.MELEE_TRACKING,
+                "expected LOCK_ON -> MELEE_TRACKING after 7 ticks, got " + fsm.getCurrentState());
+
+        WeaponSlot noLockOnClip = new WeaponSlot(
+                dev.capsulearena.combat.WeaponType.MELEE, dev.capsulearena.combat.WeaponRank.C, 240.0f, 20.0f,
+                1, 100, 4, java.util.Map.of(),
+                WeaponHitType.SPECIAL_OR_STATUS, dev.capsulearena.combat.WeaponDeliveryKind.SPECIAL_MELEE,
+                SpecialAttackFamily.SPECIAL_MELEE, 43501, profile, 0);
+        AttackFSM bareFsm = new AttackFSM(owner, empty, empty, empty, noLockOnClip,
+                dev.capsulearena.combat.SourceGuardProfile.provisional(0.0f), 1.0f, 1.0f, 1.0f, 1.0f);
+        bareFsm.setRuntimeBridge(new AttackFSM.RuntimeBridge() {
+            @Override
+            public int resolveSpecialMeleeTrackingTarget(LivingEntity entity, WeaponSlot slot) {
+                return 42;
+            }
+        });
+        bareFsm.tryAttack(3);
+        bareFsm.tick(1);
+        assertTrue(bareFsm.getAttackTimer() <= 1,
+                "missing lock_on clip must not fall back to 100-tick cooldown, got " + bareFsm.getAttackTimer());
+        bareFsm.tick(2);
+        assertTrue(bareFsm.getCurrentState() == AttackState.MELEE_TRACKING,
+                "missing lock_on clip must enter MELEE_TRACKING without cooldown stall");
+
+        if (UnitRegistry.getUnit("10001") != null) {
+            UnitEntity liveUnit = spawn(helper, new BlockPos(2, 2, 2), "10001");
+            WeaponSlot slot3 = liveUnit.getAttackFSM().getWeaponSlot(3);
+            assertTrue(slot3 != null && slot3.getAnimationId("lock_on") != null,
+                    "10001 special melee slot 3 must bind lock_on tracking action");
+            liveUnit.discard();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY_TEMPLATE, batch = "arenaWave0154", timeoutTicks = 120)
+    public static void wave0154_phase_evade_feature_40_triggers_locks_passes_through_and_deducts_sp(GameTestHelper helper) {
+        if (UnitRegistry.getUnit("22069") == null || UnitRegistry.getUnit("10001") == null) {
+            CapsuleArena.LOGGER.info("[wave0154] skipping feature 40 GameTest (external units not loaded)");
+            helper.succeed();
+            return;
+        }
+        UnitEntity victim = spawn(helper, new BlockPos(2, 2, 2), "22069");
+        UnitEntity attacker = spawn(helper, new BlockPos(2, 2, 8), "10001");
+        victim.setNoAi(true);
+        attacker.setNoAi(true);
+        victim.setSourceSpForTest(22_000);
+        victim.setHealth(victim.getMaxHealth() * 0.30f);
+        advanceOwnTick(victim);
+        advanceOwnTick(attacker);
+        assertTrue(!dev.capsulearena.combat.SourcePhaseEvadeRuntime.canTriggerOnIncomingHit(
+                        true, true, false, false, AttackState.RANGE_ATTACK, false),
+                "mid-attack state must not trigger phase evade");
+
+        attacker.setYRot(180.0f);
+        attacker.toggleSourceLockOn();
+        float hpBefore = victim.getHealth();
+        WeaponSlot slot1 = attacker.getAttackFSM().getWeaponSlot(1);
+        assertTrue(slot1 != null, "attacker slot 1 required");
+        assertTrue(!attacker.applyCombatHitForGameTest(victim, slot1, 4.0f),
+                "triggering hit must deal zero damage");
+        assertTrue(Float.compare(victim.getHealth(), hpBefore) == 0,
+                "phase evade trigger hit must preserve victim HP");
+        assertTrue(victim.isSourcePhaseEvadeActive()
+                        && victim.getSourcePhaseEvadeRemainingTicks() == dev.capsulearena.combat.SourcePhaseEvadeRuntime.DURATION_TICKS_20
+                        && victim.getSourcePhaseEvadeTriggerCount() == 1,
+                "victim must enter 30-tick phase evade");
+        assertTrue(attacker.getLockedTargetId() == -1,
+                "phase evade activation must break hostile target lock");
+
+        victim.setWeaponSlot(0);
+        victim.getAttackFSM().tryAttack(0);
+        advanceOwnTick(victim);
+        assertTrue(victim.getAttackFSM().getCurrentState() == AttackState.IDLE,
+                "phase evade must lock out self attacks while remaining mobile");
+        assertTrue(!attacker.applyCombatHitForGameTest(victim, slot1, 4.0f)
+                        && Float.compare(victim.getHealth(), hpBefore) == 0,
+                "subsequent non-special hits during phase evade must pass through harmlessly");
+
+        for (int i = 0; i < dev.capsulearena.combat.SourcePhaseEvadeRuntime.DURATION_TICKS_20 - 1; i++) {
+            advanceOwnTick(victim);
+        }
+        assertTrue(!victim.isSourcePhaseEvadeActive() && victim.getSourcePhaseEvadeRemainingTicks() == 0,
+                "phase evade must expire after 30 ticks");
+        assertTrue(victim.getSourceSp() == 22_000 - dev.capsulearena.combat.SourcePhaseEvadeRuntime.EXPIRY_SP_COST_RAW,
+                "phase evade expiry must deduct 7000 raw SP, got " + victim.getSourceSp());
+
+        victim.discard();
+        attacker.discard();
+        helper.succeed();
+    }
+
+    @GameTest(template = EMPTY_TEMPLATE, batch = "arenaWave0154", timeoutTicks = 100)
+    public static void wave0154_beam_reflect_feature_38_nullifies_non_special_beam_and_spawns_ray(GameTestHelper helper) {
+        if (UnitRegistry.getUnit("15038") == null || UnitRegistry.getUnit("10001") == null) {
+            CapsuleArena.LOGGER.info("[wave0154] skipping feature 38 GameTest (external units not loaded)");
+            helper.succeed();
+            return;
+        }
+        UnitEntity victim = spawn(helper, new BlockPos(2, 2, 2), "15038");
+        UnitEntity attacker = spawn(helper, new BlockPos(2, 2, 8), "10001");
+        victim.setNoAi(true);
+        attacker.setNoAi(true);
+        victim.setSourceSpForTest(22_000);
+        victim.setHealth(victim.getMaxHealth() * 0.35f);
+        advanceOwnTick(victim);
+        advanceOwnTick(attacker);
+
+        WeaponSlot beamSlot = attacker.getAttackFSM().getWeaponSlot(1);
+        assertTrue(beamSlot != null && beamSlot.getHitType() == WeaponHitType.BEAM_ENERGY,
+                "10001 slot 1 must be BEAM_ENERGY");
+        float hpBefore = victim.getHealth();
+        assertTrue(!attacker.applyCombatHitForGameTest(victim, beamSlot, 4.0f),
+                "Feature 38 must nullify incoming non-special beam hit");
+        assertTrue(Float.compare(victim.getHealth(), hpBefore) == 0
+                        && victim.getSourceBeamReflectCount() == 1,
+                "Feature 38 must preserve HP and record beam reflection");
+        var rays = helper.getLevel().getEntitiesOfClass(
+                ArenaProjectileEntity.class, victim.getBoundingBox().inflate(32.0),
+                p -> p.getOwner() == victim);
+        assertTrue(!rays.isEmpty(), "Feature 38 must spawn reflected visual beam ray");
+
+        WeaponSlot meleeSlot = attacker.getAttackFSM().getWeaponSlot(0);
+        assertTrue(meleeSlot != null, "10001 slot 0 meleeSlot required");
+        attacker.applyCombatHitForGameTest(victim, meleeSlot, 2.0f);
+        assertTrue(victim.getSourceBeamReflectCount() == 1,
+                "non-beam melee hit must not increment Feature 38 beam reflection count");
+
+        for (var r : rays) r.discard();
+        victim.discard();
+        attacker.discard();
+        helper.succeed();
+    }
 }

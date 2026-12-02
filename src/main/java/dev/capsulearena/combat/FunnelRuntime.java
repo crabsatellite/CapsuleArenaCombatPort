@@ -26,6 +26,9 @@ public final class FunnelRuntime {
     public void retain(IntPredicate alive) { actorIds.values().removeIf(id -> !alive.test(id)); }
     public boolean hasBegun() { return !actorIds.isEmpty(); }
     public int size() { return actorIds.size(); }
+    public java.util.Collection<Integer> activeActorIds() {
+        return java.util.Collections.unmodifiableCollection(actorIds.values());
+    }
     public int getActiveActorCount(Level level) {
         prune(level);
         return actorIds.size();

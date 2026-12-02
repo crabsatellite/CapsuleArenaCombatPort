@@ -1617,7 +1617,8 @@ public class AttackFSM {
     public HitResolution handleHit(float damage,Vec3 knockbackDir,float knockbackSpeed,WeaponHitType incomingHitType,int directionClassRaw,
             SourceUnitHurtState unitHurtState,SourceShieldDamageRouter.Context shieldRoutingContext,SourceIntegerDamagePacket sourcePacket,
             int commandHurtTypeRaw) {
-        if (!owner.isAlive() || owner.isInvulnerable()) {
+        if (!owner.isAlive() || owner.isInvulnerable()
+                || (owner instanceof dev.capsulearena.entity.UnitEntity u && u.isSourcePhaseEvadeActive())) {
             return HitResolution.rejected(false);
         }
         Boolean sourceGuardByte=sourcePacket!=null?sourcePacket.guard():null;
@@ -1824,7 +1825,9 @@ public class AttackFSM {
     /** Final8DC/488 packet guard byte0 bypasses 47C240 ->4A2440 shield
      * splitting. HP only: local reply state2 is consumed independently. */
     public HitResolution applyCinematicFinalHealthDamage(float damage){
-        if(!owner.isAlive()||owner.isInvulnerable()||!applySourceHealthDamage(damage))
+        if(!owner.isAlive()||owner.isInvulnerable()
+                ||(owner instanceof dev.capsulearena.entity.UnitEntity u && u.isSourcePhaseEvadeActive())
+                ||!applySourceHealthDamage(damage))
             return HitResolution.rejected(false);
         return HitResolution.accepted(owner.isAlive(),false,damage);
     }
@@ -2000,8 +2003,14 @@ public class AttackFSM {
             // MeleeTrackingInit 0x697360 plays the start action (+0x19C) at rate 1.
             int frames = weaponSlots[activeSlot].getSourceAnimationFrames("lock_on");
             lockOnSourceUpdates = 0;
-            lockOnTerminalSourceUpdate = frames > 0
-                    ? Math.max(1, ArenaTimebase.animationEventFrameToSourceUpdates(frames - 1, 1.0f)) : 0;
+            if (frames > 0) {
+                lockOnTerminalSourceUpdate = Math.max(1, ArenaTimebase.animationEventFrameToSourceUpdates(frames - 1, 1.0f));
+            } else {
+                int staticTicks = weaponSlots[activeSlot].getSourceAnimationTicks("lock_on");
+                lockOnTerminalSourceUpdate = (weaponSlots[activeSlot].getSourceWeaponId() >= 0
+                        && staticTicks <= 0
+                        && weaponSlots[activeSlot].getAnimationId("lock_on") == null) ? 1 : 0;
+            }
         }
         // BE38A0 old Release precedes new Init. PlayerMeleeUpdate advances
         // combo actions in-place, without another melee Release/Init pair.
@@ -2908,7 +2917,12 @@ public class AttackFSM {
             return ArenaTimebase.inclusiveAnimationFramesToMinecraftTicks(frames, rate);
         }
         int staticTicks = slot.getSourceAnimationTicks(token);
-        return staticTicks > 0 ? staticTicks : Math.max(1, slot.cooldownTicks);
+        if (staticTicks > 0) return staticTicks;
+        if (state == AttackState.LOCK_ON) {
+            return slot.getSourceWeaponId() >= 0 && slot.getAnimationId("lock_on") == null
+                    ? 1 : AttackTimingProfile.fixedTimer(AttackState.LOCK_ON);
+        }
+        return Math.max(1, slot.cooldownTicks);
     }
 
     private static boolean isOrdinaryAttackPlaybackState(AttackState state) {

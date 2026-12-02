@@ -53,6 +53,7 @@ final class SourceLiveUnitModelState {
     final Map<String, dev.capsulearena.combat.SourceModelActionCatalog> loadedActionCatalogs = new HashMap<>();
     int lastCombatItemUseSequence = -1;
     float stealthAlpha = SourceStealthVisualRuntime.OPAQUE_ALPHA;
+    boolean phaseEvadeActive;
     long lastStealthSourceUpdate = -1L;
     long lastStealthDetectionUpdate = -1L;
     SourceModelRootOpacityRuntime.Sample hurtOpacity =

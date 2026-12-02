@@ -1048,6 +1048,126 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
 
     /** Server: a special replaced a Move Hurt with Stop; its end releases that Stop. */
     private boolean sourceSpecialStopReplacedHurt;
+    private int sourcePhaseEvadeRemainingTicks;
+    private int sourcePhaseEvadeTriggerCount;
+    private int sourceBeamReflectCount;
+    private boolean clientPhaseEvadeActive;
+
+    public boolean isSourcePhaseEvadeActive() {
+        return level().isClientSide ? clientPhaseEvadeActive : sourcePhaseEvadeRemainingTicks > 0;
+    }
+
+    public int getSourcePhaseEvadeRemainingTicks() {
+        return sourcePhaseEvadeRemainingTicks;
+    }
+
+    public int getSourcePhaseEvadeTriggerCount() {
+        return sourcePhaseEvadeTriggerCount;
+    }
+
+    public int getSourceBeamReflectCount() {
+        return sourceBeamReflectCount;
+    }
+
+    public boolean applyCombatHitForGameTest(LivingEntity target, WeaponSlot slot, float damage) {
+        if (level().isClientSide || target == null || slot == null) return false;
+        return applyCombatHit(target, damage, knockbackDirectionTo(target), 0.0f,
+                SourceHitReactionProfile.fromSlot(slot), false);
+    }
+
+    public void receiveSourcePhaseEvadeState(boolean active, boolean spawnEffect) {
+        if (!level().isClientSide) return;
+        this.clientPhaseEvadeActive = active;
+        if (spawnEffect) {
+            var manager = dev.capsulearena.vfx.ArenaEffectManager.getInstance();
+            String path = active
+                    ? dev.capsulearena.combat.SourcePhaseEvadeRuntime.START_EFFECT_ZFX
+                    : dev.capsulearena.combat.SourcePhaseEvadeRuntime.END_EFFECT_ZFX;
+            var def = manager.getOrLoadEffectDef(path);
+            if (def != null) {
+                manager.createEffect(def, getId(), getSourceCombatOrigin());
+            }
+        }
+    }
+
+    private void broadcastSourcePhaseEvadeState(boolean active, boolean spawnEffect) {
+        if (level().isClientSide) return;
+        net.neoforged.neoforge.network.PacketDistributor.sendToPlayersTrackingEntityAndSelf(
+                this, new dev.capsulearena.network.PhaseEvadeStatePayload(getId(), active, spawnEffect));
+    }
+
+    private void clearSourcePhaseEvade(boolean notifyClients, boolean spawnEffect) {
+        if (level().isClientSide || sourcePhaseEvadeRemainingTicks <= 0) return;
+        sourcePhaseEvadeRemainingTicks = 0;
+        if (notifyClients) {
+            broadcastSourcePhaseEvadeState(false, spawnEffect);
+        }
+    }
+
+    private void tickSourcePhaseEvade() {
+        if (level().isClientSide || sourcePhaseEvadeRemainingTicks <= 0) return;
+        if (!isAlive() || isSourceRespawning()) {
+            clearSourcePhaseEvade(true, false);
+            return;
+        }
+        sourcePhaseEvadeRemainingTicks--;
+        if (sourcePhaseEvadeRemainingTicks == 0) {
+            sourceSpSystem.addUnitSp(-dev.capsulearena.combat.SourcePhaseEvadeRuntime.EXPIRY_SP_COST_RAW);
+            syncSourceSp();
+            broadcastSourcePhaseEvadeState(false, true);
+        }
+    }
+
+    private boolean hasActiveEnemyStolenFunnel() {
+        funnelRuntime.prune(level());
+        for (int actorId : funnelRuntime.activeActorIds()) {
+            Entity entity = level().getEntity(actorId);
+            if (entity instanceof ArenaProjectileEntity projectile
+                    && projectile.isAlive()
+                    && projectile.isSourceFunnelStolen()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void activateSourcePhaseEvade() {
+        if (level().isClientSide) return;
+        sourcePhaseEvadeRemainingTicks = dev.capsulearena.combat.SourcePhaseEvadeRuntime.DURATION_TICKS_20;
+        sourcePhaseEvadeTriggerCount++;
+        // Break any hostile auto-locks targeting this phase-evading unit.
+        for (UnitEntity other : level().getEntitiesOfClass(
+                UnitEntity.class, getBoundingBox().inflate(128.0))) {
+            if (other != this && other.getLockedTargetId() == getId()) {
+                other.entityData.set(LOCKED_TARGET_ID, -1);
+            }
+        }
+        broadcastSourcePhaseEvadeState(true, true);
+    }
+
+    private void onSourceBeamReflected(UnitEntity attacker, @Nullable WeaponSlot sourceSlot) {
+        sourceBeamReflectCount++;
+        if (level().isClientSide) return;
+        WeaponSlot visualSlot = sourceSlot != null ? sourceSlot : (attackFSM != null ? attackFSM.getWeaponSlot(1) : null);
+        if (visualSlot == null) return;
+        ArenaProjectileEntity reflected = ModEntities.PROJECTILE.get().create(level());
+        if (reflected == null) return;
+        Vec3 start = getSourceCombatOrigin();
+        Vec3 attackerOrigin = attacker.getSourceCombatOrigin();
+        dev.capsulearena.combat.SourceBeamReflectRuntime.Vec3 endRaw =
+                dev.capsulearena.combat.SourceBeamReflectRuntime.computeReflectedEndpoint(
+                        new dev.capsulearena.combat.SourceBeamReflectRuntime.Vec3(start.x, start.y, start.z),
+                        new dev.capsulearena.combat.SourceBeamReflectRuntime.Vec3(
+                                attackerOrigin.x, attackerOrigin.y, attackerOrigin.z),
+                        random.nextInt(),
+                        random.nextDouble() * 2.0 - 1.0,
+                        random.nextDouble() * 2.0 - 1.0,
+                        random.nextDouble() * 2.0 - 1.0);
+        Vec3 end = new Vec3(endRaw.x(), endRaw.y(), endRaw.z());
+        reflected.configureBeam(this, visualSlot, start, end, -1, false);
+        reflected.setSourceAttackMember(0, true);
+        level().addFreshEntity(reflected);
+    }
 
     /** Server: the pilot's charge shot (sampler 0x672FD0, ChargingWeaponProc 0x6BA330). */
     private final dev.capsulearena.combat.SourceChargeShot sourceChargeShot = new dev.capsulearena.combat.SourceChargeShot();
@@ -1511,14 +1631,25 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     }
 
     private static WeaponSlot sourceWeaponBehavior(UnitDefinition def, UnitDefinition.CombatWeapon combat) {
+        Map<String, String> animations = combat.getAnimations();
+        Map<String, Integer> animationFrames = combat.getSourceAnimationFrames();
+        if (def != null && combat.getSpecialAttackFamily() == SpecialAttackFamily.SPECIAL_MELEE) {
+            var enrichedAnims = new java.util.LinkedHashMap<>(animations);
+            var enrichedFrames = new java.util.LinkedHashMap<>(animationFrames);
+            var sourceProfile = combat.getSourceProfile();
+            bindSpecialTrackingAction("lock_on", sourceProfile.meleeTrackingStartAction(), def, enrichedAnims, enrichedFrames);
+            bindSpecialTrackingAction("dash02", sourceProfile.meleeTrackingLoopAction(), def, enrichedAnims, enrichedFrames);
+            animations = Collections.unmodifiableMap(enrichedAnims);
+            animationFrames = Collections.unmodifiableMap(enrichedFrames);
+        }
         return new WeaponSlot(combat.getType(), combat.getRank(), combat.getDamage(), combat.getRange(),
-                combat.getAmmo(), combat.getCooldownTicks(), combat.getComboMax(), combat.getAnimations(),
+                combat.getAmmo(), combat.getCooldownTicks(), combat.getComboMax(), animations,
                 combat.getHitType(), combat.getDeliveryKind(), combat.getSpecialAttackFamily(),
                 combat.getSourceWeaponId(), combat.getSourceProfile(), combat.getReloadTimeTicks())
                 .withSourceReloadDefinition(dev.capsulearena.combat.SourceWeaponReload.definition(
                         combat.getSourceWeaponId()))
                 .withSourceAnimationTicks(combat.getSourceAnimationTicks())
-                .withSourceAnimationFrames(combat.getSourceAnimationFrames())
+                .withSourceAnimationFrames(animationFrames)
                 .withSourceAnimationPlaybackRates(combat.getSourceAnimationPlaybackRates())
                 .withSourceActionControls(combat.getSourceActionControls())
                 .withSourceRushIdentity(Integer.parseInt(def.getUnitId()), def.getModelId())
@@ -1530,6 +1661,22 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 .withSourceScriptPostSequenceHoldTicks20(
                         combat.getSourceScriptPostSequenceHoldTicks20())
                 .withSourceScriptAnimationGate(combat.getSourceScriptAnimationGate());
+    }
+
+    private static void bindSpecialTrackingAction(String token, String actionName, UnitDefinition def,
+                                                  Map<String, String> animations, Map<String, Integer> frames) {
+        if (actionName == null || actionName.isBlank()) return;
+        String currentId = animations.get(token);
+        if (currentId != null && !currentId.isBlank()) return;
+        String resolvedId = def.getNamedAnimationIds().get(actionName);
+        if (resolvedId == null || resolvedId.isBlank()) return;
+        animations.put(token, resolvedId);
+        if (frames.getOrDefault(token, 0) <= 0) {
+            int inclusiveFrames = dev.capsulearena.combat.SourceActionControlRegistry.tryInclusiveAnimationFrames(resolvedId);
+            if (inclusiveFrames > 0) {
+                frames.put(token, inclusiveFrames);
+            }
+        }
     }
 
     /** The weapon a charging slot's reached stage fires: its own record, built like any
@@ -2516,7 +2663,16 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     /** Observed admitted skill/effect contribution to E90. This does not claim
      * that the independent persistent EA0 or every object-message writer is known. */
     public long getSourceAdmittedActiveFeatureMask() {
-        long flags = dev.capsulearena.combat.SourceUnitFeatureRegistry.selectedMask(getSourceEffectiveUnitSkillIds());
+        var effectiveIds = getSourceEffectiveUnitSkillIds();
+        long flags = dev.capsulearena.combat.SourceUnitFeatureRegistry.selectedMask(effectiveIds);
+        for (int id : effectiveIds) {
+            if (dev.capsulearena.combat.SourceUnitFeatureRegistry.feature(id) == 0) {
+                var stats = SourceUnitSkillStats.profile(id);
+                if (stats != null && stats.feature() > 0) {
+                    flags |= dev.capsulearena.combat.SourceAmmoConsumption.featureBit(stats.feature());
+                }
+            }
+        }
         for (var profile : activeSourceCombatItemStatuses()) {
             flags |= dev.capsulearena.combat.SourceAmmoConsumption.featureBit(profile.featureRaw());
         }
@@ -4997,6 +5153,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
 
     /** Mode-explicit entry used by source mission/death/grid fixtures. */
     public boolean tryUseSourceCombatItem(SourceCombatItemMode mode) {
+        if (isSourcePhaseEvadeActive()) return false;
         if (sourceDeathMatchController instanceof dev.capsulearena.battle.SourceLeaderMatchController
                 && (mode != SourceCombatItemMode.LEADER_MATCH || !isSourceMatchCombatActive() || !isAlive())) return false;
         if (level().isClientSide || isSourceRespawning()
@@ -8967,6 +9124,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         finally{if(standalone)abortReactionModelPublication(primary);}
     }
     private void completeSourceRespawn() {
+        clearSourcePhaseEvade(true, false);
         sourceDestructionEmitted = false;
         sourceMapDefeat = false;
         sourceMapDefeatAt = -1;
@@ -9100,6 +9258,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     private int sourceDestructionSequence;
     public int getSourceDestructionSequence() { return sourceDestructionSequence; }
     private void emitSourceDestructionOnce() {
+        clearSourcePhaseEvade(true, false);
         if (sourceDestructionEmitted) return;
         sourceDestructionEmitted = true;
         sourceRepairSlots.clear();
@@ -9528,6 +9687,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
      * tracks a parallel state for authoritative boost drain/regen.
      */
     private void serverTick() {
+        tickSourcePhaseEvade();
         if(!getOrdinaryJumpDisplaySnapshot().available()){
             entityData.set(ORDINARY_JUMP_DISPLAY,"");
             if(getRiderPlayer()==null||!ordinaryJumpDisplayEligible())ordinaryDisplayEpochOpen=false;
@@ -10133,6 +10293,10 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     }
     @Override public void startSeenByPlayer(net.minecraft.server.level.ServerPlayer player){
         super.startSeenByPlayer(player);ensureReactionModelJournal();sourceReactionModelPublisher.startTracking(player);
+        if (isSourcePhaseEvadeActive()) {
+            net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(
+                    player, new dev.capsulearena.network.PhaseEvadeStatePayload(getId(), true, false));
+        }
     }
     @Override public void stopSeenByPlayer(net.minecraft.server.level.ServerPlayer player){
         if(sourceReactionModelPublisher!=null)sourceReactionModelPublisher.stopTracking(player);super.stopSeenByPlayer(player);
@@ -10763,6 +10927,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         @Override
         public boolean attackInputReturnsBeforeAttackBranch(LivingEntity owner, int slot) {
             if (owner != UnitEntity.this) return false;
+            if (isSourcePhaseEvadeActive()) return true;
             var weapon = attackFSM.getWeaponSlot(slot);
             if (weapon == null || !weapon.isEnabled()) return false;
             var source = weapon.getSourceProfile();
@@ -12040,7 +12205,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
 
         Vec3 anchor = target.position();
         if(target instanceof UnitEntity victim && !dev.capsulearena.combat.SourceSpecialControlRuntime.acceptsStrikeTarget(
-                victim.isAlive(),victim.getSourceServerHurtStateRaw(),victim.isInvulnerable()))return;
+                victim.isAlive(),victim.getSourceServerHurtStateRaw(),victim.isInvulnerable() || victim.isSourcePhaseEvadeActive()))return;
         int sourceLockSeconds=sourceServerHurtClock.getAsInt();
         writeSourceServerHurtState(SourceUnitHurtState.SPECIAL,
                 dev.capsulearena.combat.SourceServerHurtRecord.TimestampWrite.WRITE_VALUE,sourceLockSeconds);
@@ -12233,7 +12398,8 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             int sourceStatus = target instanceof UnitEntity machine
                     ? machine.getSourceServerHurtStateRaw() : 1;
             if (!dev.capsulearena.combat.SourceSpecialControlRuntime.acceptsStrikeTarget(
-                    target.isAlive(), sourceStatus, target.isInvulnerable())) continue;
+                    target.isAlive(), sourceStatus, target.isInvulnerable()
+                            || (target instanceof UnitEntity machine && machine.isSourcePhaseEvadeActive()))) continue;
             if (target != primary) {
                 SourceMeleeCollision.Sphere sourceSphere = sourceMeleeTargetSphere(target);
                 boolean intersects = radius > 0.0f && (sourceSphere != null
@@ -12565,6 +12731,9 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 .thenComparingInt(LivingEntity::getId));
         int remaining = dev.capsulearena.combat.SourceMapWeaponVolume.MAX_TARGETS;
         for (LivingEntity target : targets) {
+            if (target instanceof UnitEntity victim && victim.isSourcePhaseEvadeActive()) {
+                continue;
+            }
             if (remaining == dev.capsulearena.combat.SourceMapWeaponVolume.MAX_TARGETS)
                 specialAttackSession.setPrimaryTargetId(target.getId());
             if(literal)sourceMapLastVictims.add(target.getId());
@@ -12659,7 +12828,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             if(target instanceof UnitEntity mech&&mech.isAlive()&&mech.getAttackFSM()!=null) {
                 // A39 has its own source-state1/protection gate and writes the
                 // server timestamp before the client no-HP state2 notification.
-                if(mech.getSourceServerHurtStateRaw()!=1||mech.isInvulnerable())continue;
+                if(mech.getSourceServerHurtStateRaw()!=1||mech.isInvulnerable()||mech.isSourcePhaseEvadeActive())continue;
                 mech.writeSourceServerHurtState(SourceUnitHurtState.KNOCKDOWN,
                         dev.capsulearena.combat.SourceServerHurtRecord.TimestampWrite.WRITE_VALUE,sourceServerHurtClock.getAsInt());
                 mech.recordSourceHitReaction(SourceHitReactionProfile.fromMapClearSlot(slot));
@@ -12799,7 +12968,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         // word, before target HP/status changes. It is not ordinary kind4 feedback.
         publishSourceStatusOneHitWord(target,slot);
         boolean rushTargetAdmitted=!(target instanceof UnitEntity mech)
-                ||mech.getSourceServerHurtStateRaw()==1&&!mech.isInvulnerable();
+                ||mech.getSourceServerHurtStateRaw()==1&&!mech.isInvulnerable()&&!mech.isSourcePhaseEvadeActive();
         boolean rushAccepted=rushTargetAdmitted&&applyCombatHit(target, damage, knockbackDirectionTo(target), push,
                 SourceHitReactionProfile.fromVersionedRushSlot(slot), true);
         if(rushAccepted&&target instanceof UnitEntity victim&&victim.isAlive())
@@ -12865,7 +13034,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             float damage=calculateSourceMapPacketDamage(slot,candidate); // style2/range8 also uses6749A0 /21 + two scalar calls.
             if(terminal){
                 if(candidate instanceof UnitEntity mech&&mech.getAttackFSM()!=null){
-                    if(mech.getSourceServerHurtStateRaw()!=1||mech.isInvulnerable())continue;
+                    if(mech.getSourceServerHurtStateRaw()!=1||mech.isInvulnerable()||mech.isSourcePhaseEvadeActive())continue;
                     mech.writeSourceServerHurtState(SourceUnitHurtState.KNOCKDOWN,
                             dev.capsulearena.combat.SourceServerHurtRecord.TimestampWrite.WRITE_VALUE,sourceServerHurtClock.getAsInt());
                     mech.recordSourceHitReaction(SourceHitReactionProfile.fromVersionedRushSlot(slot));
@@ -13233,6 +13402,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     private boolean isSourceAcquisitionTarget(@Nullable LivingEntity target) {
         if (!isSourceAutoLockTarget(target)) return false;
         if (!(target instanceof UnitEntity unit)) return true;
+        if (unit.isSourcePhaseEvadeActive()) return false;
         if (Boolean.TRUE.equals(unit.getSourceGaugeFeature(SourceStealthRuntime.FEATURE_ORDINARY_LOCKOUT))) return false;
         SourceUnitHurtState status = unit.getCurrentSourceUnitStatus();
         return status == SourceUnitHurtState.NORMAL
@@ -14337,6 +14507,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             return false;
         }
         if (living instanceof UnitEntity victim) {
+            if (victim.isSourcePhaseEvadeActive()) return false;
             return dev.capsulearena.combat.SourceHitWord.ordinaryContactWordAllowed(
                     victim.getCurrentSourceUnitStatus(),
                     victim.getSourceSpecialHurtOwnerId() == getId());
@@ -15017,9 +15188,55 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     private boolean applyCombatHits(List<CombatHit> hits) {
         return applyCombatHits(hits,true);
     }
+    private boolean tryInterceptIncomingSourceHit(
+            LivingEntity target,
+            @Nullable WeaponSlot sourceSlot,
+            @Nullable SourceCombatItemRegistry.UseWeaponProfile itemWeapon,
+            @Nullable WeaponHitType incomingHitType) {
+        if (!(target instanceof UnitEntity victim)) return false;
+        if (victim.isSourcePhaseEvadeActive()) return true;
+        boolean isSpecialAttack = sourceSlot != null
+                && (sourceSlot.getSourceProfile().attackStyleRaw() == 2
+                || sourceSlot.getSpecialAttackFamily().isSpecial());
+        int attackStyleRaw = sourceSlot != null
+                ? sourceSlot.getSourceProfile().attackStyleRaw() : (itemWeapon != null ? 1 : 0);
+        int rangeTypeRaw = sourceSlot != null
+                ? sourceSlot.getSourceProfile().rangeTypeRaw() : (itemWeapon != null ? itemWeapon.rangeTypeRaw() : 0);
+        WeaponHitType hitType = incomingHitType != null ? incomingHitType
+                : (sourceSlot != null ? sourceSlot.getHitType()
+                : (itemWeapon != null ? WeaponHitType.fromSourceRaw(itemWeapon.hitTypeRaw()) : WeaponHitType.UNKNOWN));
+        victim.syncSourceUnitSkillActivation();
+        boolean feature38 = Boolean.TRUE.equals(victim.getSourceGaugeFeature(
+                dev.capsulearena.combat.SourceBeamReflectRuntime.FEATURE_BEAM_REFLECT));
+        if (dev.capsulearena.combat.SourceBeamReflectRuntime.reflectsIncomingHit(
+                victim.isAlive(), feature38, attackStyleRaw, rangeTypeRaw, hitType)) {
+            victim.onSourceBeamReflected(this, sourceSlot);
+            return true;
+        }
+        boolean feature40 = Boolean.TRUE.equals(victim.getSourceGaugeFeature(
+                dev.capsulearena.combat.SourcePhaseEvadeRuntime.FEATURE_PHASE_EVADE));
+        AttackState defenderAttack = victim.getAttackFSM() != null
+                ? victim.getAttackFSM().getCurrentState() : AttackState.IDLE;
+        if (dev.capsulearena.combat.SourcePhaseEvadeRuntime.canTriggerOnIncomingHit(
+                victim.isAlive(), feature40, victim.isSourcePhaseEvadeActive(),
+                isSpecialAttack, defenderAttack, victim.hasActiveEnemyStolenFunnel())) {
+            victim.activateSourcePhaseEvade();
+            return true;
+        }
+        return false;
+    }
+
     private boolean applyCombatHits(List<CombatHit> hits,boolean confirmationSound) {
         if (level().isClientSide || hits.isEmpty()) return false;
-        hits = hits.stream().filter(hit -> isValidCombatTarget(hit.target())).toList();
+        List<CombatHit> filtered = new ArrayList<>(hits.size());
+        for (var hit : hits) {
+            if (!isValidCombatTarget(hit.target())) continue;
+            var hitSlot = resolveCombatHitSlot(hit);
+            WeaponHitType hitType = hit.reaction() != null ? hit.reaction().hitType() : null;
+            if (tryInterceptIncomingSourceHit(hit.target(), hitSlot, hit.itemWeapon(), hitType)) continue;
+            filtered.add(hit);
+        }
+        hits = filtered;
         if (hits.isEmpty()) return false;
         int sum=0;boolean reported=false;
         boolean anyAdmitted=false;
@@ -15117,6 +15334,10 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         // equal numeric id must not import unit SP, material or shield policy.
         WeaponSlot sourceSlot = resolvedActorSlot != null ? resolvedActorSlot : itemWeapon == null && reaction != null
                 ? findWeaponSlotBySourceId(reaction.sourceWeaponId()) : null;
+        if (tryInterceptIncomingSourceHit(target, sourceSlot, itemWeapon,
+                reaction != null ? reaction.hitType() : null)) {
+            return false;
+        }
         var ordinaryContact=suppliedOrdinaryContact;
         if(ordinaryContact==null&&itemWeapon==null&&isOrdinarySpSlot(sourceSlot))ordinaryContact=ordinaryContactOnly(target,sourceSlot);
         if(ordinaryContact!=null&&(itemWeapon!=null||!ordinaryContact.callerUuid().equals(getUUID())
@@ -16698,6 +16919,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         int slot = originalPrimaryAttackSlot;
         var charge = sourceChargeOf(slot);
         if ((originalPrimaryAttackSelectionBound && slot != getWeaponSlot())
+                || isSourcePhaseEvadeActive()
                 || (attackFSM != null && attackFSM.getCurrentState() == AttackState.WEAPON_CHANGE)
                 || charge == null || getRiderPlayer() == null) {
             sourceChargeShot.clearHeldOnNonChargeSlot();
@@ -16764,6 +16986,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
 
     /** Raw scope press must bind the fresh pilot before it queues an FSM edge. */
     public void queueOriginalSniperScopePress() {
+        if (isSourcePhaseEvadeActive()) return;
         refreshOriginalCombatInputOwner();
         if (attackFSM != null) attackFSM.tryToggleSniping(getWeaponSlot());
     }

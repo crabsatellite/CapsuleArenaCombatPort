@@ -2226,7 +2226,9 @@ public final class ArenaProjectileEntity extends Projectile {
                 level().getEntity(entityData.get(TARGET_ID));
         net.minecraft.world.entity.LivingEntity target =
                 targetEntity instanceof net.minecraft.world.entity.LivingEntity living
-                        && living.isAlive() ? living : null;
+                        && living.isAlive()
+                        && (!(living instanceof UnitEntity u) || !u.isSourcePhaseEvadeActive())
+                        ? living : null;
         if (target != null) snapshotSourceFunnelOrbitRadius(target, false);
         // 00647A10's pilot-list fallback writes +9D0, not +9D8. This also
         // repairs old saves that mislabeled every reacquired unit as +9D8.
@@ -2682,6 +2684,8 @@ public final class ArenaProjectileEntity extends Projectile {
                                 && candidate.getVehicle() != owner
                                 && (!(candidate instanceof net.minecraft.world.entity.player.Player player)
                                 || !player.isSpectator())
+                                && (!(candidate instanceof UnitEntity unitCandidate)
+                                || !unitCandidate.isSourcePhaseEvadeActive())
                                 && (candidate instanceof UnitEntity
                                     ? ownerOrigin.distanceToSqr(sourceCombatOrigin(candidate)) <= radius * radius
                                     : ownerOrigin.distanceToSqr(sourceCombatOrigin(candidate)) < radius * radius));
@@ -3293,9 +3297,16 @@ public final class ArenaProjectileEntity extends Projectile {
                 }
                 damageApplied = true;
             } else if (result.getEntity() instanceof net.minecraft.world.entity.LivingEntity target) {
+                boolean wasPhaseEvading = target instanceof UnitEntity victim && victim.isSourcePhaseEvadeActive();
                 // Only the direct living collision owns this visual contact. Splash
                 // recipients keep independent keys, not a terrain blast's last victim.
-                setOrdinaryContactKey(applyOwnedSourceHit(owner, target),target);
+                var contactKey = applyOwnedSourceHit(owner, target);
+                if (!wasPhaseEvading && target instanceof UnitEntity victim && victim.isSourcePhaseEvadeActive()) {
+                    // Incoming non-special projectile triggered Feature 40 phase evade:
+                    // pass straight through without stopping or lingering on this target.
+                    return;
+                }
+                setOrdinaryContactKey(contactKey, target);
                 damageApplied = true;
             }
         }

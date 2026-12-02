@@ -72,21 +72,29 @@ public final class SourceActionControlRegistry {
     public static int inclusiveAnimationFrames(String animation) {
         if (animation == null || !animation.matches("[A-Za-z0-9_-]+"))
             throw new IllegalArgumentException("nonliteral source animation id");
+        int frames = tryInclusiveAnimationFrames(animation);
+        if (frames <= 0)
+            throw new IllegalStateException("missing or invalid source ANI " + animation);
+        return frames;
+    }
+
+    /** Non-throwing lookup returning 0 when a custom/non-ANI clip has no source .ani header. */
+    public static int tryInclusiveAnimationFrames(String animation) {
+        if (animation == null || !animation.matches("[A-Za-z0-9_-]+")) return 0;
         synchronized (ANIMATION_FRAMES) {
             Integer found = ANIMATION_FRAMES.get(animation);
             if (found != null) return found;
         }
-        String path = ("assets/"+ContentIdentity.namespace()+"/"+ContentIdentity.root()+"/animations/") + animation + ".ani";
+        String path = ("assets/" + ContentIdentity.namespace() + "/" + ContentIdentity.root() + "/animations/") + animation + ".ani";
         int frames;
         try (var stream = dev.capsulearena.content.PrivateContentStreams.open(path)) {
-            if (stream == null) throw new IllegalStateException("missing source ANI " + animation);
+            if (stream == null) return 0;
             byte[] header = stream.readNBytes(13);
             if (header.length != 13 || header[0] != 'Z' || header[1] != 'O'
-                    || header[2] != 'A' || header[3] != 0)
-                throw new IllegalStateException("invalid source ANI header " + animation);
+                    || header[2] != 'A' || header[3] != 0) return 0;
             frames = Byte.toUnsignedInt(header[5]) + 1;
         } catch (Exception error) {
-            throw new IllegalStateException("source ANI frame identity unavailable " + animation, error);
+            return 0;
         }
         synchronized (ANIMATION_FRAMES) {
             Integer found = ANIMATION_FRAMES.get(animation);

@@ -43,6 +43,8 @@ public final class ArenaNetwork {
     public static void registerPayloads(RegisterPayloadHandlersEvent event) {
         event.registrar("1").optional().playToClient(MapWarpPosePayload.TYPE, MapWarpPosePayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> MapWarpClientBridge.receive(payload)));
+        event.registrar("1").optional().playToClient(PhaseEvadeStatePayload.TYPE, PhaseEvadeStatePayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() -> PhaseEvadeClientBridge.receive(payload)));
 
         event.registrar(PROTOCOL_VERSION).playToClient(ReactionModelPayload.TYPE,ReactionModelPayload.STREAM_CODEC,
                 (payload,context)->ReactionModelClientBridge.receive(context.connection(),payload));

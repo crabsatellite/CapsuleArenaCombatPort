@@ -282,6 +282,12 @@ public final class ClientSetup {
         event.register(HANGAR_KEY);
         dev.capsulearena.network.RoomClientBridge.install(dev.capsulearena.client.hud.ArenaRoomClient::receive);
         dev.capsulearena.network.UnitDestructionClientBridge.install(SourceUnitDestructionVfx::receive);
+        dev.capsulearena.network.PhaseEvadeClientBridge.install(payload -> {
+            var level = net.minecraft.client.Minecraft.getInstance().level;
+            if (level != null && level.getEntity(payload.actorId()) instanceof UnitEntity machine) {
+                machine.receiveSourcePhaseEvadeState(payload.active(), payload.spawnEffect());
+            }
+        });
         dev.capsulearena.network.CustomCriticalEffectClientBridge.install(SourceCustomCriticalVfx::receive);
         dev.capsulearena.network.SkillFlashClientBridge.install(MechVfx::receiveSkillActivationFlash);
         dev.capsulearena.network.ContactStatusEffectClientBridge.install(MechVfx::receiveContactStatusEffect);
