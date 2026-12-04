@@ -58,23 +58,27 @@ public final class SourceSpecialCameraRegistry {
         if (current != null) return current;
         synchronized (SourceSpecialCameraRegistry.class) {
             if (cached != null) return cached;
+            var identities = new java.util.HashMap<String, RoleProfile>();
+            Root loaded;
             try (var stream = dev.capsulearena.content.PrivateContentStreams.open(RESOURCE)) {
-                if (stream == null) throw new IllegalStateException(
-                        "missing source special camera registry: " + RESOURCE);
-                Root loaded = new Gson().fromJson(new InputStreamReader(
-                        stream, StandardCharsets.UTF_8), Root.class);
-                validate(loaded);
-                var identities=new java.util.HashMap<String,RoleProfile>();
-                loaded.weapons().values().forEach(w->w.roles().values().forEach(p->
-                        identities.putIfAbsent(p.function()+"|"+p.prototypeSha256(),p)));
+                if (stream == null) {
+                    loaded = new Root(1, 0, 0, 0, 0, 0, 0, Map.of(), 0, 0, 0, 0, 0, 0, 0, 0, List.of(), Map.of(), "empty", "empty");
+                } else {
+                    loaded = new Gson().fromJson(new InputStreamReader(stream, StandardCharsets.UTF_8), Root.class);
+                    validate(loaded);
+                    loaded.weapons().values().forEach(w -> w.roles().values().forEach(p ->
+                            identities.putIfAbsent(p.function() + "|" + p.prototypeSha256(), p)));
+                }
                 try (var supplement = dev.capsulearena.content.PrivateContentStreams.open(CURRENT_RESOURCE)) {
-                    if (supplement == null) throw new IllegalStateException(
-                            "missing exact current camera library: " + CURRENT_RESOURCE);
-                    var currentPrograms = new Gson().fromJson(new InputStreamReader(
-                            supplement, StandardCharsets.UTF_8), CurrentLibrary.class);
-                    validateCurrentLibrary(currentPrograms, identities);
-                    identities.putAll(currentPrograms.programs());
-                    currentLibrary = currentPrograms;
+                    if (supplement == null) {
+                        currentLibrary = new CurrentLibrary(1, 0, 0, 0, 0, Map.of(), List.of(), Map.of(), "empty");
+                    } else {
+                        var currentPrograms = new Gson().fromJson(new InputStreamReader(
+                                supplement, StandardCharsets.UTF_8), CurrentLibrary.class);
+                        validateCurrentLibrary(currentPrograms, identities);
+                        identities.putAll(currentPrograms.programs());
+                        currentLibrary = currentPrograms;
+                    }
                 }
                 try (var content = dev.capsulearena.content.PrivateContentStreams.open(CONTENT_RESOURCE)) {
                     var contentPrograms = content == null ? ContentLibrary.EMPTY : new Gson().fromJson(
@@ -83,7 +87,7 @@ public final class SourceSpecialCameraRegistry {
                     identities.putAll(contentPrograms.programs());
                     contentLibrary = contentPrograms;
                 }
-                byProgramIdentity=Map.copyOf(identities);
+                byProgramIdentity = Map.copyOf(identities);
                 cached = loaded;
                 return loaded;
             } catch (Exception exception) {

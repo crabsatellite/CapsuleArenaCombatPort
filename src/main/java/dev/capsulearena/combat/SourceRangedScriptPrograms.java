@@ -20,7 +20,7 @@ public final class SourceRangedScriptPrograms {
     private static Library load() {
         String path=("assets/"+ContentIdentity.namespace()+"/"+ContentIdentity.root()+"/runtime/ranged_script_programs.json");
         try(var stream=dev.capsulearena.content.PrivateContentStreams.open(path)) {
-            if(stream==null)throw new IllegalStateException("missing "+path);
+            if(stream==null)return new Library(1,"",0,List.of(),Map.of(),Map.of(),List.of(),0,0);
             Library data=new Gson().fromJson(new InputStreamReader(stream,StandardCharsets.UTF_8),Library.class);
             if(data.schemaVersion()!=1 || data.slots().size()!=data.slotCount()
                     || !data.conflictingPrograms().isEmpty()

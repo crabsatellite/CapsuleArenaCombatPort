@@ -44,8 +44,8 @@ public final class SourceCustomMovementSkillRegistry {
     public static synchronized void installBundled() {
         try (InputStream stream = dev.capsulearena.content.PrivateContentStreams.open(BUNDLED_RESOURCE)) {
             if (stream == null) {
-                throw new IllegalStateException("missing bundled custom movement map: "
-                        + BUNDLED_RESOURCE);
+                loaded = true;
+                return;
             }
             install(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
         } catch (Exception exception) {
@@ -383,6 +383,14 @@ public final class SourceCustomMovementSkillRegistry {
     }
 
     private static float defaultValue(RuntimeKey key) {
+        if (OPTIONS.isEmpty()) {
+            return switch (key) {
+                case ANIMATION_RATE_BONUS,
+                        SIGHT_RANGE_ADDITION_RAW,
+                        STEALTH_IDLE_THRESHOLD_SOURCE_UPDATES -> 0.0f;
+                default -> 1.0f;
+            };
+        }
         return OPTIONS.values().stream()
                 .filter(option -> option.runtimeKey() == key)
                 .findFirst()
@@ -465,6 +473,7 @@ public final class SourceCustomMovementSkillRegistry {
 
     private static int defaultRawValue(
             Map<Integer, RawOptionDefinition> definitions, RawRuntimeKey key) {
+        if (definitions.isEmpty()) return 0;
         return definitions.values().stream()
                 .filter(option -> option.runtimeKey() == key)
                 .findFirst()

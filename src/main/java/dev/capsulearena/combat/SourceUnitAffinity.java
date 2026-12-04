@@ -18,7 +18,7 @@ public final class SourceUnitAffinity {
     private static Map<Integer, Integer> load() {
         String path = ("assets/"+ContentIdentity.namespace()+"/"+ContentIdentity.root()+"/source-unit-affinity.json");
         try (var stream = dev.capsulearena.content.PrivateContentStreams.open(path)) {
-            if (stream == null) throw new IllegalStateException("missing source CS affinity table");
+            if (stream == null) return Map.of();
             var root = JsonParser.parseString(new String(stream.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
             if (root.get("schemaVersion").getAsInt() != 1) throw new IllegalStateException("CS affinity schema drift");
             Map<Integer, Integer> types = new LinkedHashMap<>();
@@ -42,6 +42,7 @@ public final class SourceUnitAffinity {
      * Native inactive-first/stale-field and room admission are not represented by that carrier. */
     public static int runtimeTypeForActiveLoadout(List<Integer> skillIds) {
         if (skillIds.isEmpty()) return CONSTRUCTOR_DEFAULT;
+        if (TYPES.isEmpty()) return CONSTRUCTOR_DEFAULT;
         Integer type = TYPES.get(skillIds.getFirst());
         if (type == null) throw new IllegalArgumentException("unknown first affinity CS " + skillIds.getFirst());
         return type;

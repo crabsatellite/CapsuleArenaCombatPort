@@ -1,0 +1,174 @@
+{
+  "format": "combat-presentation-program",
+  "version": 1,
+  "id": "builtin:model/models/90007/program",
+  "model": "builtin:model/models/90007",
+  "materialCount": 0,
+  "catalogComplete": true,
+  "materials": [],
+  "materialStages": [],
+  "aggregateResources": [
+    "imported:asset/05ee2471d8010bfe9733b9ee6cc81f8d0290eef58727da9402a641a3816c76ae",
+    "imported:asset/4bedcd803fe26136b6bb8d761cf8bab58d447772f3ac852f603e5e2fd2b70cf1"
+  ],
+  "resources": [
+    {
+      "id": "resource_0",
+      "kind": "visual:effect",
+      "asset": "imported:asset/05ee2471d8010bfe9733b9ee6cc81f8d0290eef58727da9402a641a3816c76ae",
+      "initializationReserved": false
+    },
+    {
+      "id": "resource_1",
+      "kind": "audio:source",
+      "asset": "imported:asset/4bedcd803fe26136b6bb8d761cf8bab58d447772f3ac852f603e5e2fd2b70cf1",
+      "initializationReserved": false
+    }
+  ],
+  "actions": [
+    {
+      "id": "imported:action/508e44d3fa6ca1c7aaa1cb66f8e3ee88760ab7b5e7a597ba6fe01f763d01b1e9",
+      "animation": null,
+      "frameCount": 0,
+      "initialization": true,
+      "resources": [],
+      "groups": []
+    },
+    {
+      "id": "imported:action/f1479909c07084cf274aedff6515abf7da42be41b53fde68128e26eee4512638",
+      "animation": "imported:asset/6afa9a1c8e5fb62cb2cb8245f9e41fa3158226fcdbf58abcb7726ba5691d6085",
+      "frameCount": 0,
+      "initialization": false,
+      "resources": [],
+      "groups": []
+    },
+    {
+      "id": "imported:action/851e18102b26b2eca076c61d2fde48c6e06830711522f28c4b5b2ae725a13629",
+      "animation": "imported:asset/f72796c0c0865a319d37c6b362b44858c74a331567387e9ff12b795af8a758e4",
+      "frameCount": 0,
+      "initialization": false,
+      "resources": [
+        {
+          "asset": "imported:asset/05ee2471d8010bfe9733b9ee6cc81f8d0290eef58727da9402a641a3816c76ae",
+          "binding": "resource_0"
+        },
+        {
+          "asset": "imported:asset/4bedcd803fe26136b6bb8d761cf8bab58d447772f3ac852f603e5e2fd2b70cf1",
+          "binding": "resource_1"
+        }
+      ],
+      "groups": [
+        {
+          "frame": -1,
+          "events": [
+            {
+              "id": "event_0",
+              "targetSlot": 0,
+              "handler": "imported:operation/7fde8eebf388fcff667a89be60430cc6e198b1a78cb603a39cdd09885a3336e3",
+              "node": "imported:node/c12f10665c2a812cbe647fa5f71c2ca4c9fb558da302ec5c6960e54fcdf0da8b",
+              "arguments": [
+                "00000000",
+                "00000000",
+                "00000000",
+                "00000000",
+                "00000000",
+                "00000000",
+                "00000000",
+                "00000000"
+              ]
+            },
+            {
+              "id": "event_1",
+              "targetSlot": 1,
+              "handler": "imported:operation/7fde8eebf388fcff667a89be60430cc6e198b1a78cb603a39cdd09885a3336e3",
+              "node": "imported:node/51cdc9503f890be9553c8902f5ad476a2a31d933ed6c6ac70b498f15c4b12bfd",
+              "arguments": [
+                "00000000",
+                "00000000",
+                "00000000",
+                "00000000",
+                "00000000",
+                "00000000",
+                "00000000",
+                "00000000"
+              ]
+            }
+          ]
+        },
+        {
+          "frame": 6,
+          "events": [
+            {
+              "id": "event_2",
+              "targetSlot": 0,
+              "handler": "presentation:scale",
+              "node": null,
+              "arguments": [
+                "3d851eb8",
+                "3d851eb8",
+                "3d851eb8",
+                "00000000",
+                "00000000",
+                "00000000",
+                "00000000",
+                "00000000"
+              ]
+            },
+            {
+              "id": "event_3",
+              "targetSlot": -1,
+              "handler": "presentation:attach_effect_forced",
+              "node": "imported:node/a700b1460365be6e889e2cceb0e2548f13b3debce7fd3cc90039a21823dba95f",
+              "arguments": [
+                "00000000",
+                "00000000",
+                "00000000",
+                "00000000",
+                "00000000",
+                "00000000",
+                "00000000",
+                "00000000"
+              ]
+            },
+            {
+              "id": "event_4",
+              "targetSlot": -1,
+              "handler": "presentation:sound",
+              "node": null,
+              "arguments": [
+                "3f800000",
+                "00000000",
+                "00000000",
+                "00000000",
+                "00000000",
+                "00000000",
+                "00000000",
+                "00000000"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "catalog": [
+    {
+      "ordinal": 0,
+      "action": "imported:action/508e44d3fa6ca1c7aaa1cb66f8e3ee88760ab7b5e7a597ba6fe01f763d01b1e9",
+      "animation": "imported:asset/3cb974e702bc80546d46e90249bce2de00b2df4eb0a8c11551cfd0448a34f220",
+      "controls": []
+    },
+    {
+      "ordinal": 1,
+      "action": "imported:action/f1479909c07084cf274aedff6515abf7da42be41b53fde68128e26eee4512638",
+      "animation": "imported:asset/6afa9a1c8e5fb62cb2cb8245f9e41fa3158226fcdbf58abcb7726ba5691d6085",
+      "controls": []
+    },
+    {
+      "ordinal": 2,
+      "action": "imported:action/851e18102b26b2eca076c61d2fde48c6e06830711522f28c4b5b2ae725a13629",
+      "animation": "imported:asset/f72796c0c0865a319d37c6b362b44858c74a331567387e9ff12b795af8a758e4",
+      "controls": []
+    }
+  ]
+}

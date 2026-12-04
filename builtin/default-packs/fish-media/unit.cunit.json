@@ -1,0 +1,1528 @@
+{
+  "format": "combat-unit",
+  "version": 1,
+  "id": "builtin:unit/fish",
+  "profile": "capsulearena:sd-unit/1",
+  "numericId": 90001,
+  "definition": {
+    "name": "BIG BLUE",
+    "type": "scissors",
+    "rank": "s",
+    "scale": 0.15,
+    "textures": [
+      "90001",
+      "90002"
+    ],
+    "stats": {
+      "hp": 580.0,
+      "attack": 133,
+      "defense": 135,
+      "speed": 0.15149999,
+      "boost_capacity": 100.0,
+      "boost_regen": 33.0
+    },
+    "movement": {
+      "speed": 0.15149999,
+      "boost_capacity": 100.0,
+      "boost_regen": 33.0,
+      "boost_speed": 0.37349997,
+      "quick_step_speed": 0.39999997,
+      "boost_drain": 20.0,
+      "sourceProfile": {
+        "sourceTransformIndexRaw": 0,
+        "moveLevelRaw": 14,
+        "dashTypeRaw": 1,
+        "dashLevelRaw": 86,
+        "quickStepLevelRaw": 61,
+        "motivePowerRaw": 72,
+        "runCoefficientRaw": 303,
+        "boostCoefficientRaw": 747,
+        "quickStepCoefficientRaw": 800,
+        "motionRateRaw": 3.11999989,
+        "boosterIncreaseRaw": 33,
+        "boosterDecreaseRaw": 20,
+        "boostGaugeMaximumRaw": 100,
+        "unitScaleRaw25B": 6.0,
+        "unitExtentRaw31E": 7.0,
+        "unitCollisionCenterYRaw322": 9.0,
+        "leaderSpeedThresholdRawFb5": 300.0,
+        "fangDelayExtentRaw": 62.0,
+        "runSpeedBlocksPerTick": 0.15149999,
+        "boostSpeedBlocksPerTick": 0.37349997,
+        "quickStepSpeedBlocksPerTick": 0.39999997,
+        "boostGaugeMaximum": 100.0,
+        "boostIncreasePerSecond": 33.0,
+        "boostDecreasePerSecond": 20.0,
+        "spatialAdapter": {
+          "id": "source-world-60hz-to-minecraft-20tps-play-scale-v2"
+        },
+        "claimStatus": "source-client-formulas-consumed-spatial-differential-open"
+      }
+    },
+    "combat": {
+      "staggerThreshold": 20.0,
+      "guardProfile": {
+        "capacityRaw": 2000,
+        "capacity": 80.0,
+        "sourceCapacityOffset": 325,
+        "sourceCapacityAdapter": "source-hp-damage-linear-v1",
+        "shieldTypeRaw": 0,
+        "shieldRateRaw": 50,
+        "shieldDirectionModesRaw": [
+          0,
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "shieldId": "",
+        "activeGuardCapacityGateStatus": "source-runtime-no-capacity-gate",
+        "regenerationMode": "none-observed-client-packet-authoritative",
+        "damageRoutingStatus": "current-server-normal-and-selectable-custom-type3-integer-splits-consumed-original-packet-differential-open",
+        "directionClassificationStatus": "source-client-raw-classifier-consumed",
+        "depletionReaction": "guard-stance-independent-no-stun",
+        "claimStatus": "source-capacity-current-server-integer-routing-consumed-selectable-custom-range3-option-consumed-differential-open"
+      },
+      "sourceCombat": {
+        "stunScaleClassRaw": 1,
+        "sightRaw": 3000,
+        "skillRefs": [
+          79001,
+          79002
+        ]
+      },
+      "weaponSlots": {
+        "0": {
+          "type": "melee",
+          "rank": "C",
+          "damage": 48.0,
+          "range": 20.0,
+          "ammo": 0,
+          "cooldownTicks": 0,
+          "comboMax": 3,
+          "reloadTimeTicks": 20,
+          "sourceWeaponId": 990001,
+          "sourceHitType": "melee_physical",
+          "sourceHitTypeRaw": 1,
+          "sourceDeliveryKind": "melee",
+          "sourceSpecialAttackFamily": "none",
+          "animations": {
+            "stay1": "910049",
+            "stay2": "910046",
+            "stay3": "910047",
+            "dash01": "910044",
+            "dash02": "910045",
+            "lock_on": "910044"
+          },
+          "sourceRuntimeFields": {
+            "attackStyleRaw": 1,
+            "rangeTypeRaw": 1,
+            "rangeRaw": 800,
+            "meleeTrackingStartAction": "atk01_dash01",
+            "meleeTrackingLoopAction": "atk01_dash02",
+            "meleeTrackingFactorRaw": 0.95,
+            "attackSpeedRate": 1.0,
+            "impactEffectPath": "Fxrs\\90003.zfx",
+            "soundPath": "sdrs\\90004.zsd",
+            "projectileScaleRaw": 1.0,
+            "weaponHudTexturePath": "Txrs\\90150.txr",
+            "weaponHudSelectedTexturePath": "Txrs\\90151.txr"
+          },
+          "sourceActionTimeline": {
+            "stay1": {
+              "timelineId": "90001:atk01_dash03",
+              "obsAction": "atk01_dash03",
+              "requestedObsAction": "atk01_dash03",
+              "bindingObsAction": "atk01_dash03",
+              "actionBindingStatus": "builtin-unit-spec-action",
+              "animationId": "910049",
+              "frameCount": 21,
+              "playbackRate": 1.4,
+              "durationTicks20": 10,
+              "releaseFrameCandidate": 6,
+              "releaseTick20Candidate": 3,
+              "claimStatus": "builtin-unit-authored-event-timeline"
+            },
+            "stay2": {
+              "timelineId": "90001:atk01_stay01",
+              "obsAction": "atk01_stay01",
+              "requestedObsAction": "atk01_stay01",
+              "bindingObsAction": "atk01_stay01",
+              "actionBindingStatus": "builtin-unit-spec-action",
+              "animationId": "910046",
+              "frameCount": 16,
+              "playbackRate": 1.4,
+              "durationTicks20": 8,
+              "releaseFrameCandidate": 7,
+              "releaseTick20Candidate": 4,
+              "claimStatus": "builtin-unit-authored-event-timeline"
+            },
+            "stay3": {
+              "timelineId": "90001:atk01_stay02",
+              "obsAction": "atk01_stay02",
+              "requestedObsAction": "atk01_stay02",
+              "bindingObsAction": "atk01_stay02",
+              "actionBindingStatus": "builtin-unit-spec-action",
+              "animationId": "910047",
+              "frameCount": 16,
+              "playbackRate": 1.4,
+              "durationTicks20": 8,
+              "releaseFrameCandidate": 5,
+              "releaseTick20Candidate": 3,
+              "claimStatus": "builtin-unit-authored-event-timeline"
+            },
+            "dash01": {
+              "timelineId": "90001:atk01_dash01",
+              "obsAction": "atk01_dash01",
+              "requestedObsAction": "atk01_dash01",
+              "bindingObsAction": "atk01_dash01",
+              "actionBindingStatus": "builtin-unit-spec-action",
+              "animationId": "910044",
+              "frameCount": 11,
+              "playbackRate": 1.0,
+              "durationTicks20": 7,
+              "releaseFrameCandidate": 0,
+              "releaseTick20Candidate": 1,
+              "claimStatus": "builtin-unit-authored-event-timeline"
+            },
+            "dash02": {
+              "timelineId": "90001:atk01_dash02",
+              "obsAction": "atk01_dash02",
+              "requestedObsAction": "atk01_dash02",
+              "bindingObsAction": "atk01_dash02",
+              "actionBindingStatus": "builtin-unit-spec-action",
+              "animationId": "910045",
+              "frameCount": 11,
+              "playbackRate": 1.0,
+              "durationTicks20": 7,
+              "claimStatus": "builtin-unit-authored-event-timeline"
+            },
+            "lock_on": {
+              "timelineId": "90001:atk01_dash01",
+              "obsAction": "atk01_dash01",
+              "requestedObsAction": "atk01_dash01",
+              "bindingObsAction": "atk01_dash01",
+              "actionBindingStatus": "builtin-unit-spec-action",
+              "animationId": "910044",
+              "frameCount": 11,
+              "playbackRate": 1.0,
+              "durationTicks20": 7,
+              "releaseFrameCandidate": 0,
+              "releaseTick20Candidate": 1,
+              "claimStatus": "builtin-unit-authored-event-timeline"
+            }
+          },
+          "sourceAnimationFrames": {
+            "stay1": 21,
+            "stay2": 16,
+            "stay3": 16,
+            "dash01": 11,
+            "dash02": 11,
+            "lock_on": 11
+          },
+          "sourceAnimationTicks20": {
+            "stay1": 10,
+            "stay2": 8,
+            "stay3": 8,
+            "dash01": 7,
+            "dash02": 7,
+            "lock_on": 7
+          },
+          "sourceAnimationPlaybackRate": {
+            "stay1": 1.4,
+            "stay2": 1.4,
+            "stay3": 1.4,
+            "dash01": 1.0,
+            "dash02": 1.0,
+            "lock_on": 1.0
+          },
+          "sourceReleaseFrames": {
+            "stay1": 6,
+            "stay2": 7,
+            "stay3": 5,
+            "dash01": 0,
+            "lock_on": 0
+          },
+          "sourceReleaseTicks20": {
+            "stay1": 3,
+            "stay2": 4,
+            "stay3": 3,
+            "dash01": 1,
+            "lock_on": 1
+          },
+          "sourceObsSoundTokens": [
+            "dash01",
+            "lock_on",
+            "stay1",
+            "stay2",
+            "stay3"
+          ]
+        },
+        "1": {
+          "type": "range",
+          "rank": "C",
+          "damage": 50.0,
+          "range": 70.0,
+          "ammo": 6,
+          "cooldownTicks": 7,
+          "comboMax": 1,
+          "reloadTimeTicks": 80,
+          "sourceWeaponId": 990002,
+          "sourceHitType": "beam_energy",
+          "sourceHitTypeRaw": 3,
+          "sourceDeliveryKind": "beam",
+          "sourceSpecialAttackFamily": "none",
+          "animations": {
+            "stay1": "910034",
+            "stay2": "910034",
+            "stay3": "910034",
+            "range_fire": "910034",
+            "dash01": "910039",
+            "lock_on": "910039"
+          },
+          "sourceAttackActionNames": [
+            "atk02_stay",
+            "atk02_run",
+            "atk02_dash",
+            "",
+            ""
+          ],
+          "sourceRuntimeFields": {
+            "attackStyleRaw": 1,
+            "rangeTypeRaw": 2,
+            "rangeRaw": 2800,
+            "movingShot": 1,
+            "attackSpeedRate": 1.0,
+            "muzzleEffectPath": "Fxrs\\90007.zfx",
+            "impactEffectPath": "Fxrs\\90002.zfx",
+            "soundPath": "sdrs\\90002.zsd",
+            "projectileScaleRaw": 1.0,
+            "weaponHudTexturePath": "Txrs\\90152.txr",
+            "weaponHudSelectedTexturePath": "Txrs\\90153.txr"
+          },
+          "sourceActionTimeline": {
+            "stay1": {
+              "timelineId": "90001:atk02_stay",
+              "obsAction": "atk02_stay",
+              "requestedObsAction": "atk02_stay",
+              "bindingObsAction": "atk02_stay",
+              "actionBindingStatus": "builtin-unit-spec-action",
+              "animationId": "910034",
+              "frameCount": 31,
+              "playbackRate": 1.4,
+              "durationTicks20": 15,
+              "releaseFrameCandidate": 10,
+              "releaseTick20Candidate": 5,
+              "claimStatus": "builtin-unit-authored-event-timeline"
+            },
+            "stay2": {
+              "timelineId": "90001:atk02_stay",
+              "obsAction": "atk02_stay",
+              "requestedObsAction": "atk02_stay",
+              "bindingObsAction": "atk02_stay",
+              "actionBindingStatus": "builtin-unit-spec-action",
+              "animationId": "910034",
+              "frameCount": 31,
+              "playbackRate": 1.4,
+              "durationTicks20": 15,
+              "releaseFrameCandidate": 10,
+              "releaseTick20Candidate": 5,
+              "claimStatus": "builtin-unit-authored-event-timeline"
+            },
+            "stay3": {
+              "timelineId": "90001:atk02_stay",
+              "obsAction": "atk02_stay",
+              "requestedObsAction": "atk02_stay",
+              "bindingObsAction": "atk02_stay",
+              "actionBindingStatus": "builtin-unit-spec-action",
+              "animationId": "910034",
+              "frameCount": 31,
+              "playbackRate": 1.4,
+              "durationTicks20": 15,
+              "releaseFrameCandidate": 10,
+              "releaseTick20Candidate": 5,
+              "claimStatus": "builtin-unit-authored-event-timeline"
+            },
+            "range_fire": {
+              "timelineId": "90001:atk02_stay",
+              "obsAction": "atk02_stay",
+              "requestedObsAction": "atk02_stay",
+              "bindingObsAction": "atk02_stay",
+              "actionBindingStatus": "builtin-unit-spec-action",
+              "animationId": "910034",
+              "frameCount": 31,
+              "playbackRate": 1.4,
+              "durationTicks20": 15,
+              "releaseFrameCandidate": 10,
+              "releaseTick20Candidate": 5,
+              "claimStatus": "builtin-unit-authored-event-timeline"
+            },
+            "dash01": {
+              "timelineId": "90001:atk02_dash_forward",
+              "obsAction": "atk02_dash_forward",
+              "requestedObsAction": "atk02_dash_forward",
+              "bindingObsAction": "atk02_dash_forward",
+              "actionBindingStatus": "builtin-unit-spec-action",
+              "animationId": "910039",
+              "frameCount": 31,
+              "playbackRate": 1.0,
+              "durationTicks20": 20,
+              "releaseFrameCandidate": 10,
+              "releaseTick20Candidate": 7,
+              "claimStatus": "builtin-unit-authored-event-timeline"
+            },
+            "lock_on": {
+              "timelineId": "90001:atk02_dash_forward",
+              "obsAction": "atk02_dash_forward",
+              "requestedObsAction": "atk02_dash_forward",
+              "bindingObsAction": "atk02_dash_forward",
+              "actionBindingStatus": "builtin-unit-spec-action",
+              "animationId": "910039",
+              "frameCount": 31,
+              "playbackRate": 1.0,
+              "durationTicks20": 20,
+              "releaseFrameCandidate": 10,
+              "releaseTick20Candidate": 7,
+              "claimStatus": "builtin-unit-authored-event-timeline"
+            }
+          },
+          "sourceAnimationFrames": {
+            "stay1": 31,
+            "stay2": 31,
+            "stay3": 31,
+            "range_fire": 31,
+            "dash01": 31,
+            "lock_on": 31
+          },
+          "sourceAnimationTicks20": {
+            "stay1": 15,
+            "stay2": 15,
+            "stay3": 15,
+            "range_fire": 15,
+            "dash01": 20,
+            "lock_on": 20
+          },
+          "sourceAnimationPlaybackRate": {
+            "stay1": 1.4,
+            "stay2": 1.4,
+            "stay3": 1.4,
+            "range_fire": 1.4,
+            "dash01": 1.0,
+            "lock_on": 1.0
+          },
+          "sourceReleaseFrames": {
+            "stay1": 10,
+            "stay2": 10,
+            "stay3": 10,
+            "range_fire": 10,
+            "dash01": 10,
+            "lock_on": 10
+          },
+          "sourceReleaseTicks20": {
+            "stay1": 5,
+            "stay2": 5,
+            "stay3": 5,
+            "range_fire": 5,
+            "dash01": 7,
+            "lock_on": 7
+          },
+          "sourceObsSoundTokens": [
+            "dash01",
+            "lock_on",
+            "range_fire",
+            "stay1",
+            "stay2",
+            "stay3"
+          ]
+        },
+        "2": {
+          "type": "funnel",
+          "rank": "C",
+          "damage": 4.4,
+          "range": 72.5,
+          "ammo": 4,
+          "cooldownTicks": 14,
+          "comboMax": 1,
+          "reloadTimeTicks": 300,
+          "sourceWeaponId": 990003,
+          "sourceHitType": "beam_energy",
+          "sourceHitTypeRaw": 3,
+          "sourceDeliveryKind": "funnel",
+          "sourceSpecialAttackFamily": "none",
+          "animations": {
+            "funnel_out": "910050",
+            "stay1": "910050",
+            "stay2": "910050",
+            "stay3": "910050",
+            "funnel_ready": "910001",
+            "funnel_in": "910001",
+            "recovery": "910001"
+          },
+          "sourceRuntimeFields": {
+            "attackStyleRaw": 1,
+            "rangeTypeRaw": 4,
+            "speedRateRaw": 100,
+            "rangeRaw": 2900,
+            "collisionWidthRaw": 28.0,
+            "collisionHeightRaw": 28.0,
+            "collisionRadiusRaw": 0.0,
+            "pierce": 1,
+            "pierceRate": 0,
+            "hurtTypeRaw": 0,
+            "knockbackRaw": 0,
+            "stunBaseRaw": 0,
+            "stunFinalRaw": 0,
+            "cooldownRaw": 40,
+            "reloadThresholdRaw": 900,
+            "attackSpeedRate": 1.0,
+            "maxCombo": 1,
+            "movingShot": 0,
+            "extraAttackTypeRaw": 0,
+            "specialFeatureId": 0,
+            "projectileScaleRaw": 0.20000000298023224,
+            "muzzleEffectPath": "Fxrs\\90007.zfx",
+            "impactEffectPath": "Fxrs\\90002.zfx",
+            "soundPath": "sdrs\\90006.zsd",
+            "weaponHudTexturePath": "Txrs\\90154.txr",
+            "weaponHudSelectedTexturePath": "Txrs\\90155.txr"
+          },
+          "sourceActionTimeline": {
+            "funnel_out": {
+              "timelineId": "90001:atk03_stay",
+              "obsAction": "atk03_stay",
+              "requestedObsAction": "atk03_stay",
+              "bindingObsAction": "atk03_stay",
+              "actionBindingStatus": "builtin-unit-spec-action",
+              "animationId": "910050",
+              "frameCount": 10,
+              "playbackRate": 1.0,
+              "durationTicks20": 6,
+              "releaseFrameCandidate": 3,
+              "releaseTick20Candidate": 2,
+              "claimStatus": "builtin-unit-authored-event-timeline"
+            },
+            "stay1": {
+              "timelineId": "90001:atk03_stay",
+              "obsAction": "atk03_stay",
+              "requestedObsAction": "atk03_stay",
+              "bindingObsAction": "atk03_stay",
+              "actionBindingStatus": "builtin-unit-spec-action",
+              "animationId": "910050",
+              "frameCount": 10,
+              "playbackRate": 1.0,
+              "durationTicks20": 6,
+              "releaseFrameCandidate": 3,
+              "releaseTick20Candidate": 2,
+              "claimStatus": "builtin-unit-authored-event-timeline"
+            },
+            "stay2": {
+              "timelineId": "90001:atk03_stay",
+              "obsAction": "atk03_stay",
+              "requestedObsAction": "atk03_stay",
+              "bindingObsAction": "atk03_stay",
+              "actionBindingStatus": "builtin-unit-spec-action",
+              "animationId": "910050",
+              "frameCount": 10,
+              "playbackRate": 1.0,
+              "durationTicks20": 6,
+              "releaseFrameCandidate": 3,
+              "releaseTick20Candidate": 2,
+              "claimStatus": "builtin-unit-authored-event-timeline"
+            },
+            "stay3": {
+              "timelineId": "90001:atk03_stay",
+              "obsAction": "atk03_stay",
+              "requestedObsAction": "atk03_stay",
+              "bindingObsAction": "atk03_stay",
+              "actionBindingStatus": "builtin-unit-spec-action",
+              "animationId": "910050",
+              "frameCount": 10,
+              "playbackRate": 1.0,
+              "durationTicks20": 6,
+              "releaseFrameCandidate": 3,
+              "releaseTick20Candidate": 2,
+              "claimStatus": "builtin-unit-authored-event-timeline"
+            },
+            "funnel_ready": {
+              "timelineId": "90001:wait_01",
+              "obsAction": "wait_01",
+              "requestedObsAction": "wait_01",
+              "bindingObsAction": "wait_01",
+              "actionBindingStatus": "builtin-unit-spec-action",
+              "animationId": "910001",
+              "frameCount": 145,
+              "playbackRate": 1.0,
+              "durationTicks20": 96,
+              "claimStatus": "builtin-unit-authored-event-timeline"
+            },
+            "funnel_in": {
+              "timelineId": "90001:wait_01",
+              "obsAction": "wait_01",
+              "requestedObsAction": "wait_01",
+              "bindingObsAction": "wait_01",
+              "actionBindingStatus": "builtin-unit-spec-action",
+              "animationId": "910001",
+              "frameCount": 145,
+              "playbackRate": 1.0,
+              "durationTicks20": 96,
+              "claimStatus": "builtin-unit-authored-event-timeline"
+            },
+            "recovery": {
+              "timelineId": "90001:wait_01",
+              "obsAction": "wait_01",
+              "requestedObsAction": "wait_01",
+              "bindingObsAction": "wait_01",
+              "actionBindingStatus": "builtin-unit-spec-action",
+              "animationId": "910001",
+              "frameCount": 145,
+              "playbackRate": 1.0,
+              "durationTicks20": 96,
+              "claimStatus": "builtin-unit-authored-event-timeline"
+            }
+          },
+          "sourceAnimationFrames": {
+            "funnel_out": 10,
+            "stay1": 10,
+            "stay2": 10,
+            "stay3": 10,
+            "funnel_ready": 145,
+            "funnel_in": 145,
+            "recovery": 145
+          },
+          "sourceAnimationTicks20": {
+            "funnel_out": 6,
+            "stay1": 6,
+            "stay2": 6,
+            "stay3": 6,
+            "funnel_ready": 96,
+            "funnel_in": 96,
+            "recovery": 96
+          },
+          "sourceAnimationPlaybackRate": {
+            "funnel_out": 1.0,
+            "stay1": 1.0,
+            "stay2": 1.0,
+            "stay3": 1.0,
+            "funnel_ready": 1.0,
+            "funnel_in": 1.0,
+            "recovery": 1.0
+          },
+          "sourceReleaseFrames": {
+            "funnel_out": 3,
+            "stay1": 3,
+            "stay2": 3,
+            "stay3": 3
+          },
+          "sourceReleaseTicks20": {
+            "funnel_out": 2,
+            "stay1": 2,
+            "stay2": 2,
+            "stay3": 2
+          },
+          "sourceObsSoundTokens": [
+            "funnel_out",
+            "stay1",
+            "stay2",
+            "stay3"
+          ]
+        },
+        "3": {
+          "type": "melee",
+          "rank": "C",
+          "damage": 260.0,
+          "range": 20.0,
+          "ammo": 1,
+          "cooldownTicks": 100,
+          "comboMax": 4,
+          "reloadTimeTicks": 0,
+          "sourceWeaponId": 990004,
+          "sourceHitType": "special_or_status",
+          "sourceHitTypeRaw": 0,
+          "sourceDeliveryKind": "special_melee",
+          "sourceSpecialAttackFamily": "special_melee",
+          "animations": {
+            "sp_melee": "910049",
+            "sp_melee_combo": "910049",
+            "special": "910049",
+            "lock_on": "910044",
+            "dash02": "910045",
+            "sp_melee_script1": "910049",
+            "sp_melee_script2": "910052",
+            "sp_melee_script3": "910046",
+            "sp_melee_script4": "910053",
+            "sp_melee_script5": "910047",
+            "sp_melee_script6": "910051"
+          },
+          "sourceRuntimeFields": {
+            "weaponHudTexturePath": "Txrs\\90156.txr",
+            "weaponHudSelectedTexturePath": "Txrs\\90157.txr",
+            "rangedScriptFunction": "BigBlueSpecialAttack",
+            "attackStyleRaw": 2,
+            "rangeTypeRaw": 1,
+            "speedRateRaw": 0,
+            "rangeRaw": 800,
+            "extraAttackTypeRaw": 0,
+            "specialFeatureId": 0,
+            "attackSpeedRate": 1.0,
+            "knockbackRaw": 0,
+            "cooldownRaw": 300,
+            "hurtTypeRaw": 1,
+            "stunBaseRaw": 0,
+            "stunFinalRaw": 0,
+            "pierce": 0,
+            "pierceRate": 0,
+            "movingShot": 1,
+            "collisionWidthRaw": 0.0,
+            "collisionHeightRaw": 0.0,
+            "collisionRadiusRaw": 0.0,
+            "projectileScaleRaw": 0.5,
+            "maxCombo": 4,
+            "meleeTrackingStartAction": "atk0_dash01",
+            "meleeTrackingLoopAction": "atk0_dash02",
+            "impactEffectPath": "Fxrs\\90003.zfx"
+          },
+          "sourceScriptAnimationSequenceFunction": "BigBlueSpecialAttack",
+          "sourceScriptAnimationSequenceScriptFile": "special.lua",
+          "sourceScriptAnimationSequence": [
+            {
+              "index": 0,
+              "action": "atk0_stay01",
+              "animationId": "910049",
+              "callPc": 145
+            },
+            {
+              "index": 1,
+              "action": "atk0_stay02",
+              "animationId": "910052",
+              "callPc": 207
+            },
+            {
+              "index": 2,
+              "action": "atk0_stay03",
+              "animationId": "910046",
+              "callPc": 268
+            },
+            {
+              "index": 3,
+              "action": "atk0_stay04",
+              "animationId": "910053",
+              "callPc": 360
+            },
+            {
+              "index": 4,
+              "action": "atk0_stay05",
+              "animationId": "910047",
+              "callPc": 419
+            },
+            {
+              "index": 5,
+              "action": "atk0_stay06",
+              "animationId": "910051",
+              "callPc": 511
+            }
+          ],
+          "sourceScriptExecutionTimeline": {
+            "actionSequence": [
+              {
+                "index": 0,
+                "actionCallPc": 145,
+                "sourceAction": "atk0_stay01"
+              },
+              {
+                "index": 1,
+                "actionCallPc": 207,
+                "sourceAction": "atk0_stay02"
+              },
+              {
+                "index": 2,
+                "actionCallPc": 268,
+                "sourceAction": "atk0_stay03"
+              },
+              {
+                "index": 3,
+                "actionCallPc": 360,
+                "sourceAction": "atk0_stay04"
+              },
+              {
+                "index": 4,
+                "actionCallPc": 419,
+                "sourceAction": "atk0_stay05"
+              },
+              {
+                "index": 5,
+                "actionCallPc": 511,
+                "sourceAction": "atk0_stay06"
+              }
+            ],
+            "claimStatus": "literal-scp-post-animation-native-timer-runtime-ready",
+            "postSequenceHoldMs": 250,
+            "postSequenceHoldTicks20": 5,
+            "postSequenceTimerCheckCallPcs": [
+              534
+            ],
+            "postSequenceTimerSetCallPc": 521,
+            "scriptFunction": "BigBlueSpecialAttack",
+            "scriptFile": "special.lua",
+            "scriptPrototypeSha256": "9b904fa53fa3df3ba611a8510dc82f371f9353855b09da66fc3b3fc3566bfc14",
+            "runtimeStatus": "source-literal-script-post-animation-hold-consumed"
+          },
+          "sourceActionTimeline": {
+            "sp_melee": {
+              "timelineId": "90001:atk0_dash03",
+              "obsAction": "atk0_dash03",
+              "requestedObsAction": "atk0_dash03",
+              "bindingObsAction": "atk0_dash03",
+              "actionBindingStatus": "builtin-unit-spec-action",
+              "animationId": "910049",
+              "frameCount": 21,
+              "playbackRate": 1.0,
+              "durationTicks20": 14,
+              "releaseFrameCandidate": 6,
+              "releaseTick20Candidate": 4,
+              "claimStatus": "builtin-unit-authored-event-timeline"
+            },
+            "sp_melee_combo": {
+              "timelineId": "90001:atk0_dash03",
+              "obsAction": "atk0_dash03",
+              "requestedObsAction": "atk0_dash03",
+              "bindingObsAction": "atk0_dash03",
+              "actionBindingStatus": "builtin-unit-spec-action",
+              "animationId": "910049",
+              "frameCount": 21,
+              "playbackRate": 1.0,
+              "durationTicks20": 14,
+              "releaseFrameCandidate": 6,
+              "releaseTick20Candidate": 4,
+              "claimStatus": "builtin-unit-authored-event-timeline"
+            },
+            "special": {
+              "timelineId": "90001:atk0_dash03",
+              "obsAction": "atk0_dash03",
+              "requestedObsAction": "atk0_dash03",
+              "bindingObsAction": "atk0_dash03",
+              "actionBindingStatus": "builtin-unit-spec-action",
+              "animationId": "910049",
+              "frameCount": 21,
+              "playbackRate": 1.0,
+              "durationTicks20": 14,
+              "releaseFrameCandidate": 6,
+              "releaseTick20Candidate": 4,
+              "claimStatus": "builtin-unit-authored-event-timeline"
+            },
+            "lock_on": {
+              "timelineId": "90001:atk0_dash01",
+              "obsAction": "atk0_dash01",
+              "requestedObsAction": "atk0_dash01",
+              "bindingObsAction": "atk0_dash01",
+              "actionBindingStatus": "builtin-unit-spec-action",
+              "animationId": "910044",
+              "frameCount": 11,
+              "playbackRate": 1.0,
+              "durationTicks20": 7,
+              "releaseFrameCandidate": 0,
+              "releaseTick20Candidate": 1,
+              "claimStatus": "builtin-unit-authored-event-timeline"
+            },
+            "dash02": {
+              "timelineId": "90001:atk0_dash02",
+              "obsAction": "atk0_dash02",
+              "requestedObsAction": "atk0_dash02",
+              "bindingObsAction": "atk0_dash02",
+              "actionBindingStatus": "builtin-unit-spec-action",
+              "animationId": "910045",
+              "frameCount": 11,
+              "playbackRate": 1.0,
+              "durationTicks20": 7,
+              "claimStatus": "builtin-unit-authored-event-timeline"
+            },
+            "sp_melee_script1": {
+              "timelineId": "90001:atk0_stay01",
+              "obsAction": "atk0_stay01",
+              "requestedObsAction": "atk0_stay01",
+              "bindingObsAction": "atk0_stay01",
+              "actionBindingStatus": "builtin-unit-spec-action",
+              "animationId": "910049",
+              "frameCount": 21,
+              "playbackRate": 1.0,
+              "durationTicks20": 14,
+              "releaseFrameCandidate": 6,
+              "releaseTick20Candidate": 4,
+              "claimStatus": "builtin-unit-authored-event-timeline"
+            },
+            "sp_melee_script2": {
+              "timelineId": "90001:atk0_stay02",
+              "obsAction": "atk0_stay02",
+              "requestedObsAction": "atk0_stay02",
+              "bindingObsAction": "atk0_stay02",
+              "actionBindingStatus": "builtin-unit-spec-action",
+              "animationId": "910052",
+              "frameCount": 32,
+              "playbackRate": 1.0,
+              "durationTicks20": 21,
+              "releaseFrameCandidate": 8,
+              "releaseTick20Candidate": 6,
+              "claimStatus": "builtin-unit-authored-event-timeline"
+            },
+            "sp_melee_script3": {
+              "timelineId": "90001:atk0_stay03",
+              "obsAction": "atk0_stay03",
+              "requestedObsAction": "atk0_stay03",
+              "bindingObsAction": "atk0_stay03",
+              "actionBindingStatus": "builtin-unit-spec-action",
+              "animationId": "910046",
+              "frameCount": 16,
+              "playbackRate": 1.0,
+              "durationTicks20": 10,
+              "releaseFrameCandidate": 7,
+              "releaseTick20Candidate": 5,
+              "claimStatus": "builtin-unit-authored-event-timeline"
+            },
+            "sp_melee_script4": {
+              "timelineId": "90001:atk0_stay04",
+              "obsAction": "atk0_stay04",
+              "requestedObsAction": "atk0_stay04",
+              "bindingObsAction": "atk0_stay04",
+              "actionBindingStatus": "builtin-unit-spec-action",
+              "animationId": "910053",
+              "frameCount": 32,
+              "playbackRate": 1.0,
+              "durationTicks20": 21,
+              "releaseFrameCandidate": 9,
+              "releaseTick20Candidate": 6,
+              "claimStatus": "builtin-unit-authored-event-timeline"
+            },
+            "sp_melee_script5": {
+              "timelineId": "90001:atk0_stay05",
+              "obsAction": "atk0_stay05",
+              "requestedObsAction": "atk0_stay05",
+              "bindingObsAction": "atk0_stay05",
+              "actionBindingStatus": "builtin-unit-spec-action",
+              "animationId": "910047",
+              "frameCount": 16,
+              "playbackRate": 1.0,
+              "durationTicks20": 10,
+              "releaseFrameCandidate": 5,
+              "releaseTick20Candidate": 4,
+              "claimStatus": "builtin-unit-authored-event-timeline"
+            },
+            "sp_melee_script6": {
+              "timelineId": "90001:atk0_stay06",
+              "obsAction": "atk0_stay06",
+              "requestedObsAction": "atk0_stay06",
+              "bindingObsAction": "atk0_stay06",
+              "actionBindingStatus": "builtin-unit-spec-action",
+              "animationId": "910051",
+              "frameCount": 67,
+              "playbackRate": 1.0,
+              "durationTicks20": 44,
+              "releaseFrameCandidate": 2,
+              "releaseTick20Candidate": 2,
+              "claimStatus": "builtin-unit-authored-event-timeline"
+            }
+          },
+          "sourceAnimationFrames": {
+            "sp_melee": 21,
+            "sp_melee_combo": 21,
+            "special": 21,
+            "lock_on": 11,
+            "dash02": 11,
+            "sp_melee_script1": 21,
+            "sp_melee_script2": 32,
+            "sp_melee_script3": 16,
+            "sp_melee_script4": 32,
+            "sp_melee_script5": 16,
+            "sp_melee_script6": 67
+          },
+          "sourceAnimationTicks20": {
+            "sp_melee": 14,
+            "sp_melee_combo": 14,
+            "special": 14,
+            "lock_on": 7,
+            "dash02": 7,
+            "sp_melee_script1": 14,
+            "sp_melee_script2": 21,
+            "sp_melee_script3": 10,
+            "sp_melee_script4": 21,
+            "sp_melee_script5": 10,
+            "sp_melee_script6": 44
+          },
+          "sourceAnimationPlaybackRate": {
+            "sp_melee": 1.0,
+            "sp_melee_combo": 1.0,
+            "special": 1.0,
+            "lock_on": 1.0,
+            "dash02": 1.0,
+            "sp_melee_script1": 1.0,
+            "sp_melee_script2": 1.0,
+            "sp_melee_script3": 1.0,
+            "sp_melee_script4": 1.0,
+            "sp_melee_script5": 1.0,
+            "sp_melee_script6": 1.0
+          },
+          "sourceReleaseFrames": {
+            "sp_melee": 6,
+            "sp_melee_combo": 6,
+            "special": 6,
+            "lock_on": 0,
+            "sp_melee_script1": 6,
+            "sp_melee_script2": 8,
+            "sp_melee_script3": 7,
+            "sp_melee_script4": 9,
+            "sp_melee_script5": 5,
+            "sp_melee_script6": 2
+          },
+          "sourceReleaseTicks20": {
+            "sp_melee": 4,
+            "sp_melee_combo": 4,
+            "special": 4,
+            "lock_on": 1,
+            "sp_melee_script1": 4,
+            "sp_melee_script2": 6,
+            "sp_melee_script3": 5,
+            "sp_melee_script4": 6,
+            "sp_melee_script5": 4,
+            "sp_melee_script6": 2
+          },
+          "sourceObsSoundTokens": [
+            "lock_on",
+            "sp_melee",
+            "sp_melee_combo",
+            "sp_melee_script1",
+            "sp_melee_script2",
+            "sp_melee_script3",
+            "sp_melee_script4",
+            "sp_melee_script5",
+            "sp_melee_script6",
+            "special"
+          ]
+        }
+      },
+      "sourceUnitSkillModifiers": [
+        {
+          "skillId": 79002,
+          "activationTypeRaw": 2,
+          "activationValueRaw": 50,
+          "beamHitReduction": 0.0,
+          "projectileHitReduction": 0.0,
+          "meleeDeliveryReduction": 0.0,
+          "rangedDeliveryReduction": 0.25,
+          "sniperDeliveryReduction": 0.0,
+          "globalDamageReduction": 0.0,
+          "stunReduction": 0.0
+        }
+      ],
+      "sourceAttackSkillModifiers": [
+        {
+          "skillId": 79001,
+          "activationTypeRaw": 0,
+          "activationValueRaw": 0,
+          "auxProfileId": 0,
+          "globalPlaybackRateAdd": 0.0,
+          "standardDamageAddRaw": [
+            0,
+            0,
+            0
+          ],
+          "alternateDamageAddRaw": [
+            0,
+            0,
+            0
+          ],
+          "standardRangeAddRaw": [
+            0,
+            0,
+            300
+          ],
+          "alternateRangeAddRaw": [
+            0,
+            0,
+            0
+          ],
+          "standardReloadRateAdd": [
+            0.0,
+            0.3,
+            0.3
+          ],
+          "alternateReloadRateAdd": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "standardPlaybackRateAdd": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "alternatePlaybackRateAdd": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    "vfxRuntime": {
+      "sourceWeaponAttachmentNodes": [
+        "saber_tip",
+        "rifle_muzzle",
+        "funnel_muzzle",
+        "saber_tip"
+      ],
+      "runtimeWeaponAttachmentNodes": [
+        "saber_tip",
+        "rifle_muzzle",
+        "funnel_muzzle",
+        "saber_tip"
+      ],
+      "swordLightNodes": [
+        "saber_base"
+      ],
+      "swordLightProfile": {
+        "widthRaw": 98,
+        "interpolationDistanceRaw": 10.0,
+        "centerColorArgb": 2147483647,
+        "edgeColorArgb": 2147483647,
+        "texturePath": "Txrs\\90108.txr",
+        "alphaDecayPerRender": 0.85,
+        "blendModeRaw": 7
+      }
+    },
+    "effects": {},
+    "sounds": {
+      "step": "capsulecontent:arena.sfx.0000",
+      "boost": "capsulecontent:arena.sfx.90008",
+      "land": "capsulecontent:arena.sfx.90061"
+    },
+    "model": "90001",
+    "animations": {
+      "wait_01": "910001",
+      "run_forward": "910002",
+      "run_backward": "910003",
+      "run_left": "910004",
+      "run_right": "910005",
+      "boost_forward_01": "910006",
+      "boost_forward_02": "910007",
+      "boost_forward_03": "910008",
+      "boost_backward_01": "910009",
+      "boost_backward_02": "910010",
+      "boost_backward_03": "910011",
+      "boost_left_01": "910012",
+      "boost_left_02": "910013",
+      "boost_left_03": "910014",
+      "boost_right_01": "910015",
+      "boost_right_02": "910016",
+      "boost_right_03": "910017",
+      "jump_01": "910018",
+      "jump_02": "910019",
+      "jump_03": "910020",
+      "guard_01": "910021",
+      "guard_02": "910022",
+      "guard_03": "910023",
+      "hurt_melee": "910024",
+      "hurt_special": "910025",
+      "knockdown": "910026",
+      "knockdown_back": "910027",
+      "knockdown_splash": "910028",
+      "win": "910029",
+      "lose": "910030",
+      "choice_01": "910031",
+      "swap01": "910032",
+      "item_throw": "910033",
+      "atk02_stay": "910034",
+      "atk02_run_forward": "910035",
+      "atk02_run_backward": "910036",
+      "atk02_run_left": "910037",
+      "atk02_run_right": "910038",
+      "atk02_dash_forward": "910039",
+      "atk02_dash_backward": "910040",
+      "atk02_dash_left": "910041",
+      "atk02_dash_right": "910042",
+      "atk02_jump": "910043",
+      "atk01_dash01": "910044",
+      "atk01_dash02": "910045",
+      "atk01_stay01": "910046",
+      "atk01_stay02": "910047",
+      "atk01_stay03": "910048",
+      "atk01_dash03": "910049",
+      "atk03_stay": "910050",
+      "atk0_stay01": "910049",
+      "atk0_cine01": "910052",
+      "atk0_cine02": "910053",
+      "atk01_stay1": "910049",
+      "atk01_stay2": "910046",
+      "atk01_stay3": "910047",
+      "atk0_dash01": "910044",
+      "atk0_dash02": "910045",
+      "atk0_dash03": "910049",
+      "atk0_stay02": "910052",
+      "atk0_stay03": "910046",
+      "atk0_stay04": "910053",
+      "atk0_stay05": "910047",
+      "atk0_stay06": "910051"
+    },
+    "runtimeResources": {
+      "animations": {
+        "wait_01": "capsulecontent:arena/animations/910001.ani",
+        "run_forward": "capsulecontent:arena/animations/910002.ani",
+        "run_backward": "capsulecontent:arena/animations/910003.ani",
+        "run_left": "capsulecontent:arena/animations/910004.ani",
+        "run_right": "capsulecontent:arena/animations/910005.ani",
+        "boost_forward_01": "capsulecontent:arena/animations/910006.ani",
+        "boost_forward_02": "capsulecontent:arena/animations/910007.ani",
+        "boost_forward_03": "capsulecontent:arena/animations/910008.ani",
+        "boost_backward_01": "capsulecontent:arena/animations/910009.ani",
+        "boost_backward_02": "capsulecontent:arena/animations/910010.ani",
+        "boost_backward_03": "capsulecontent:arena/animations/910011.ani",
+        "boost_left_01": "capsulecontent:arena/animations/910012.ani",
+        "boost_left_02": "capsulecontent:arena/animations/910013.ani",
+        "boost_left_03": "capsulecontent:arena/animations/910014.ani",
+        "boost_right_01": "capsulecontent:arena/animations/910015.ani",
+        "boost_right_02": "capsulecontent:arena/animations/910016.ani",
+        "boost_right_03": "capsulecontent:arena/animations/910017.ani",
+        "jump_01": "capsulecontent:arena/animations/910018.ani",
+        "jump_02": "capsulecontent:arena/animations/910019.ani",
+        "jump_03": "capsulecontent:arena/animations/910020.ani",
+        "guard_01": "capsulecontent:arena/animations/910021.ani",
+        "guard_02": "capsulecontent:arena/animations/910022.ani",
+        "guard_03": "capsulecontent:arena/animations/910023.ani",
+        "hurt_melee": "capsulecontent:arena/animations/910024.ani",
+        "hurt_special": "capsulecontent:arena/animations/910025.ani",
+        "knockdown": "capsulecontent:arena/animations/910026.ani",
+        "knockdown_back": "capsulecontent:arena/animations/910027.ani",
+        "knockdown_splash": "capsulecontent:arena/animations/910028.ani",
+        "win": "capsulecontent:arena/animations/910029.ani",
+        "lose": "capsulecontent:arena/animations/910030.ani",
+        "choice_01": "capsulecontent:arena/animations/910031.ani",
+        "swap01": "capsulecontent:arena/animations/910032.ani",
+        "item_throw": "capsulecontent:arena/animations/910033.ani",
+        "atk02_stay": "capsulecontent:arena/animations/910034.ani",
+        "atk02_run_forward": "capsulecontent:arena/animations/910035.ani",
+        "atk02_run_backward": "capsulecontent:arena/animations/910036.ani",
+        "atk02_run_left": "capsulecontent:arena/animations/910037.ani",
+        "atk02_run_right": "capsulecontent:arena/animations/910038.ani",
+        "atk02_dash_forward": "capsulecontent:arena/animations/910039.ani",
+        "atk02_dash_backward": "capsulecontent:arena/animations/910040.ani",
+        "atk02_dash_left": "capsulecontent:arena/animations/910041.ani",
+        "atk02_dash_right": "capsulecontent:arena/animations/910042.ani",
+        "atk02_jump": "capsulecontent:arena/animations/910043.ani",
+        "atk01_dash01": "capsulecontent:arena/animations/910044.ani",
+        "atk01_dash02": "capsulecontent:arena/animations/910045.ani",
+        "atk01_stay01": "capsulecontent:arena/animations/910046.ani",
+        "atk01_stay02": "capsulecontent:arena/animations/910047.ani",
+        "atk01_stay03": "capsulecontent:arena/animations/910048.ani",
+        "atk01_dash03": "capsulecontent:arena/animations/910049.ani",
+        "atk03_stay": "capsulecontent:arena/animations/910050.ani",
+        "atk0_stay01": "capsulecontent:arena/animations/910049.ani",
+        "atk0_cine01": "capsulecontent:arena/animations/910052.ani",
+        "atk0_cine02": "capsulecontent:arena/animations/910053.ani",
+        "atk01_stay1": "capsulecontent:arena/animations/910049.ani",
+        "atk01_stay2": "capsulecontent:arena/animations/910046.ani",
+        "atk01_stay3": "capsulecontent:arena/animations/910047.ani",
+        "atk0_dash01": "capsulecontent:arena/animations/910044.ani",
+        "atk0_dash02": "capsulecontent:arena/animations/910045.ani",
+        "atk0_dash03": "capsulecontent:arena/animations/910049.ani",
+        "atk0_stay02": "capsulecontent:arena/animations/910052.ani",
+        "atk0_stay03": "capsulecontent:arena/animations/910046.ani",
+        "atk0_stay04": "capsulecontent:arena/animations/910053.ani",
+        "atk0_stay05": "capsulecontent:arena/animations/910047.ani",
+        "atk0_stay06": "capsulecontent:arena/animations/910051.ani"
+      }
+    },
+    "hudTheme": {
+      "atlas": "90201",
+      "width": 1024,
+      "height": 1024,
+      "elements": {
+        "player-info-panel": [
+          0,
+          0
+        ],
+        "player-info-auxiliary": [
+          336,
+          0
+        ],
+        "player-info-parts": [
+          336,
+          54
+        ],
+        "player-info-health-fill": [
+          552,
+          0
+        ],
+        "player-info-smoothed-health-fill": [
+          552,
+          26
+        ],
+        "player-info-shield-fill": [
+          552,
+          52
+        ],
+        "player-info-special-fill": [
+          552,
+          72
+        ],
+        "sundry-boost-frame": [
+          0,
+          152
+        ],
+        "sundry-boost-fill-default-cyan": [
+          0,
+          172
+        ],
+        "sundry-boost-fill-negative-drain-red": [
+          0,
+          192
+        ],
+        "sundry-boost-fill-positive-drain-green": [
+          0,
+          212
+        ],
+        "weapon-1-inactive": [
+          0,
+          248
+        ],
+        "weapon-1-active@10,196": [
+          0,
+          320
+        ],
+        "weapon-1-active@10,95": [
+          0,
+          414
+        ],
+        "weapon-1-source-fill@10,292": [
+          0,
+          516
+        ],
+        "weapon-1-source-fill@310,292": [
+          140,
+          516
+        ],
+        "weapon-1-source-fill@147,292": [
+          306,
+          516
+        ],
+        "weapon-2-inactive": [
+          144,
+          248
+        ],
+        "weapon-2-active@190,196": [
+          180,
+          320
+        ],
+        "weapon-2-active@190,95": [
+          180,
+          414
+        ],
+        "weapon-2-source-fill@10,292": [
+          0,
+          588
+        ],
+        "weapon-2-source-fill@310,292": [
+          140,
+          588
+        ],
+        "weapon-2-source-fill@147,292": [
+          306,
+          588
+        ],
+        "weapon-3-inactive": [
+          288,
+          248
+        ],
+        "weapon-3-active@370,196": [
+          360,
+          320
+        ],
+        "weapon-3-active@370,95": [
+          360,
+          414
+        ],
+        "weapon-3-source-fill@10,292": [
+          0,
+          660
+        ],
+        "weapon-3-source-fill@310,292": [
+          140,
+          660
+        ],
+        "weapon-3-source-fill@147,292": [
+          306,
+          660
+        ],
+        "weapon-4-inactive": [
+          432,
+          248
+        ],
+        "weapon-4-active@550,196": [
+          540,
+          320
+        ],
+        "weapon-4-active@550,95": [
+          540,
+          414
+        ],
+        "weapon-4-source-fill@10,292": [
+          0,
+          732
+        ],
+        "weapon-4-source-fill@310,292": [
+          140,
+          732
+        ],
+        "weapon-4-source-fill@147,292": [
+          306,
+          732
+        ],
+        "weapon-5-inactive": [
+          576,
+          248
+        ],
+        "weapon-5-active@730,196": [
+          720,
+          320
+        ],
+        "weapon-5-active@730,95": [
+          720,
+          414
+        ],
+        "weapon-5-source-fill@10,292": [
+          0,
+          804
+        ],
+        "weapon-5-source-fill@310,292": [
+          140,
+          804
+        ],
+        "weapon-5-source-fill@147,292": [
+          306,
+          804
+        ]
+      }
+    },
+    "hudPersona": {
+      "atlas": "90202",
+      "scale": 0.5,
+      "sprites": {
+        "think": [
+          0,
+          201,
+          452,
+          82
+        ],
+        "eat": [
+          480,
+          113,
+          212,
+          82
+        ],
+        "busy": [
+          0,
+          113,
+          480,
+          88
+        ],
+        "bucket": [
+          180,
+          0,
+          640,
+          88
+        ],
+        "gulu": [
+          0,
+          0,
+          180,
+          113
+        ],
+        "cost": [
+          452,
+          201,
+          174,
+          53
+        ]
+      },
+      "places": {
+        "popup": {
+          "anchor": "CENTER",
+          "x": 512,
+          "y": 232,
+          "center": true
+        },
+        "kill": {
+          "anchor": "CENTER",
+          "x": 512,
+          "y": 124,
+          "center": true
+        }
+      },
+      "rules": [
+        {
+          "on": "special_charging",
+          "value": 0.5,
+          "show": "bubble",
+          "lines": [
+            [
+              "think"
+            ]
+          ],
+          "seconds": 4,
+          "cooldown": 20
+        },
+        {
+          "on": "idle",
+          "value": 8,
+          "show": "bubble",
+          "lines": [
+            [
+              "eat"
+            ]
+          ],
+          "seconds": 4
+        },
+        {
+          "on": "special_used",
+          "show": "popup",
+          "lines": [
+            [
+              "busy",
+              "bucket"
+            ]
+          ],
+          "seconds": 3
+        },
+        {
+          "on": "kill",
+          "show": "kill",
+          "lines": [
+            [
+              "gulu"
+            ]
+          ],
+          "seconds": 2
+        }
+      ],
+      "results": [
+        {
+          "x": 107,
+          "y": -6,
+          "center": true,
+          "sprite": "cost"
+        }
+      ],
+      "width": 1024,
+      "height": 284
+    },
+    "movementAudio": {
+      "thruster": {
+        "path": "sdrs\\90007.zsd",
+        "nearRaw": 1200.0,
+        "farRaw": 3200.0
+      },
+      "spaceIdle": {
+        "path": "sdrs\\90071.zsd",
+        "nearRaw": 900.0,
+        "farRaw": 2600.0
+      }
+    }
+  }
+}

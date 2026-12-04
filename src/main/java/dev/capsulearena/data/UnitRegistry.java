@@ -78,11 +78,25 @@ public final class UnitRegistry {
     }
 
     /**
+     * Effective default unit ID for the currently loaded pack set. Keeps {@link #DEFAULT_UNIT_ID}
+     * whenever external content provides it, otherwise selects the first packaged unit.
+     */
+    public static synchronized String effectiveDefaultUnitId() {
+        ensureLoaded();
+        if (UNITS.containsKey(DEFAULT_UNIT_ID)) return DEFAULT_UNIT_ID;
+        if (!dev.capsulearena.ModItems.PACKAGED_MECH_ITEMS.isEmpty()) {
+            return dev.capsulearena.ModItems.PACKAGED_MECH_ITEMS.keySet().iterator().next();
+        }
+        if (!UNITS.isEmpty()) return UNITS.keySet().iterator().next();
+        return DEFAULT_UNIT_ID;
+    }
+
+    /**
      * Get the default unit definition.
      */
     @Nullable
     public static UnitDefinition getDefaultUnit() {
-        return getUnit(DEFAULT_UNIT_ID);
+        return getUnit(effectiveDefaultUnitId());
     }
 
     /**

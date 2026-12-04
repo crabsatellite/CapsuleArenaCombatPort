@@ -56,7 +56,7 @@ public final class SourceSkillAttachmentState {
     }
     private static Map<String,List<Profile>> load(){
         try(var input=dev.capsulearena.content.PrivateContentStreams.open(("assets/"+ContentIdentity.namespace()+"/"+ContentIdentity.root()+"/runtime/skill_attachments.json"))){
-            if(input==null)throw new IllegalStateException("missing skill attachment source carrier");
+            if(input==null)return Map.of();
             var root=JsonParser.parseString(new String(input.readAllBytes(),StandardCharsets.UTF_8)).getAsJsonObject();
             if(root.get("schemaVersion").getAsInt()!=1||!dev.capsulearena.content.RuntimeTableIdentity.wellFormed(root.get("sourceExeSha256").getAsString()))throw new IllegalStateException("skill attachment source differs");
             var result=new LinkedHashMap<String,List<Profile>>();

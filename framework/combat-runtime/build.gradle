@@ -28,4 +28,5 @@ dependencies {
 }
 tasks.named('jar').configure { manifest { attributes 'Automatic-Module-Name':'dev.combatcontent.runtime' } }
 tasks.withType(JavaCompile).configureEach { options.encoding='UTF-8' }
-tasks.withType(Test).configureEach { inputs.dir('../content-protocol/examples').withPathSensitivity(PathSensitivity.RELATIVE);useJUnitPlatform();maxHeapSize='512m';jvmArgs '-Djava.awt.headless=true','-XX:ActiveProcessorCount=2' }
+def hasExamples = file('../content-protocol/examples').isDirectory()
+tasks.withType(Test).configureEach { inputs.dir('../content-protocol/examples').optional().withPathSensitivity(PathSensitivity.RELATIVE);onlyIf { hasExamples };useJUnitPlatform();maxHeapSize='512m';jvmArgs '-Djava.awt.headless=true','-XX:ActiveProcessorCount=2' }

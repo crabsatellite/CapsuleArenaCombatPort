@@ -360,6 +360,10 @@ publishing {
 
 // Tests read the content's identity from its descriptor (the content is not on their class path).
 tasks.withType(Test).configureEach {
+    maxHeapSize = '4g'
+    systemProperty 'capsulearena.tests.projectRoot', project.projectDir.absolutePath
+    def localRoots = providers.systemProperty('capsulearena.tests.localContentRootsFile').orNull
+    if (localRoots) systemProperty 'capsulearena.tests.localContentRootsFile', localRoots
     if (contentIdentity) systemProperty 'capsulearena.content.identity', contentIdentityFile.absolutePath
 }
 tasks.withType(JavaCompile).configureEach {
@@ -472,6 +476,43 @@ idea {
     }
 }
 
+def builtinPacksDir = file('builtin/default-packs')
+def builtinPacksPath = builtinPacksDir.toPath()
+def generateBuiltinPackIndex = tasks.register('generateBuiltinPackIndex') {
+    inputs.dir(builtinPacksDir).optional()
+    def outDir = layout.buildDirectory.dir('generated/builtin-packs-index')
+    outputs.dir(outDir)
+    doLast {
+        def metaDir = outDir.get().file('META-INF/capsulearena').asFile
+        metaDir.mkdirs()
+        def entries = []
+        def md = java.security.MessageDigest.getInstance('SHA-256')
+        def sb = new StringBuilder()
+        if (java.nio.file.Files.isDirectory(builtinPacksPath)) {
+            def files
+            try (def stream = java.nio.file.Files.walk(builtinPacksPath)) {
+                files = stream.filter { java.nio.file.Files.isRegularFile(it) }
+                        .sorted { a, b -> builtinPacksPath.relativize(a).toString().replace('\\', '/') <=> builtinPacksPath.relativize(b).toString().replace('\\', '/') }
+                        .toList()
+            }
+            files.each { p ->
+                def rel = builtinPacksPath.relativize(p).toString().replace('\\', '/')
+                def hash = md.digest(java.nio.file.Files.readAllBytes(p)).encodeHex().toString()
+                md.reset()
+                entries << [path: rel, sha256: hash]
+                sb.append(rel).append('=').append(hash).append('\n')
+            }
+        }
+        def digest = md.digest(sb.toString().getBytes('UTF-8')).encodeHex().toString()
+        new File(metaDir, 'builtin-packs-index.json').setText(
+                groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson([digest: digest, files: entries])) + '\n',
+                'UTF-8')
+    }
+}
+
 tasks.named('jar', Jar).configure {
     from(files('LICENSE', 'NOTICE', 'TEMPLATE_LICENSE.txt')) { into 'META-INF' }
+    dependsOn(generateBuiltinPackIndex)
+    from(layout.buildDirectory.dir('generated/builtin-packs-index'))
+    from(builtinPacksDir) { into 'META-INF/capsulearena/builtin-packs' }
 }

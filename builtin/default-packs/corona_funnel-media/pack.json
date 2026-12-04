@@ -1,0 +1,80 @@
+{
+  "format": "combat-pack",
+  "version": 1,
+  "id": "builtin:corona_funnel-media",
+  "license": "LicenseRef-Builtin-Corona",
+  "entries": [
+    {
+      "id": "capsulecontent:clip/939001",
+      "kind": "animation",
+      "path": "clips/939001.canim",
+      "sha256": "d06d83c107588602eb424b8a3b8180a038783393d03a51f332497d60d1275e92"
+    },
+    {
+      "id": "capsulecontent:clip/939001/rig",
+      "kind": "animation_rig",
+      "path": "clips/939001.crig.json",
+      "sha256": "d566bc839d9e28e7d933f8e0834ca853f3b5d39a2e062ea03a9ae1db6d1505c7"
+    },
+    {
+      "id": "capsulecontent:clip/939001/layout",
+      "kind": "host_data",
+      "path": "clips/939001.layout.json",
+      "sha256": "ea8c450c390915f0bef107ac209e8cfcc4c692643ec985b1bc2c7e6ec86130a9"
+    },
+    {
+      "id": "capsulecontent:clip/939002",
+      "kind": "animation",
+      "path": "clips/939002.canim",
+      "sha256": "9280e13f635fa10de5451f8060a7025eda06e8b696b3e1efb30e40b25589c218"
+    },
+    {
+      "id": "capsulecontent:clip/939002/rig",
+      "kind": "animation_rig",
+      "path": "clips/939002.crig.json",
+      "sha256": "4ede6b0b98b6830d3c28926c0d2405bddbec8bb49e38bf3fb130546ae5e21524"
+    },
+    {
+      "id": "capsulecontent:clip/939002/layout",
+      "kind": "host_data",
+      "path": "clips/939002.layout.json",
+      "sha256": "4e31c79252f6c6a860b73272fd166f2a8717d3c61e165e2080c1e73774144976"
+    },
+    {
+      "id": "builtin:model/models/90007/rig",
+      "kind": "model_rig",
+      "path": "models/90007.cmrig.json",
+      "sha256": "e3f9f390eeb9786332fe2c20042664ecc97b5351a1e6048e073eaaac6e7d6699"
+    },
+    {
+      "id": "builtin:model/models/90007/mesh",
+      "kind": "mesh_data",
+      "path": "models/90007.ccmd",
+      "sha256": "1eeac009c7d78c1dafdeeed22319c2c461925c8fc9c79423d3311c83a8d3a2d3"
+    },
+    {
+      "id": "builtin:model/models/90007/layout",
+      "kind": "host_data",
+      "path": "models/90007.layout.json",
+      "sha256": "7e101be2f957d89eb514d07afc412b4467d5ac28fc1eaa9c846ed2e78dedff0f"
+    },
+    {
+      "id": "builtin:model/models/90007/program",
+      "kind": "presentation_program",
+      "path": "models/90007.cprogram.json",
+      "sha256": "f76a7b936c6f8b0e6f3d5eb6dadf3c5086ae5b3f695754cea68b0327d913fee7"
+    },
+    {
+      "id": "builtin:model/models/90007/obs",
+      "kind": "host_data",
+      "path": "models/90007.obs.json",
+      "sha256": "457cfca9ca77640a3261aac913b6474dca64a4c744997c84299f04cc70083ae6"
+    },
+    {
+      "id": "builtin:media-index/corona_funnel",
+      "kind": "media_index",
+      "path": "media-index.json",
+      "sha256": "cacc4ce120847ea3d3475de0fa39e0078c49681ce79bc4892203c720f6b7f912"
+    }
+  ]
+}

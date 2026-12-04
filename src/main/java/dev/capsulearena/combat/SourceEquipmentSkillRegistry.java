@@ -50,8 +50,8 @@ public final class SourceEquipmentSkillRegistry {
     public static synchronized void installBundled() {
         try (InputStream stream = dev.capsulearena.content.PrivateContentStreams.open(BUNDLED_RESOURCE)) {
             if (stream == null) {
-                throw new IllegalStateException(
-                        "missing bundled equipment skill map: " + BUNDLED_RESOURCE);
+                loaded = true;
+                return;
             }
             install(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
         } catch (Exception exception) {
@@ -270,6 +270,9 @@ public final class SourceEquipmentSkillRegistry {
         if (!equipmentActive && itemMoveLevelDelta == 0 && itemDashLevelDelta == 0
                 && itemQuickStepLevelDelta == 0 && itemMotiveLevelDelta == 0
                 && itemBoostIncreaseRateDelta == 0.0f && itemBoostPowerDelta == 0) {
+            return ResolvedMovement.fromBase(base, quickStepScale);
+        }
+        if (MOVEMENT_LEVELS.isEmpty()) {
             return ResolvedMovement.fromBase(base, quickStepScale);
         }
         int equipmentMove = equipmentActive ? profile.moveLevelDelta() : 0;

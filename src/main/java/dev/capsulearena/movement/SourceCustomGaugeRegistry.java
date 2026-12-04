@@ -97,7 +97,7 @@ public final class SourceCustomGaugeRegistry {
     }
     private static Library load(){
         try(var stream=dev.capsulearena.content.PrivateContentStreams.open(("assets/"+ContentIdentity.namespace()+"/"+ContentIdentity.root()+"/runtime/custom_gauge_options.json"))){
-            if(stream==null)throw new IllegalStateException("missing source custom gauge carrier");
+            if(stream==null)return new Library(Map.of(),Map.of(),Set.of());
             JsonObject root=JsonParser.parseReader(new InputStreamReader(stream,StandardCharsets.UTF_8)).getAsJsonObject();
             var src=root.getAsJsonObject("source");
             if(root.get("schemaVersion").getAsInt()!=1

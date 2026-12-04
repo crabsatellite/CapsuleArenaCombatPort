@@ -1,0 +1,298 @@
+{
+  "format": "combat-animation-rig",
+  "version": 1,
+  "id": "capsulecontent:clip/919002/rig",
+  "animation": "capsulecontent:clip/919002",
+  "nodes": [
+    {
+      "id": "node_0",
+      "localReference": [
+        1.0,
+        -0.0,
+        -0.0,
+        -0.0,
+        -0.0,
+        1.0,
+        0.0,
+        0.0,
+        -0.0,
+        0.0,
+        1.0,
+        0.0,
+        -0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "modelReference": [
+        1.0,
+        -0.0,
+        -0.0,
+        -0.0,
+        -0.0,
+        1.0,
+        0.0,
+        0.0,
+        -0.0,
+        0.0,
+        1.0,
+        0.0,
+        -0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scaleReference": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "rotationReference": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "translationReference": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "auxiliaryScale": [],
+      "auxiliaryRotation": [],
+      "auxiliaryTranslation": []
+    },
+    {
+      "id": "node_1",
+      "localReference": [
+        1.0,
+        -0.0,
+        -0.0,
+        -0.0,
+        -0.0,
+        1.0,
+        0.0,
+        0.0,
+        -0.0,
+        0.0,
+        1.0,
+        0.0,
+        -0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "modelReference": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scaleReference": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "rotationReference": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "translationReference": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "auxiliaryScale": [],
+      "auxiliaryRotation": [],
+      "auxiliaryTranslation": []
+    },
+    {
+      "id": "node_2",
+      "localReference": [
+        1.0,
+        -0.0,
+        -0.0,
+        -0.0,
+        -0.0,
+        1.0,
+        0.0,
+        0.0,
+        -0.0,
+        0.0,
+        1.0,
+        0.0,
+        -0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "modelReference": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scaleReference": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "rotationReference": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "translationReference": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "auxiliaryScale": [],
+      "auxiliaryRotation": [],
+      "auxiliaryTranslation": []
+    },
+    {
+      "id": "node_3",
+      "localReference": [
+        1.0,
+        -0.0,
+        -0.0,
+        -0.0,
+        -0.0,
+        1.0,
+        0.0,
+        0.0,
+        -0.0,
+        0.0,
+        1.0,
+        0.0,
+        -0.0,
+        1.3338399E-16,
+        -2.2246094,
+        1.0
+      ],
+      "modelReference": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        1.3338399E-16,
+        -2.2246094,
+        1.0
+      ],
+      "scaleReference": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "rotationReference": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "translationReference": [
+        -0.0,
+        1.3338399E-16,
+        -2.2246094
+      ],
+      "auxiliaryScale": [],
+      "auxiliaryRotation": [],
+      "auxiliaryTranslation": []
+    },
+    {
+      "id": "node_4",
+      "localReference": [
+        1.0,
+        -0.0,
+        -0.0,
+        -0.0,
+        -0.0,
+        1.0,
+        0.0,
+        0.0,
+        -0.0,
+        0.0,
+        1.0,
+        0.0,
+        -0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "modelReference": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "scaleReference": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "rotationReference": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "translationReference": [
+        -0.0,
+        0.0,
+        0.0
+      ],
+      "auxiliaryScale": [],
+      "auxiliaryRotation": [],
+      "auxiliaryTranslation": []
+    }
+  ]
+}

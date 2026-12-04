@@ -33,7 +33,7 @@ public final class SourceMultiDamageInputs {
     private static Map<Integer,List<Option>> load() {
         String path=("assets/"+ContentIdentity.namespace()+"/"+ContentIdentity.root()+"/runtime/multi_damage_inputs.json");
         try(var input=dev.capsulearena.content.PrivateContentStreams.open(path)) {
-            if(input==null)throw new IllegalStateException("missing "+path);
+            if(input==null)return Map.of();
             var root=JsonParser.parseReader(new InputStreamReader(input,StandardCharsets.UTF_8)).getAsJsonObject();
             var result=new HashMap<Integer,List<Option>>();
             for(var entry:root.getAsJsonObject("profiles").entrySet()) {

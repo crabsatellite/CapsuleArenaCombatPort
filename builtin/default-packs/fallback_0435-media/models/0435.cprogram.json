@@ -1,0 +1,30 @@
+{
+  "format": "combat-presentation-program",
+  "version": 1,
+  "id": "builtin:model/models/0435/program",
+  "model": "builtin:model/models/0435",
+  "materialCount": 0,
+  "catalogComplete": true,
+  "materials": [],
+  "materialStages": [],
+  "aggregateResources": [],
+  "resources": [],
+  "actions": [
+    {
+      "id": "imported:action/508e44d3fa6ca1c7aaa1cb66f8e3ee88760ab7b5e7a597ba6fe01f763d01b1e9",
+      "animation": null,
+      "frameCount": 0,
+      "initialization": true,
+      "resources": [],
+      "groups": []
+    }
+  ],
+  "catalog": [
+    {
+      "ordinal": 0,
+      "action": "imported:action/508e44d3fa6ca1c7aaa1cb66f8e3ee88760ab7b5e7a597ba6fe01f763d01b1e9",
+      "animation": "imported:asset/3cb974e702bc80546d46e90249bce2de00b2df4eb0a8c11551cfd0448a34f220",
+      "controls": []
+    }
+  ]
+}

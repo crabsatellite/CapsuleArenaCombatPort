@@ -22,6 +22,13 @@ Use Java 21. Use a C compiler on PATH to build the bundled Lua runtime. Build th
 
 ## Install content
 
+With no external packs configured, the framework JAR loads its 4 bundled
+built-in default units (`90001`–`90004`) out of the box. When external packs are
+installed, those built-in default units automatically coexist (merging with
+custom standalone packs, adapting missing `90001`–`90004` entries into an
+external content identity root when absent, or yielding cleanly when the
+installed collection already provides `90001`–`90004`).
+
 Each entry in `capsulearena/content-roots.txt` points to a collection
 directory with its `content-identity.json` and immediate child packs
 containing `pack.json` or `pack.mcmeta`.
@@ -43,8 +50,9 @@ and [AI guide](docs/framework/AI.md). For local SDGO media conversion, see [SDGO
 
 ## Versions
 
-See the [v0.1.4 release guide](docs/releases/v0.1.4.md) for supported
-platforms, the matching exporter, and installation steps.
+See [v0.1.55 release notes](docs/releases/v0.1.55.md) for recent changes and the
+[v0.1.4 release guide](docs/releases/v0.1.4.md) for supported platforms, the
+matching exporter, and installation steps.
 
 ## Pack compatibility
 

@@ -29,7 +29,7 @@ public final class SourceFormDeployment {
         }
         // The original content holds 220 alternate-only forms; imported unit catalogues add theirs.
         var original=dev.capsulearena.data.SourceUnitCount.originalUnitIds();
-        if(result.keySet().stream().filter(original::contains).count()!=220||!"12027".equals(result.get("12028")))
+        if(!original.isEmpty()&&(result.keySet().stream().filter(original::contains).count()!=220||!"12027".equals(result.get("12028"))))
             throw new IllegalStateException("alternate-only deployment source corpus drift");
         return Map.copyOf(result);
     }

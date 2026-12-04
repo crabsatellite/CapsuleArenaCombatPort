@@ -32,10 +32,11 @@ public final class ContentPacks {
     public static final String OBS_BINDING_PROFILE = "capsulearena:obs-binding/1";
     // Identity discovery uses this class to locate the pack roots. Delay identity-dependent
     // paths until a pack member actually needs them.
-    private static final class EnginePaths {
-        private static final String ENGINE_ROOT = "assets/" + ContentIdentity.namespace() + "/" + ContentIdentity.root() + "/";
-        private static final String CLIPS = ContentIdentity.root() + "/animations/";
-        private static final List<String> MODELS = List.of(ContentIdentity.root() + "/models/", ContentIdentity.root() + "/obs-carriers/");
+    private static String engineRoot() { return "assets/" + ContentIdentity.namespace() + "/" + ContentIdentity.root() + "/"; }
+    private static String clipsPrefix() { return ContentIdentity.root() + "/animations/"; }
+    private static List<String> modelPrefixes() {
+        String root = ContentIdentity.root();
+        return List.of(root + "/models/", root + "/obs-carriers/");
     }
     private static final Gson COMPACT = new GsonBuilder().serializeNulls().disableHtmlEscaping().create();
 
@@ -108,6 +109,20 @@ public final class ContentPacks {
     private static volatile Loaded loaded;
     private static volatile boolean resolved;
     private static final Map<String, byte[]> CLIP_CACHE = new LinkedHashMap<>(256, .75f, true);
+
+    static synchronized void resetForTests() {
+        loaded = null;
+        resolved = false;
+        defaultRoot = null;
+        synchronized (CLIP_CACHE) {
+            CLIP_CACHE.clear();
+        }
+        synchronized (MODEL_CACHE) {
+            MODEL_CACHE.clear();
+            modelCacheContent = null;
+        }
+        BuiltinDefaultPacks.resetForTests();
+    }
     private static Loaded clipCacheContent;
     /** Materialised models of one loaded content, shared by every reader: a spawn asks for the same model
      * from several readers in a row. Engine models are immutable (final fields, no writer of their arrays). */
@@ -124,6 +139,22 @@ public final class ContentPacks {
     public static String configuration() {
         String property = System.getProperty(PROPERTY, "");
         return property.isBlank() ? defaultRoot() : property;
+    }
+
+    public static List<Path> effectiveRoots() {
+        String configured = configuration();
+        List<Path> userRoots = configured.isBlank() ? List.of() : roots(configured);
+        BuiltinDefaultPacks.Resolution builtin = BuiltinDefaultPacks.resolve(userRoots);
+        if (builtin.extraRoots().isEmpty()) return userRoots;
+        var combined = new ArrayList<Path>();
+        if (builtin.prependExtraRoots()) {
+            combined.addAll(builtin.extraRoots());
+            combined.addAll(userRoots);
+        } else {
+            combined.addAll(userRoots);
+            combined.addAll(builtin.extraRoots());
+        }
+        return List.copyOf(combined);
     }
 
     private static String defaultRoot() {
@@ -166,14 +197,14 @@ public final class ContentPacks {
     }
 
     /** Whether a pack folder is configured, without loading it. */
-    public static boolean configured() { return !configuration().isBlank(); }
+    public static boolean configured() { return !effectiveRoots().isEmpty(); }
 
     /** Resource-pack folders (a {@code pack.mcmeta}) in the configured roots: the original content the
      * protocol packs do not cover, in Minecraft's resource layout. Empty when nothing is configured. */
     public static List<Path> resourceFolders() {
         if (!configured()) return List.of();
         var folders = new ArrayList<Path>();
-        for (Path root : roots(configuration())) {
+        for (Path root : effectiveRoots()) {
             try (var list = Files.list(root)) {
                 list.filter(path -> Files.isRegularFile(path.resolve("pack.mcmeta"), java.nio.file.LinkOption.NOFOLLOW_LINKS)).sorted().forEach(folders::add);
             } catch (IOException error) {
@@ -188,8 +219,8 @@ public final class ContentPacks {
         if (!resolved) {
             synchronized (ContentPacks.class) {
                 if (!resolved) {
-                    String configured = configuration();
-                    loaded = configured.isBlank() ? null : load(roots(configured));
+                    List<Path> activeRoots = effectiveRoots();
+                    loaded = activeRoots.isEmpty() ? null : load(activeRoots);
                     resolved = true;
                 }
             }
@@ -359,7 +390,7 @@ public final class ContentPacks {
             for (var item : data.data().entrySet()) {
                 String name = item.getKey();
                 JsonObject row = item.getValue().getAsJsonObject();
-                String folder = EnginePaths.MODELS.stream().filter(name::startsWith).findFirst().orElse(null);
+                String folder = modelPrefixes().stream().filter(name::startsWith).findFirst().orElse(null);
                 if (folder != null && name.endsWith(".mod") && !name.substring(folder.length()).contains("/")) {
                     if (!row.keySet().equals(Set.of("rig", "mesh", "layout", "program", "obs", "sourceSha256"))) throw new IOException("model media row fields: " + name);
                     String digest = row.get("sourceSha256").getAsString();
@@ -368,7 +399,7 @@ public final class ContentPacks {
                             row.get("layout").getAsString(), row.get("program").getAsString(), row.get("obs").getAsString()), digest));
                     continue;
                 }
-                if (!name.startsWith(EnginePaths.CLIPS) || !name.endsWith(".ani") || name.substring(EnginePaths.CLIPS.length()).contains("/"))
+                if (!name.startsWith(clipsPrefix()) || !name.endsWith(".ani") || name.substring(clipsPrefix().length()).contains("/"))
                     throw new IOException("media name not supported: " + name);
                 if (row.keySet().equals(Set.of("source"))) media.add(new ContentCache.Media(name, pack, ContentCache.SOURCE, List.of(row.get("source").getAsString()), ""));
                 else if (row.keySet().equals(Set.of("clip", "rig", "layout")))
@@ -415,8 +446,8 @@ public final class ContentPacks {
 
     /** Whether {@code path} (a portable private-namespace path) is an input the packs provide. */
     static boolean served(Loaded content, String path) {
-        if (!path.startsWith(EnginePaths.ENGINE_ROOT)) return false;
-        String rest = path.substring(EnginePaths.ENGINE_ROOT.length());
+        if (!path.startsWith(engineRoot())) return false;
+        String rest = path.substring(engineRoot().length());
         if (rest.startsWith("animations/")) return content.providesClips() && rest.endsWith(".ani") && rest.indexOf('/', "animations/".length()) < 0;
         // Models come from packs as materialised objects (ModelInputs); raw model bytes are not served.
         if (rest.startsWith("models/") || rest.startsWith("obs-carriers/")) return content.providesModels() && rest.endsWith(".mod");
@@ -454,7 +485,7 @@ public final class ContentPacks {
 
     /** Pack bytes for a served path, or {@code null} when the packs do not provide it. */
     static byte[] bytes(Loaded content, String path) throws IOException {
-        String rest = path.substring(EnginePaths.ENGINE_ROOT.length());
+        String rest = path.substring(engineRoot().length());
         if (rest.startsWith("animations/")) return clip(content, (ContentIdentity.root()+"/") + rest);
         if (rest.startsWith("models/") || rest.startsWith("obs-carriers/")) return null;
         if (rest.startsWith("units/")) return content.units().get(rest.substring("units/".length(), rest.length() - ".json".length()));

@@ -1,0 +1,26 @@
+{
+  "format": "combat-host-data",
+  "version": 1,
+  "id": "builtin:media-index/reset_dragon_funnel",
+  "profile": "capsulearena:media-index/1",
+  "data": {
+    "arena/animations/929001.ani": {
+      "clip": "capsulecontent:clip/929001",
+      "rig": "capsulecontent:clip/929001/rig",
+      "layout": "capsulecontent:clip/929001/layout"
+    },
+    "arena/animations/929002.ani": {
+      "clip": "capsulecontent:clip/929002",
+      "rig": "capsulecontent:clip/929002/rig",
+      "layout": "capsulecontent:clip/929002/layout"
+    },
+    "arena/models/90006.mod": {
+      "rig": "builtin:model/models/90006/rig",
+      "mesh": "builtin:model/models/90006/mesh",
+      "layout": "builtin:model/models/90006/layout",
+      "program": "builtin:model/models/90006/program",
+      "obs": "builtin:model/models/90006/obs",
+      "sourceSha256": "a520e700feae23c5423281aaf6f52fa610c152a37c9240e4abde8e318ff923c9"
+    }
+  }
+}

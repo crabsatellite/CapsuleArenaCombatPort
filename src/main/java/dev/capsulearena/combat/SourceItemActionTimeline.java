@@ -74,7 +74,7 @@ public final class SourceItemActionTimeline {
     }
     private static Map<String,Profile> load() {
         try(var stream=dev.capsulearena.content.PrivateContentStreams.open(("assets/"+ContentIdentity.namespace()+"/"+ContentIdentity.root()+"/runtime/item_action_timing.json"))) {
-            if(stream==null)throw new IllegalStateException("missing exact item action clock carrier");
+            if(stream==null)return Map.of();
             var root=JsonParser.parseString(new String(stream.readAllBytes(),StandardCharsets.UTF_8)).getAsJsonObject();
             if(root.get("schemaVersion").getAsInt()!=1||!dev.capsulearena.content.RuntimeTableIdentity.wellFormed(root.get("sourceExeSha256").getAsString()))throw new IllegalStateException("item clock identity drift");
             var values=new HashMap<String,Profile>();

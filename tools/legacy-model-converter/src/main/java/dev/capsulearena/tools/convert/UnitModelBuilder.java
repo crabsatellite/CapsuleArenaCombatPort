@@ -27,10 +27,18 @@ final class UnitModelBuilder {
 
     /** @param nodes the engine node order: the model's nodes, then one helper node per socket */
     record Built(byte[] prefix,ZoaModFile model,SourceModelGeometryProjection.Inputs documents,List<ModelDocument.Node> nodes,Map<String,float[]> restWorld){}
+    record MaterialSpec(float[] diffuseRgba,float[] emissiveRgba){}
 
     /** @param textures generic material id -> engine texture id (digits); every used material needs one */
     static Built build(ModelDocument model,SkinDocument skin,Map<String,String> textures,float scale,float overlap,
                        String filename,ContentId rigId,ContentId modelId){
+        return build(model,skin,textures,Map.of(),Map.of(),scale,overlap,filename,rigId,modelId);
+    }
+
+    /** Overload carrying per-material diffuse/emissive overrides and per-node render bitmasks. */
+    static Built build(ModelDocument model,SkinDocument skin,Map<String,String> textures,
+                       Map<String,MaterialSpec> materialSpecs,Map<String,Integer> nodeProperties,
+                       float scale,float overlap,String filename,ContentId rigId,ContentId modelId){
         var nodes=new ArrayList<ModelDocument.Node>(model.nodes());
         var index=new HashMap<String,Integer>();for(int i=0;i<nodes.size();i++)if(index.put(nodes.get(i).id(),i)!=null)throw new IllegalArgumentException("duplicate node "+nodes.get(i).id());
         // Sockets become helper nodes, as muzzles and blade ends are in the originals; a socket that only
@@ -56,22 +64,23 @@ final class UnitModelBuilder {
         var skinned=new HashMap<String,SkinDocument.MeshWeights>();if(skin!=null)for(var m:skin.meshes())skinned.put(m.mesh(),m);
         var jointNode=new int[skin==null?0:skin.joints().size()];var inverseBind=new float[jointNode.length][];
         for(int j=0;j<jointNode.length;j++){var joint=skin.joints().get(j);jointNode[j]=index.get(joint.node());inverseBind[j]=convertInverse(floats(joint.inverseBind()),scale);}
-        for(var mesh:model.meshes()){
+        for(int meshOrdinal=0;meshOrdinal<model.meshes().size();meshOrdinal++){
+            var mesh=model.meshes().get(meshOrdinal);
             int slot=materialSlot.computeIfAbsent(mesh.material(),m->{if(!textures.containsKey(m))throw new IllegalArgumentException("no engine texture for material "+m);materials.add(m);return materials.size()-1;});
             var weights=skinned.get(mesh.id());var v=mesh.vertices();var idx=mesh.indices();
             for(int t=0;t<idx.size();t+=3){
                 int a=idx.get(t),b=idx.get(t+1),c=idx.get(t+2);
-                if(weights==null){segment(segments,index.get(mesh.node()),mesh.material(),slot).add(v,new int[]{a,c,b},IDENTITY,scale);continue;}
+                if(weights==null){segment(segments,index.get(mesh.node()),mesh.material(),slot).add(meshOrdinal,v,new int[]{a,c,b},IDENTITY,scale);continue;}
                 var score=new HashMap<Integer,Float>();
                 for(int corner:new int[]{a,c,b})for(int k=0;k<4;k++){float w=weights.weights().get(corner).get(k);if(w>0)score.merge(weights.joints().get(corner).get(k),w,Float::sum);}
                 var ranked=score.entrySet().stream().sorted(Map.Entry.<Integer,Float>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey())).toList();
                 int first=ranked.getFirst().getKey();
-                segment(segments,jointNode[first],mesh.material(),slot).add(v,new int[]{a,c,b},inverseBind[first],scale);
+                segment(segments,jointNode[first],mesh.material(),slot).add(meshOrdinal,v,new int[]{a,c,b},inverseBind[first],scale);
                 if(ranked.size()>1&&ranked.get(1).getValue()/3f>=overlap){int second=ranked.get(1).getKey();
-                    segment(segments,jointNode[second],mesh.material(),slot).add(v,new int[]{a,c,b},inverseBind[second],scale);}
+                    segment(segments,jointNode[second],mesh.material(),slot).add(meshOrdinal,v,new int[]{a,c,b},inverseBind[second],scale);}
             }
         }
-        byte[] prefix=write(nodes,local,world,segments,materials,textures);
+        byte[] prefix=write(nodes,local,world,segments,materials,textures,materialSpecs,nodeProperties);
         var parsed=ZoaModParser.parse(prefix,filename);
         if(parsed.getKudizOffset()!=prefix.length)throw new IllegalStateException("written model does not end at its geometry");
         var documents=SourceModelGeometryProjection.inputs(prefix,parsed,rigId,modelId);
@@ -83,10 +92,10 @@ final class UnitModelBuilder {
     private static final class Segment {
         final int slot;final List<float[]> vertices=new ArrayList<>();final List<Integer> indices=new ArrayList<>();final Map<Long,Integer> shared=new HashMap<>();
         Segment(int slot){this.slot=slot;}
-        /** Adds one triangle; {@code toLocal} maps converted mesh space into this node's space. */
-        void add(List<ModelDocument.Vertex> source,int[] corners,float[] toLocal,float scale){
+        /** Adds one triangle; {@code toLocal} maps converted mesh space into this node's space. Key includes meshOrdinal so multiple meshes on one node+material never collide. */
+        void add(int meshOrdinal,List<ModelDocument.Vertex> source,int[] corners,float[] toLocal,float scale){
             for(int corner:corners){
-                long key=corner;Integer at=shared.get(key);
+                long key=((long)meshOrdinal<<32)|Integer.toUnsignedLong(corner);Integer at=shared.get(key);
                 if(at==null){var v=source.get(corner);float[] p=point(toLocal,mirror(v.position(),scale));float[] n=direction(toLocal,mirror(v.normal(),1));
                     float length=(float)Math.sqrt(n[0]*n[0]+n[1]*n[1]+n[2]*n[2]);if(length>0)for(int i=0;i<3;i++)n[i]/=length;
                     float u=v.uv()==null||v.uv().isEmpty()?0:v.uv().get(0),w=v.uv()==null||v.uv().isEmpty()?0:v.uv().get(1);
@@ -100,14 +109,25 @@ final class UnitModelBuilder {
         return segments.computeIfAbsent(node,n->new LinkedHashMap<>()).computeIfAbsent(material,m->new Segment(slot));
     }
 
-    private static byte[] write(List<ModelDocument.Node> nodes,float[][] local,float[][] world,Map<Integer,Map<String,Segment>> segments,List<String> materials,Map<String,String> textures){
+    private static byte[] write(List<ModelDocument.Node> nodes,float[][] local,float[][] world,Map<Integer,Map<String,Segment>> segments,
+                                List<String> materials,Map<String,String> textures,Map<String,MaterialSpec> materialSpecs,Map<String,Integer> nodeProperties){
         var out=new LE();int meshes=0;for(int i=0;i<nodes.size();i++)if(segments.containsKey(i))meshes++;
         out.i32(FILE_VERSION);out.i32(MAGIC);out.u8(MINOR);out.i32(materials.size());out.i32(nodes.size());out.i32(0);out.i32(meshes);
         for(var n:nodes)out.cell(n.id(),NAME_CELL);
-        for(String m:materials){for(int w:MATERIAL)out.i32(w);out.cell("Txrs\\"+textures.get(m)+".txr",TEXTURE_CELL);}
+        for(String m:materials){
+            int[] words=MATERIAL.clone();
+            var ms=materialSpecs==null?null:materialSpecs.get(m);
+            if(ms!=null){
+                if(ms.diffuseRgba()!=null&&ms.diffuseRgba().length==4)for(int k=0;k<4;k++)words[k]=Float.floatToRawIntBits(ms.diffuseRgba()[k]);
+                if(ms.emissiveRgba()!=null&&ms.emissiveRgba().length==4)for(int k=0;k<4;k++)words[12+k]=Float.floatToRawIntBits(ms.emissiveRgba()[k]);
+            }
+            for(int w:words)out.i32(w);
+            out.cell("Txrs\\"+textures.get(m)+".txr",TEXTURE_CELL);
+        }
         for(int i=0;i<nodes.size();i++){
             var mesh=segments.get(i);boolean hasMesh=mesh!=null;
-            out.u8(hasMesh?MESH_TYPE:HELPER_TYPE);out.u8(hasMesh?FORMAT_UV:HELPER_FORMAT);out.i32(PROPERTIES);out.i32(TEXTURE_FACTOR);
+            int props=nodeProperties!=null?nodeProperties.getOrDefault(nodes.get(i).id(),PROPERTIES):PROPERTIES;
+            out.u8(hasMesh?MESH_TYPE:HELPER_TYPE);out.u8(hasMesh?FORMAT_UV:HELPER_FORMAT);out.i32(props);out.i32(TEXTURE_FACTOR);
             float[] l=local[i];float[] sqt=decompose(l);
             out.matrix(l);out.f(sqt[0]);out.f(sqt[1]);out.f(sqt[2]);out.f(sqt[3]);out.f(sqt[4]);out.f(sqt[5]);out.f(sqt[6]);out.f(sqt[7]);out.f(sqt[8]);out.f(sqt[9]);
             out.matrix(world[i]);out.matrix(inverse(world[i]));

@@ -1,0 +1,44 @@
+{
+  "format": "combat-pack",
+  "version": 1,
+  "id": "builtin:fallback_90009-media",
+  "license": "LicenseRef-CapsuleArena-Builtin",
+  "entries": [
+    {
+      "id": "builtin:model/models/90009/rig",
+      "kind": "model_rig",
+      "path": "models/90009.cmrig.json",
+      "sha256": "108818ad53ec7f6910030ebe0fd7c5b4d2351594e669c4aef88bbbe78e783d99"
+    },
+    {
+      "id": "builtin:model/models/90009/mesh",
+      "kind": "mesh_data",
+      "path": "models/90009.ccmd",
+      "sha256": "98b1ed1353ee2680fad066f16cd9995b525a0beb491e41a29946abd9104ada38"
+    },
+    {
+      "id": "builtin:model/models/90009/layout",
+      "kind": "host_data",
+      "path": "models/90009.layout.json",
+      "sha256": "75bb0d5c4321fc1fc330bd78d9967060f259c2e4b3dd3c538564137c9dfad628"
+    },
+    {
+      "id": "builtin:model/models/90009/program",
+      "kind": "presentation_program",
+      "path": "models/90009.cprogram.json",
+      "sha256": "7a82204c014be87813a46b8676ed0b681fc4615bded2ed95e821645ae1b702ba"
+    },
+    {
+      "id": "builtin:model/models/90009/obs",
+      "kind": "host_data",
+      "path": "models/90009.obs.json",
+      "sha256": "06b72ca981a4335b41299a96f837701fb34699b4691a131aa0cda48b18fcc2ae"
+    },
+    {
+      "id": "builtin:media-index/fallback_90009",
+      "kind": "media_index",
+      "path": "media-index.json",
+      "sha256": "8cefbe49b9cab06a0c555dde023819e30e76e3e6cab18dd452e6b66dc331bd1f"
+    }
+  ]
+}

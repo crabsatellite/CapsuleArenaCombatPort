@@ -1,0 +1,93 @@
+{
+  "arena.sfx.90001": {
+    "sounds": [
+      {
+        "name": "capsulecontent:arena/sfx/90001"
+      }
+    ]
+  },
+  "arena.sfx.90002": {
+    "sounds": [
+      {
+        "name": "capsulecontent:arena/sfx/90002"
+      }
+    ]
+  },
+  "arena.sfx.90003": {
+    "sounds": [
+      {
+        "name": "capsulecontent:arena/sfx/90003"
+      }
+    ]
+  },
+  "arena.sfx.90004": {
+    "sounds": [
+      {
+        "name": "capsulecontent:arena/sfx/90004"
+      }
+    ]
+  },
+  "arena.sfx.90005": {
+    "sounds": [
+      {
+        "name": "capsulecontent:arena/sfx/90005"
+      }
+    ]
+  },
+  "arena.sfx.90006": {
+    "sounds": [
+      {
+        "name": "capsulecontent:arena/sfx/90006"
+      }
+    ]
+  },
+  "arena.sfx.90007": {
+    "sounds": [
+      {
+        "name": "capsulecontent:arena/sfx/90007"
+      }
+    ]
+  },
+  "arena.sfx.90008": {
+    "sounds": [
+      {
+        "name": "capsulecontent:arena/sfx/90008"
+      }
+    ]
+  },
+  "arena.sfx.90009": {
+    "sounds": [
+      {
+        "name": "capsulecontent:arena/sfx/90009"
+      }
+    ]
+  },
+  "arena.sfx.90010": {
+    "sounds": [
+      {
+        "name": "capsulecontent:arena/sfx/90010"
+      }
+    ]
+  },
+  "arena.sfx.90051": {
+    "sounds": [
+      {
+        "name": "capsulecontent:arena/sfx/90051"
+      }
+    ]
+  },
+  "arena.sfx.90061": {
+    "sounds": [
+      {
+        "name": "capsulecontent:arena/sfx/90061"
+      }
+    ]
+  },
+  "arena.sfx.90071": {
+    "sounds": [
+      {
+        "name": "capsulecontent:arena/sfx/90071"
+      }
+    ]
+  }
+}

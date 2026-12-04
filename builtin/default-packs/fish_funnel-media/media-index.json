@@ -1,0 +1,26 @@
+{
+  "format": "combat-host-data",
+  "version": 1,
+  "id": "builtin:media-index/fish_funnel",
+  "profile": "capsulearena:media-index/1",
+  "data": {
+    "arena/animations/919001.ani": {
+      "clip": "capsulecontent:clip/919001",
+      "rig": "capsulecontent:clip/919001/rig",
+      "layout": "capsulecontent:clip/919001/layout"
+    },
+    "arena/animations/919002.ani": {
+      "clip": "capsulecontent:clip/919002",
+      "rig": "capsulecontent:clip/919002/rig",
+      "layout": "capsulecontent:clip/919002/layout"
+    },
+    "arena/models/90005.mod": {
+      "rig": "builtin:model/models/90005/rig",
+      "mesh": "builtin:model/models/90005/mesh",
+      "layout": "builtin:model/models/90005/layout",
+      "program": "builtin:model/models/90005/program",
+      "obs": "builtin:model/models/90005/obs",
+      "sourceSha256": "c1d35ea0729acdc7e45c69b9f4da37b5c000cc2327bba5ea3536057c546bd860"
+    }
+  }
+}

@@ -23873,7 +23873,7 @@ public final class ArenaCombatGameTests {
     }
 
     private static UnitEntity spawn(GameTestHelper helper, BlockPos relativePos) {
-        return spawn(helper, relativePos, "10001");
+        return spawn(helper, relativePos, UnitRegistry.effectiveDefaultUnitId());
     }
 
     private static boolean[] observeSourceActorImpacts(GameTestHelper helper,
@@ -25016,6 +25016,8 @@ public final class ArenaCombatGameTests {
             helper.succeed();
             return;
         }
+        CapsuleArena.LOGGER.info("[builtin units] count={} packagedItems={} allUnits={}",
+                builtin.size(), dev.capsulearena.ModItems.PACKAGED_MECH_ITEMS.size(), UnitRegistry.getUnitIds().size());
         var player = roomPilot(helper, "builtin_item", helper.absoluteVec(new Vec3(7.5, 3.0, 2.5)));
         player.setGameMode(GameType.SURVIVAL);
         var click = new BlockHitResult(helper.absoluteVec(new Vec3(2.5, 2.0, 2.5)), Direction.UP,
@@ -25104,7 +25106,7 @@ public final class ArenaCombatGameTests {
         UnitEntity unit = null;
         UnitEntity target = null;
         try {
-            target = spawn(helper, new BlockPos(8, 2, 10), "10001");
+            target = spawn(helper, new BlockPos(8, 2, 10), UnitRegistry.effectiveDefaultUnitId());
             target.setNoAi(true);
             target.setYRot(180f);
             unit = spawn(helper, new BlockPos(8, 2, 4), unitId);
@@ -25272,7 +25274,7 @@ public final class ArenaCombatGameTests {
         var before = new ArrayList<Float>();
         for (int i = 0; i < funnelUnits.size(); i++) {
             UnitEntity attacker = spawn(helper, new BlockPos(2 + 12 * i, 2, 2), funnelUnits.get(i));
-            UnitEntity target = spawn(helper, new BlockPos(2 + 12 * i, 2, 15), "10001");
+            UnitEntity target = spawn(helper, new BlockPos(2 + 12 * i, 2, 15), UnitRegistry.effectiveDefaultUnitId());
             forceProjectileArena(helper, attacker, 96);
             attacker.setNoGravity(true);
             target.setNoGravity(true);
@@ -25322,7 +25324,7 @@ public final class ArenaCombatGameTests {
         boolean[] started = new boolean[builtin.size()];
         for (int i = 0; i < builtin.size(); i++) {
             UnitEntity attacker = spawn(helper, new BlockPos(2 + 12 * i, 2, 2), builtin.get(i));
-            UnitEntity target = spawn(helper, new BlockPos(2 + 12 * i, 2, 7), "10001");
+            UnitEntity target = spawn(helper, new BlockPos(2 + 12 * i, 2, 7), UnitRegistry.effectiveDefaultUnitId());
             target.getAttribute(Attributes.MAX_HEALTH).setBaseValue(5000.0);
             target.setHealth(5000.0f);
             attacker.setYRot(0f);
@@ -25369,7 +25371,7 @@ public final class ArenaCombatGameTests {
         int[] captures = new int[n], drops = new int[n];
         for (int i = 0; i < n; i++) {
             UnitEntity attacker = spawn(helper, new BlockPos(2 + 12 * i, 2, 2), builtin.get(i));
-            UnitEntity target = spawn(helper, new BlockPos(2 + 12 * i, 2, 6), "10001");
+            UnitEntity target = spawn(helper, new BlockPos(2 + 12 * i, 2, 6), UnitRegistry.effectiveDefaultUnitId());
             assertTrue(attacker.getUnitDefinition().getCombatWeapon(3).getSourceCinematicTimeline(0) != null,
                     "built-in unit " + builtin.get(i) + " special resolves its cinematic timeline from its pack's program");
             target.getAttribute(Attributes.MAX_HEALTH).setBaseValue(5000.0);

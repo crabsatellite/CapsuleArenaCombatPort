@@ -17,7 +17,7 @@ public final class SourceRangedLaunchProfile {
     private static Set<Integer> load() {
         String path=("assets/"+ContentIdentity.namespace()+"/"+ContentIdentity.root()+"/runtime/launch_direction.json");
         try(var stream=dev.capsulearena.content.PrivateContentStreams.open(path)) {
-            if(stream==null)throw new IllegalStateException("missing "+path);
+            if(stream==null)return Set.of();
             var root=JsonParser.parseReader(new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonObject();
             var result=new HashSet<Integer>();
             for(var id:root.getAsJsonArray("nodeDirectionWeaponIds"))

@@ -54,7 +54,7 @@ public final class SourceRangedMultiRuntime {
     private static Map<Integer,Profile> load() {
         String path=("assets/"+ContentIdentity.namespace()+"/"+ContentIdentity.root()+"/runtime/ranged_multi.json");
         try(var input=dev.capsulearena.content.PrivateContentStreams.open(path)) {
-            if(input==null)throw new IllegalStateException("missing "+path);
+            if(input==null)return Map.of();
             var root=JsonParser.parseReader(new InputStreamReader(input,StandardCharsets.UTF_8)).getAsJsonObject();
             var result=new HashMap<Integer,Profile>();
             for(var entry:root.getAsJsonObject("profiles").entrySet()) {

@@ -19,6 +19,7 @@ public final class SourceLeaderMarkerPlan {
                         boolean item19Or21,boolean customIdleHidden,boolean feature35,
                         float stealth388,boolean hasAttackNode,boolean disappeared2F4E,float modelEC) {}
     private final JsonObject data;
+    private SourceLeaderMarkerPlan() { this.data = new JsonObject(); }
     public SourceLeaderMarkerPlan(JsonObject data){
         this.data=data.deepCopy();
         if(data.get("schemaVersion").getAsInt()!=1 || data.getAsJsonObject("textures").size()!=2)
@@ -28,7 +29,7 @@ public final class SourceLeaderMarkerPlan {
     public static SourceLeaderMarkerPlan bundled(){return Bundled.VALUE;}
     private static SourceLeaderMarkerPlan load(){
         try(var in=dev.capsulearena.content.PrivateContentStreams.open(("/assets/"+ContentIdentity.namespace()+"/"+ContentIdentity.root()+"/leader-markers.json"))){
-            if(in==null)throw new IllegalStateException("missing native Leader markers");
+            if(in==null)return new SourceLeaderMarkerPlan();
             return new SourceLeaderMarkerPlan(JsonParser.parseReader(new InputStreamReader(in,StandardCharsets.UTF_8)).getAsJsonObject());
         }catch(java.io.IOException e){throw new IllegalStateException(e);}
     }
@@ -43,7 +44,7 @@ public final class SourceLeaderMarkerPlan {
     }
     public List<Quad> quads(State state,Point origin,Point cameraRight,Point cameraUp,Point cameraForward,
                             Point rawModelSize,float nativeC88){
-        if(!visible(state) || !Float.isFinite(nativeC88) || nativeC88<=0)return List.of();
+        if(!data.has("lower") || !visible(state) || !Float.isFinite(nativeC88) || nativeC88<=0)return List.of();
         float alpha=state.modelEC;
         if(!Float.isFinite(alpha) || alpha<=0)return List.of();
         int argb=((int)(Math.min(1,alpha)*255)<<24)|0xffffff;

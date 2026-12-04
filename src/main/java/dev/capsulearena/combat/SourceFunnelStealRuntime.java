@@ -133,7 +133,8 @@ public final class SourceFunnelStealRuntime {
         if (profiles != null) return;
         try (InputStream stream = dev.capsulearena.content.PrivateContentStreams.open(RESOURCE)) {
             if (stream == null) {
-                throw new IllegalStateException("missing funnel-steal runtime: " + RESOURCE);
+                profiles = Map.of();
+                return;
             }
             install(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
         } catch (Exception exception) {

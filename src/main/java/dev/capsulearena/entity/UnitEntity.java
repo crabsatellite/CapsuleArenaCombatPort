@@ -13141,6 +13141,16 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     @Override
     public void onAddedToLevel() {
         super.onAddedToLevel();
+        if (!level().isClientSide
+                && tickCount == 0
+                && !isVehicle()
+                && UnitRegistry.DEFAULT_UNIT_ID.equals(getUnitId())
+                && UnitRegistry.getUnit(UnitRegistry.DEFAULT_UNIT_ID) == null) {
+            String fallback = UnitRegistry.effectiveDefaultUnitId();
+            if (!fallback.equals(UnitRegistry.DEFAULT_UNIT_ID) && UnitRegistry.getUnit(fallback) != null) {
+                setUnitId(fallback);
+            }
+        }
         if (level().isClientSide) dev.capsulearena.client.ClientSetup.onUnitAddedToClientLevel(this);
     }
 

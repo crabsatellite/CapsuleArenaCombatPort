@@ -1,0 +1,1010 @@
+{
+  "format": "combat-pack",
+  "version": 1,
+  "id": "builtin:fish-media",
+  "license": "LicenseRef-Builtin-Fish",
+  "entries": [
+    {
+      "id": "capsulecontent:clip/910001",
+      "kind": "animation",
+      "path": "clips/910001.canim",
+      "sha256": "9fb7e66f334414581278024e3fe4b9e7afbf6ebc77da51ef656bdee0670eb2e8"
+    },
+    {
+      "id": "capsulecontent:clip/910001/rig",
+      "kind": "animation_rig",
+      "path": "clips/910001.crig.json",
+      "sha256": "db415d73d4a83d5eef32019b409fb52f7ebd3e9dc5e5caf7383096d17105f725"
+    },
+    {
+      "id": "capsulecontent:clip/910001/layout",
+      "kind": "host_data",
+      "path": "clips/910001.layout.json",
+      "sha256": "b5829eb4616ce333be1635ac98787d9cf4af15439e95f0bd584239c23a7a9cb2"
+    },
+    {
+      "id": "capsulecontent:clip/910002",
+      "kind": "animation",
+      "path": "clips/910002.canim",
+      "sha256": "93ce2586200aea1a975db64c7d3e9593a14f51a3a5af0adbb389526d308edc51"
+    },
+    {
+      "id": "capsulecontent:clip/910002/rig",
+      "kind": "animation_rig",
+      "path": "clips/910002.crig.json",
+      "sha256": "47f235ba67f2af9ced03050e95e3e8b1e402a6219f3816c5b4d4500eea75fdab"
+    },
+    {
+      "id": "capsulecontent:clip/910002/layout",
+      "kind": "host_data",
+      "path": "clips/910002.layout.json",
+      "sha256": "aff2eafd39a5716ef9b288fb45324c2b1055b913b4901621ec6f52c56871215c"
+    },
+    {
+      "id": "capsulecontent:clip/910003",
+      "kind": "animation",
+      "path": "clips/910003.canim",
+      "sha256": "57bb45f764cd57628b71006070c2b303e14856dd784a7463e14d25cc50e5a234"
+    },
+    {
+      "id": "capsulecontent:clip/910003/rig",
+      "kind": "animation_rig",
+      "path": "clips/910003.crig.json",
+      "sha256": "913972c4edba1a0ef67184f280557ed87eb57d9150e480a9a01e8304278b4f19"
+    },
+    {
+      "id": "capsulecontent:clip/910003/layout",
+      "kind": "host_data",
+      "path": "clips/910003.layout.json",
+      "sha256": "5f910f45276a2c9a3623ed4e9950671415472bd8d9f957e72baf9292c8976b5b"
+    },
+    {
+      "id": "capsulecontent:clip/910004",
+      "kind": "animation",
+      "path": "clips/910004.canim",
+      "sha256": "0fd16df282e08bcf2fc9d2c446de54e4cd2ef039cc16ee36b08d4a95494d618f"
+    },
+    {
+      "id": "capsulecontent:clip/910004/rig",
+      "kind": "animation_rig",
+      "path": "clips/910004.crig.json",
+      "sha256": "6e33e190637a0c34d7e5dc773b47804df6c0766a7d7bfda0b5ea6cd8ff53e7ed"
+    },
+    {
+      "id": "capsulecontent:clip/910004/layout",
+      "kind": "host_data",
+      "path": "clips/910004.layout.json",
+      "sha256": "218b71bd3b6960871d9ab9c98bbba9d65d189eb4daa0987939374588acbb9f38"
+    },
+    {
+      "id": "capsulecontent:clip/910005",
+      "kind": "animation",
+      "path": "clips/910005.canim",
+      "sha256": "bdbdb90361925954c89d25a3c7c0ef59aee92fea9097f90ccbe686cbef976931"
+    },
+    {
+      "id": "capsulecontent:clip/910005/rig",
+      "kind": "animation_rig",
+      "path": "clips/910005.crig.json",
+      "sha256": "fa41a1e9e8b466eceaad5bc9a595863df9b2d226e1f2d90e1d6bbe4605f27da8"
+    },
+    {
+      "id": "capsulecontent:clip/910005/layout",
+      "kind": "host_data",
+      "path": "clips/910005.layout.json",
+      "sha256": "cf39a386794b3ae7d66e52766bd887283d3b44749e76382f53a1af93c682dfc5"
+    },
+    {
+      "id": "capsulecontent:clip/910006",
+      "kind": "animation",
+      "path": "clips/910006.canim",
+      "sha256": "0751a768511796a58c61490d65384e8b28e864324b33a5d829b596930374b895"
+    },
+    {
+      "id": "capsulecontent:clip/910006/rig",
+      "kind": "animation_rig",
+      "path": "clips/910006.crig.json",
+      "sha256": "423940067858f2e4c56ba88d5ed0d4c778dd923299bc5fe6589e53b138b9e248"
+    },
+    {
+      "id": "capsulecontent:clip/910006/layout",
+      "kind": "host_data",
+      "path": "clips/910006.layout.json",
+      "sha256": "60ed263260a03652aca57561b291512d3cb7ecfc05b99b1515e3e136c0f1b422"
+    },
+    {
+      "id": "capsulecontent:clip/910007",
+      "kind": "animation",
+      "path": "clips/910007.canim",
+      "sha256": "ed2d6fc37f8516a9b1a94037f42a5f83abeacb5a4c7b6e642f3d7e91e73d1b0a"
+    },
+    {
+      "id": "capsulecontent:clip/910007/rig",
+      "kind": "animation_rig",
+      "path": "clips/910007.crig.json",
+      "sha256": "3221febc8235ace24dc25fd4dc9646b3ba4ad93818aa77478a5e1ac78672b104"
+    },
+    {
+      "id": "capsulecontent:clip/910007/layout",
+      "kind": "host_data",
+      "path": "clips/910007.layout.json",
+      "sha256": "a931cee6a07543009348f4f95f52f341ab665d78e61ca0a3676dc8eae8fac734"
+    },
+    {
+      "id": "capsulecontent:clip/910008",
+      "kind": "animation",
+      "path": "clips/910008.canim",
+      "sha256": "f6358873b3954ebb6fcb712fd759e2e08bcbfab4ccf0461d45d108c34d76e460"
+    },
+    {
+      "id": "capsulecontent:clip/910008/rig",
+      "kind": "animation_rig",
+      "path": "clips/910008.crig.json",
+      "sha256": "d70b8802e3fdf0b826a5a18485465cd5e829cd983b19c44efc177440a02462c6"
+    },
+    {
+      "id": "capsulecontent:clip/910008/layout",
+      "kind": "host_data",
+      "path": "clips/910008.layout.json",
+      "sha256": "cddfc68ba75912223f0fbb0968c69f86c4ad6099236ac48523062c86a12f301a"
+    },
+    {
+      "id": "capsulecontent:clip/910009",
+      "kind": "animation",
+      "path": "clips/910009.canim",
+      "sha256": "b6d75e7a638a37cb121b9f7e635194d0e9e4bbf9777706efdabbcc85e93fa471"
+    },
+    {
+      "id": "capsulecontent:clip/910009/rig",
+      "kind": "animation_rig",
+      "path": "clips/910009.crig.json",
+      "sha256": "2c0612470255be44e58995111c0c7e102816f02ae8ae1967449ce36fd5bbdf96"
+    },
+    {
+      "id": "capsulecontent:clip/910009/layout",
+      "kind": "host_data",
+      "path": "clips/910009.layout.json",
+      "sha256": "6a13f9f8809225aa5cec6eb43175159f7a5cbaf7266f23132d8d49da9cab78f8"
+    },
+    {
+      "id": "capsulecontent:clip/910010",
+      "kind": "animation",
+      "path": "clips/910010.canim",
+      "sha256": "8b11cb7f9c80e46fce1490da8ef9e1a9d30a3fa6131b223b737a60978b80cc19"
+    },
+    {
+      "id": "capsulecontent:clip/910010/rig",
+      "kind": "animation_rig",
+      "path": "clips/910010.crig.json",
+      "sha256": "e1adca94818125961f006adc707aec527caae002826d7e81e3d3f2d0568e853b"
+    },
+    {
+      "id": "capsulecontent:clip/910010/layout",
+      "kind": "host_data",
+      "path": "clips/910010.layout.json",
+      "sha256": "c90920cdf2ae54c342374f4fd5aab38a37ade3b4b3c938d6dc469ea66209c3fa"
+    },
+    {
+      "id": "capsulecontent:clip/910011",
+      "kind": "animation",
+      "path": "clips/910011.canim",
+      "sha256": "65996dfc07eeb4f967d58411e49900d35fd34f973900b6d8adcc6db611fc46c0"
+    },
+    {
+      "id": "capsulecontent:clip/910011/rig",
+      "kind": "animation_rig",
+      "path": "clips/910011.crig.json",
+      "sha256": "5cf95033799128c224fb50515b0a3b3bc5cd642f080459e177742f09e9071993"
+    },
+    {
+      "id": "capsulecontent:clip/910011/layout",
+      "kind": "host_data",
+      "path": "clips/910011.layout.json",
+      "sha256": "9280d13a563dfc4f3fcabfd66418cef56c6cb6abd219c930002d592a9d759e81"
+    },
+    {
+      "id": "capsulecontent:clip/910012",
+      "kind": "animation",
+      "path": "clips/910012.canim",
+      "sha256": "8dfef39f897696f42b22d558c325dba562311bc66987e5d740d7a9e2a82fe2e0"
+    },
+    {
+      "id": "capsulecontent:clip/910012/rig",
+      "kind": "animation_rig",
+      "path": "clips/910012.crig.json",
+      "sha256": "a04f9697115003e4af51415144c75b3d926488b702279cb4550603252f972e34"
+    },
+    {
+      "id": "capsulecontent:clip/910012/layout",
+      "kind": "host_data",
+      "path": "clips/910012.layout.json",
+      "sha256": "6c542286f3b797cf01b43f22689aaa3342bf7d3b3a93288330ee9a856a9a62a3"
+    },
+    {
+      "id": "capsulecontent:clip/910013",
+      "kind": "animation",
+      "path": "clips/910013.canim",
+      "sha256": "790808d129b6465c10db9ed211eb7244ec8a0ba57bf23b4fb847b5db89bb004c"
+    },
+    {
+      "id": "capsulecontent:clip/910013/rig",
+      "kind": "animation_rig",
+      "path": "clips/910013.crig.json",
+      "sha256": "ca6ef704ff8e9611a4d51a3701ca5512eef674538064075ab1997e5fb084ad69"
+    },
+    {
+      "id": "capsulecontent:clip/910013/layout",
+      "kind": "host_data",
+      "path": "clips/910013.layout.json",
+      "sha256": "865999df4c66311d9eaee99c8066d19f8f9576f8d813929de3e2eee5ec643479"
+    },
+    {
+      "id": "capsulecontent:clip/910014",
+      "kind": "animation",
+      "path": "clips/910014.canim",
+      "sha256": "549ba2add1994a7cfa2a3af4611ff1c19e90c942c7fee10d3cce157b9a14a2de"
+    },
+    {
+      "id": "capsulecontent:clip/910014/rig",
+      "kind": "animation_rig",
+      "path": "clips/910014.crig.json",
+      "sha256": "b3aea5119590bb5aeada1d74f889d268e496a3aa395d27213b165f5a58875760"
+    },
+    {
+      "id": "capsulecontent:clip/910014/layout",
+      "kind": "host_data",
+      "path": "clips/910014.layout.json",
+      "sha256": "dbf9fcc4af8ffd2a52a01fbdaba9cd070f961a23d25b698fcda73bc73ad5c786"
+    },
+    {
+      "id": "capsulecontent:clip/910015",
+      "kind": "animation",
+      "path": "clips/910015.canim",
+      "sha256": "66e14a0608a7552e4131fc2b3bc096dcec7434c054d7f2ea673de49b17fdb40d"
+    },
+    {
+      "id": "capsulecontent:clip/910015/rig",
+      "kind": "animation_rig",
+      "path": "clips/910015.crig.json",
+      "sha256": "e417fd50b76c8a697e94920a0c02b9135615782d367756026100a6833f9d521f"
+    },
+    {
+      "id": "capsulecontent:clip/910015/layout",
+      "kind": "host_data",
+      "path": "clips/910015.layout.json",
+      "sha256": "ba71f94e9c8934e40587d0fa2e19332b9485d95b68ed3c0126da30c523ec69fe"
+    },
+    {
+      "id": "capsulecontent:clip/910016",
+      "kind": "animation",
+      "path": "clips/910016.canim",
+      "sha256": "5569030a73df64db0321de5111bcbd83d060cbacc984ad181239d3621ebf3de8"
+    },
+    {
+      "id": "capsulecontent:clip/910016/rig",
+      "kind": "animation_rig",
+      "path": "clips/910016.crig.json",
+      "sha256": "fb477e595aed97e896689422847d521e3a82ec6e03049cb6ea11ca87d4f0d66d"
+    },
+    {
+      "id": "capsulecontent:clip/910016/layout",
+      "kind": "host_data",
+      "path": "clips/910016.layout.json",
+      "sha256": "ecccc64e69b0aa2ba07e19922ecee74c7aa0b841d0d681069b9a6c05ba094ee9"
+    },
+    {
+      "id": "capsulecontent:clip/910017",
+      "kind": "animation",
+      "path": "clips/910017.canim",
+      "sha256": "60418c7eceedd156006b0ac5a5d35138b855534e5b84a3c55ebcdf2916972447"
+    },
+    {
+      "id": "capsulecontent:clip/910017/rig",
+      "kind": "animation_rig",
+      "path": "clips/910017.crig.json",
+      "sha256": "d1969e064c138988cfe844f9e4a67d3fe8ad465170258d3cbe202e9f374f710e"
+    },
+    {
+      "id": "capsulecontent:clip/910017/layout",
+      "kind": "host_data",
+      "path": "clips/910017.layout.json",
+      "sha256": "fd4b9229e141052947178ec376d01ab378300f456b04ff067b2e3b5f3f771b8f"
+    },
+    {
+      "id": "capsulecontent:clip/910018",
+      "kind": "animation",
+      "path": "clips/910018.canim",
+      "sha256": "1a7ba74f1536cccb1fbaef238863f91046e7431c5988636ad54dede6f9c1d799"
+    },
+    {
+      "id": "capsulecontent:clip/910018/rig",
+      "kind": "animation_rig",
+      "path": "clips/910018.crig.json",
+      "sha256": "7801a6e8f859c79ad889c522254e52c924c3d863ce18323cafa9ebc29ffb97bc"
+    },
+    {
+      "id": "capsulecontent:clip/910018/layout",
+      "kind": "host_data",
+      "path": "clips/910018.layout.json",
+      "sha256": "ea3ed2fef73f936c4e3e3818651664f084652eee8e0c313f56bcfcdabac31413"
+    },
+    {
+      "id": "capsulecontent:clip/910019",
+      "kind": "animation",
+      "path": "clips/910019.canim",
+      "sha256": "b44b09010c1b99b80bf6b1cab14ac85b65e52db8db108fa2894fc700b520b8b4"
+    },
+    {
+      "id": "capsulecontent:clip/910019/rig",
+      "kind": "animation_rig",
+      "path": "clips/910019.crig.json",
+      "sha256": "c3e1bf3429a05bef2e41111ff7eb2026a6080411a59858ebf7b33d4d88d16a77"
+    },
+    {
+      "id": "capsulecontent:clip/910019/layout",
+      "kind": "host_data",
+      "path": "clips/910019.layout.json",
+      "sha256": "738495fa4094c317b8572531de8b13715f8a4f14f9de7846d94d27f9a3910c43"
+    },
+    {
+      "id": "capsulecontent:clip/910020",
+      "kind": "animation",
+      "path": "clips/910020.canim",
+      "sha256": "c811ec3b80aabccc70c137842364ac8a22665fb9f0361d215780d2383ff614f5"
+    },
+    {
+      "id": "capsulecontent:clip/910020/rig",
+      "kind": "animation_rig",
+      "path": "clips/910020.crig.json",
+      "sha256": "dc061b62b2b3169fb71fccb82b45f8cfb2ad54233a99ed42672c55a8cd3cdcfc"
+    },
+    {
+      "id": "capsulecontent:clip/910020/layout",
+      "kind": "host_data",
+      "path": "clips/910020.layout.json",
+      "sha256": "ed7ad9e3edf5ac4b291d5cca315ae5f6b1486955daf415c8b45de2752622103a"
+    },
+    {
+      "id": "capsulecontent:clip/910021",
+      "kind": "animation",
+      "path": "clips/910021.canim",
+      "sha256": "12cd93cd575ae97ab4e510fa38e31ac06e79aeadb049edef13bf0e786bbb7a27"
+    },
+    {
+      "id": "capsulecontent:clip/910021/rig",
+      "kind": "animation_rig",
+      "path": "clips/910021.crig.json",
+      "sha256": "fcff37b6f3b869896e5118cf18c910e0d36fa848c5d2b5c459b0dc785f6e09f0"
+    },
+    {
+      "id": "capsulecontent:clip/910021/layout",
+      "kind": "host_data",
+      "path": "clips/910021.layout.json",
+      "sha256": "38bd37685fc286bc5d565f4ab86c6016b4d68c84a4b75c2f6e8fbad3a8021372"
+    },
+    {
+      "id": "capsulecontent:clip/910022",
+      "kind": "animation",
+      "path": "clips/910022.canim",
+      "sha256": "35c8787eae7e6efabeeb000a9dad086d0ebcad69869337a9fecf0f16debbac25"
+    },
+    {
+      "id": "capsulecontent:clip/910022/rig",
+      "kind": "animation_rig",
+      "path": "clips/910022.crig.json",
+      "sha256": "d15437be08bb36462e3bc6dae0a9bf12da3e8e6ba1dc9157b4859b917112c13a"
+    },
+    {
+      "id": "capsulecontent:clip/910022/layout",
+      "kind": "host_data",
+      "path": "clips/910022.layout.json",
+      "sha256": "bab601b1780d74d3ab4b2753ae4c92e0910faebd57180fe6a2965775b533c192"
+    },
+    {
+      "id": "capsulecontent:clip/910023",
+      "kind": "animation",
+      "path": "clips/910023.canim",
+      "sha256": "2d59f53c700d7afb8a518151c782e02f5038fcf14f9a1afe6dcc9c55e4dd648d"
+    },
+    {
+      "id": "capsulecontent:clip/910023/rig",
+      "kind": "animation_rig",
+      "path": "clips/910023.crig.json",
+      "sha256": "c074d1df01470042af69b8efc5ea014b94ae625fbe0f852844bb71a2a2a3fcae"
+    },
+    {
+      "id": "capsulecontent:clip/910023/layout",
+      "kind": "host_data",
+      "path": "clips/910023.layout.json",
+      "sha256": "7b06b8154e4491860a9abfe8bca1623487419b96e109e7dd96023c5638c2dfb3"
+    },
+    {
+      "id": "capsulecontent:clip/910024",
+      "kind": "animation",
+      "path": "clips/910024.canim",
+      "sha256": "fed3c96f92823c0011ccca71fcf42be3214b330407e8b0cc54471846480ab99c"
+    },
+    {
+      "id": "capsulecontent:clip/910024/rig",
+      "kind": "animation_rig",
+      "path": "clips/910024.crig.json",
+      "sha256": "95af7a384508f40204fb7a2af65676a7f56cf20a0686ab078ba284671355aca2"
+    },
+    {
+      "id": "capsulecontent:clip/910024/layout",
+      "kind": "host_data",
+      "path": "clips/910024.layout.json",
+      "sha256": "63c966ad47dff58baa19dc14efe69a29f7245d2e55924f030299f7bf03d49d56"
+    },
+    {
+      "id": "capsulecontent:clip/910025",
+      "kind": "animation",
+      "path": "clips/910025.canim",
+      "sha256": "a1a629c699b274acb6cb81a12be1d428192a5118e4ed83a4625ab260ff71f8e1"
+    },
+    {
+      "id": "capsulecontent:clip/910025/rig",
+      "kind": "animation_rig",
+      "path": "clips/910025.crig.json",
+      "sha256": "225e02d1c6f418678094787263947003ab66b698587d36b30b306eb60b6fa339"
+    },
+    {
+      "id": "capsulecontent:clip/910025/layout",
+      "kind": "host_data",
+      "path": "clips/910025.layout.json",
+      "sha256": "1aafb33c0227ef578fe0a942d3d5d966ec59de84e0ad3b42978e73bb38918b3f"
+    },
+    {
+      "id": "capsulecontent:clip/910026",
+      "kind": "animation",
+      "path": "clips/910026.canim",
+      "sha256": "56e207007b51284fc28d54dc362e2b9744407ac1804eab87533270ba3c56cedd"
+    },
+    {
+      "id": "capsulecontent:clip/910026/rig",
+      "kind": "animation_rig",
+      "path": "clips/910026.crig.json",
+      "sha256": "6f1f6648811dac5777016bc5fad527eff7fb56dbec9c9de7affcefa3323f4413"
+    },
+    {
+      "id": "capsulecontent:clip/910026/layout",
+      "kind": "host_data",
+      "path": "clips/910026.layout.json",
+      "sha256": "5883138b1abe60cacb5523979db1d35813ec7529c1724f25bfb59c2485eef107"
+    },
+    {
+      "id": "capsulecontent:clip/910027",
+      "kind": "animation",
+      "path": "clips/910027.canim",
+      "sha256": "95bf01e4709657b31d9da745a82337019740effd7de61072f0a99a61ebff9f71"
+    },
+    {
+      "id": "capsulecontent:clip/910027/rig",
+      "kind": "animation_rig",
+      "path": "clips/910027.crig.json",
+      "sha256": "08a6dda25bd96e7c870aab1ca066ec60a99caaf5f83e8af3635a2fc9d63fb75b"
+    },
+    {
+      "id": "capsulecontent:clip/910027/layout",
+      "kind": "host_data",
+      "path": "clips/910027.layout.json",
+      "sha256": "3a7f31795f176e76721b4c293e4116428fbed2e2624adf062e656b39dbbd6eb7"
+    },
+    {
+      "id": "capsulecontent:clip/910028",
+      "kind": "animation",
+      "path": "clips/910028.canim",
+      "sha256": "66d7f6466304ff5193bfe4acc86c7905c26ee6ba2589a956ec34978f9fbedd19"
+    },
+    {
+      "id": "capsulecontent:clip/910028/rig",
+      "kind": "animation_rig",
+      "path": "clips/910028.crig.json",
+      "sha256": "144dfc17276689d624768d142410fb8eaa02c7908c34bd897d25a2dee3e48e38"
+    },
+    {
+      "id": "capsulecontent:clip/910028/layout",
+      "kind": "host_data",
+      "path": "clips/910028.layout.json",
+      "sha256": "4ad1969db26777a9cefcfc2b5052ba99c7030c26e2a292c2e29233d91c288df1"
+    },
+    {
+      "id": "capsulecontent:clip/910029",
+      "kind": "animation",
+      "path": "clips/910029.canim",
+      "sha256": "230f44bbff8eea22d62546ae7d4b6b0d87835bee531dd29180db8c9a68bba3ae"
+    },
+    {
+      "id": "capsulecontent:clip/910029/rig",
+      "kind": "animation_rig",
+      "path": "clips/910029.crig.json",
+      "sha256": "53df9488c44602995424c96b9f65cbcb5ff0315e6953feee77151e097ca6fd7d"
+    },
+    {
+      "id": "capsulecontent:clip/910029/layout",
+      "kind": "host_data",
+      "path": "clips/910029.layout.json",
+      "sha256": "485883f3805548759d4e50d7db906ad6ad59cf1378634222ad07f2c86a2b05c5"
+    },
+    {
+      "id": "capsulecontent:clip/910030",
+      "kind": "animation",
+      "path": "clips/910030.canim",
+      "sha256": "3c7478e946a69f412231d31d3eb348e99474ca9e90ce3f2e947f980c0006c1cb"
+    },
+    {
+      "id": "capsulecontent:clip/910030/rig",
+      "kind": "animation_rig",
+      "path": "clips/910030.crig.json",
+      "sha256": "a20f1a5862d7a67c0682080fb69a960d88f3f3c199e9016280f4afbf3e564e40"
+    },
+    {
+      "id": "capsulecontent:clip/910030/layout",
+      "kind": "host_data",
+      "path": "clips/910030.layout.json",
+      "sha256": "7acfa40957924851c5b6c834aeef62058de78828737a2a4b08a8a6cfe0c616c2"
+    },
+    {
+      "id": "capsulecontent:clip/910031",
+      "kind": "animation",
+      "path": "clips/910031.canim",
+      "sha256": "791329796d87d5743d132e3d54f8516c61514d4be8d881a68c1d599b7001d106"
+    },
+    {
+      "id": "capsulecontent:clip/910031/rig",
+      "kind": "animation_rig",
+      "path": "clips/910031.crig.json",
+      "sha256": "54fb387878ebf3dc8fde374757086975b3f7535000c38c94afb729930ee15429"
+    },
+    {
+      "id": "capsulecontent:clip/910031/layout",
+      "kind": "host_data",
+      "path": "clips/910031.layout.json",
+      "sha256": "9ac743f68b56e645742c048f8d9f30bf720f9b7a7d5d508c80c7552b4d3850e1"
+    },
+    {
+      "id": "capsulecontent:clip/910032",
+      "kind": "animation",
+      "path": "clips/910032.canim",
+      "sha256": "4280570ed56ced86391b91da7ee0d527dacbade8761c08918df12d510940e8f8"
+    },
+    {
+      "id": "capsulecontent:clip/910032/rig",
+      "kind": "animation_rig",
+      "path": "clips/910032.crig.json",
+      "sha256": "823b6b70562107424a5c26012325c9695c26cd4edd28b327b3955268c424a8b3"
+    },
+    {
+      "id": "capsulecontent:clip/910032/layout",
+      "kind": "host_data",
+      "path": "clips/910032.layout.json",
+      "sha256": "c167e3dea131213680375e2e57025b212cce48bc1c7e694221cae1bf0685d314"
+    },
+    {
+      "id": "capsulecontent:clip/910033",
+      "kind": "animation",
+      "path": "clips/910033.canim",
+      "sha256": "aaf8abab6a9b853ba0716f51ed535c70fc5c868497a3acb8d0b5a839427b3617"
+    },
+    {
+      "id": "capsulecontent:clip/910033/rig",
+      "kind": "animation_rig",
+      "path": "clips/910033.crig.json",
+      "sha256": "87806efdb77d67c752bde7d4e38898b817dcd30dd7c6f734510ef8cd6bc8284d"
+    },
+    {
+      "id": "capsulecontent:clip/910033/layout",
+      "kind": "host_data",
+      "path": "clips/910033.layout.json",
+      "sha256": "3859bad07278e071262c28c3ec55616bc3daf87c9c4fe73d3ab86fc27e5119b1"
+    },
+    {
+      "id": "capsulecontent:clip/910034",
+      "kind": "animation",
+      "path": "clips/910034.canim",
+      "sha256": "fd090053010638a1bbc1964eb61d75848393a59789c1164bbc823b9299e7b9ef"
+    },
+    {
+      "id": "capsulecontent:clip/910034/rig",
+      "kind": "animation_rig",
+      "path": "clips/910034.crig.json",
+      "sha256": "239b16a230c8c914465214c9a11476b206b3251c48acd7ae2db88aeca2472a4e"
+    },
+    {
+      "id": "capsulecontent:clip/910034/layout",
+      "kind": "host_data",
+      "path": "clips/910034.layout.json",
+      "sha256": "0c5d482167c7faa3a4e48f58ce230a3e415a960ac6870094b6e1ba0beeab7427"
+    },
+    {
+      "id": "capsulecontent:clip/910035",
+      "kind": "animation",
+      "path": "clips/910035.canim",
+      "sha256": "7ae05a9c38d43cfae476667f8a070c727a9a5e49fde5e4629c2c309a14b2448d"
+    },
+    {
+      "id": "capsulecontent:clip/910035/rig",
+      "kind": "animation_rig",
+      "path": "clips/910035.crig.json",
+      "sha256": "3bbf82cadc2d3e2106a06b7c77a4f8533bf7d208011d9508d067fd7d4663407b"
+    },
+    {
+      "id": "capsulecontent:clip/910035/layout",
+      "kind": "host_data",
+      "path": "clips/910035.layout.json",
+      "sha256": "37745fca26ab10c8b8fbad6809ca9d45f3729ff44865cf48faec2412c6e97e70"
+    },
+    {
+      "id": "capsulecontent:clip/910036",
+      "kind": "animation",
+      "path": "clips/910036.canim",
+      "sha256": "1671579aaae12e0b8e7a3f1763773759a4dd447765101b007e0aa7d36487140a"
+    },
+    {
+      "id": "capsulecontent:clip/910036/rig",
+      "kind": "animation_rig",
+      "path": "clips/910036.crig.json",
+      "sha256": "196a7d7e2b4a7cf83d7da4b500de76ef882bef9dc28f7a156901cbe8af5be10d"
+    },
+    {
+      "id": "capsulecontent:clip/910036/layout",
+      "kind": "host_data",
+      "path": "clips/910036.layout.json",
+      "sha256": "52cf5bd342667614e60a2efee3b520d8ae0b89cf8d40b786e322247e5d5f03fb"
+    },
+    {
+      "id": "capsulecontent:clip/910037",
+      "kind": "animation",
+      "path": "clips/910037.canim",
+      "sha256": "9353b18d588583a1544f7affed7e2acaa6ac7d9029d8c5e21ab4ee63a1b2a4ae"
+    },
+    {
+      "id": "capsulecontent:clip/910037/rig",
+      "kind": "animation_rig",
+      "path": "clips/910037.crig.json",
+      "sha256": "52e4e4ec0b9bd40f104ea1a5c240380affb0d5882ae4096737e9791be9dd3450"
+    },
+    {
+      "id": "capsulecontent:clip/910037/layout",
+      "kind": "host_data",
+      "path": "clips/910037.layout.json",
+      "sha256": "141bde8dbadbf089c272d2516023f7d0890fde0d1601ce171b70361dfd8db3e5"
+    },
+    {
+      "id": "capsulecontent:clip/910038",
+      "kind": "animation",
+      "path": "clips/910038.canim",
+      "sha256": "2b315ef96ad9bcdfa6b676d2a898478f93f669361c6d1b043d102ae0fa60ecfd"
+    },
+    {
+      "id": "capsulecontent:clip/910038/rig",
+      "kind": "animation_rig",
+      "path": "clips/910038.crig.json",
+      "sha256": "688adf7c0dbf8f9f891b29477326dcb8917dc1fc0c86563032b25b346c8646d6"
+    },
+    {
+      "id": "capsulecontent:clip/910038/layout",
+      "kind": "host_data",
+      "path": "clips/910038.layout.json",
+      "sha256": "494461d22b8e6960ecc900f701d931ace05bc09c7a66b7398b5e76a680272684"
+    },
+    {
+      "id": "capsulecontent:clip/910039",
+      "kind": "animation",
+      "path": "clips/910039.canim",
+      "sha256": "4015d854f711ab3eadff29bc68c795d5be8f280f3d0f6cb0c58433565d8097ad"
+    },
+    {
+      "id": "capsulecontent:clip/910039/rig",
+      "kind": "animation_rig",
+      "path": "clips/910039.crig.json",
+      "sha256": "65abda851a83facc71d8552dc7c76d06f4dfb8deda331448943679c0e8f60af0"
+    },
+    {
+      "id": "capsulecontent:clip/910039/layout",
+      "kind": "host_data",
+      "path": "clips/910039.layout.json",
+      "sha256": "7cbee45e353c428c651ede2b01ee9c58e423a69c51ff7e6448f690a1d3681eca"
+    },
+    {
+      "id": "capsulecontent:clip/910040",
+      "kind": "animation",
+      "path": "clips/910040.canim",
+      "sha256": "68dfedc3594c6ef184c66c1979eae6b860e84a18d1a7215abb7dd1b65266047b"
+    },
+    {
+      "id": "capsulecontent:clip/910040/rig",
+      "kind": "animation_rig",
+      "path": "clips/910040.crig.json",
+      "sha256": "51db200655f17275b5903a723ce02263a5b4a7bfd8026a7da594f4c3f1997a8d"
+    },
+    {
+      "id": "capsulecontent:clip/910040/layout",
+      "kind": "host_data",
+      "path": "clips/910040.layout.json",
+      "sha256": "54233106307534ec553a4c5c30acd958024eb4537451a5dabc99bc5436e2dfa7"
+    },
+    {
+      "id": "capsulecontent:clip/910041",
+      "kind": "animation",
+      "path": "clips/910041.canim",
+      "sha256": "1882497fe4d6f4f66bc08d6058c6ce111b4049c682940e134eea65a03be7c641"
+    },
+    {
+      "id": "capsulecontent:clip/910041/rig",
+      "kind": "animation_rig",
+      "path": "clips/910041.crig.json",
+      "sha256": "7945460e71ab20d3197185f911629e19c318c4fed65b8d1d953e53fba1210d87"
+    },
+    {
+      "id": "capsulecontent:clip/910041/layout",
+      "kind": "host_data",
+      "path": "clips/910041.layout.json",
+      "sha256": "7c95d7ba024a64ba0030e58a963f832f965f968ae66e81626b20e713f07dd266"
+    },
+    {
+      "id": "capsulecontent:clip/910042",
+      "kind": "animation",
+      "path": "clips/910042.canim",
+      "sha256": "0d1ffa46e1b6e1712363cfa3ecc45fc711dd39fc562722271fb90661f95a3028"
+    },
+    {
+      "id": "capsulecontent:clip/910042/rig",
+      "kind": "animation_rig",
+      "path": "clips/910042.crig.json",
+      "sha256": "aedb8c3e43b0400bd60fdbbf015860d7e8c42b4e7141da9077c6367fe734a14a"
+    },
+    {
+      "id": "capsulecontent:clip/910042/layout",
+      "kind": "host_data",
+      "path": "clips/910042.layout.json",
+      "sha256": "60d7abbd76da968f7cb00b6ead0e9b572bd0a57d5625cccf072c0cb276f8d8d1"
+    },
+    {
+      "id": "capsulecontent:clip/910043",
+      "kind": "animation",
+      "path": "clips/910043.canim",
+      "sha256": "530ec112d597e866dadb7227c1c3face571b8c31873a20e497cb357803263230"
+    },
+    {
+      "id": "capsulecontent:clip/910043/rig",
+      "kind": "animation_rig",
+      "path": "clips/910043.crig.json",
+      "sha256": "c409f02c2ccc247a7f1ad213ec0c4d41cf612ec653b771ec59716b557b59b9bb"
+    },
+    {
+      "id": "capsulecontent:clip/910043/layout",
+      "kind": "host_data",
+      "path": "clips/910043.layout.json",
+      "sha256": "cbf6e8b3d614c17facbd8c6a78ac09798f13f15b8d5cc9de3a53399d965d1341"
+    },
+    {
+      "id": "capsulecontent:clip/910044",
+      "kind": "animation",
+      "path": "clips/910044.canim",
+      "sha256": "8de34c2ad693e54eef7984693a60b3a4a16af3097fab633eb689b85fce39deed"
+    },
+    {
+      "id": "capsulecontent:clip/910044/rig",
+      "kind": "animation_rig",
+      "path": "clips/910044.crig.json",
+      "sha256": "b11acb9b0c8a336c347b2b714f0cca804de6ce7ee70ce819ef8b704d7a17d86d"
+    },
+    {
+      "id": "capsulecontent:clip/910044/layout",
+      "kind": "host_data",
+      "path": "clips/910044.layout.json",
+      "sha256": "92139c1ffb60c094e861bd0f7d4a7300059b4d4eb755ecdff6ae84bc155fe2b8"
+    },
+    {
+      "id": "capsulecontent:clip/910045",
+      "kind": "animation",
+      "path": "clips/910045.canim",
+      "sha256": "060534b8cb9da3802ea6acdb40d95151ea14ecbdb725b797efc75eb83f6e0115"
+    },
+    {
+      "id": "capsulecontent:clip/910045/rig",
+      "kind": "animation_rig",
+      "path": "clips/910045.crig.json",
+      "sha256": "73644bfb0064031355e2e3a5f5ee42938f73c0e0207b86db4355df14cb825147"
+    },
+    {
+      "id": "capsulecontent:clip/910045/layout",
+      "kind": "host_data",
+      "path": "clips/910045.layout.json",
+      "sha256": "b03e2b0260f189ca56b9f6e6112a440333698b4cd0c591c2ea2618fc239c86fa"
+    },
+    {
+      "id": "capsulecontent:clip/910046",
+      "kind": "animation",
+      "path": "clips/910046.canim",
+      "sha256": "94afe9b533e422a4efd427bfbc35c84c95622c75e4366bc86ca6e18db123a20c"
+    },
+    {
+      "id": "capsulecontent:clip/910046/rig",
+      "kind": "animation_rig",
+      "path": "clips/910046.crig.json",
+      "sha256": "7af6958fda5e7efb824e5e7dac6f6a7fe96e2e85cf38722d7f5056474882fc0f"
+    },
+    {
+      "id": "capsulecontent:clip/910046/layout",
+      "kind": "host_data",
+      "path": "clips/910046.layout.json",
+      "sha256": "acd7807b72b5c764fd6c770b02c1fb1e9113c35e2dca854a7bd504f679028b12"
+    },
+    {
+      "id": "capsulecontent:clip/910047",
+      "kind": "animation",
+      "path": "clips/910047.canim",
+      "sha256": "66099a6bcac563fbbfa2f6787695d63f4ede9506d129f028a3fb80ebe787de70"
+    },
+    {
+      "id": "capsulecontent:clip/910047/rig",
+      "kind": "animation_rig",
+      "path": "clips/910047.crig.json",
+      "sha256": "89792792b54f1eda57924c8f319743a07ca2fd461d7c0ba48e98b2b6da6a662e"
+    },
+    {
+      "id": "capsulecontent:clip/910047/layout",
+      "kind": "host_data",
+      "path": "clips/910047.layout.json",
+      "sha256": "1446737de50acff01255e7199938a837c83c57aa7a2a2b128a5f731604e13618"
+    },
+    {
+      "id": "capsulecontent:clip/910048",
+      "kind": "animation",
+      "path": "clips/910048.canim",
+      "sha256": "3cfa8c9777c6c11fa95d973fbfd6d6f88f8c14b37c1ff31ca6f71b8b998233f1"
+    },
+    {
+      "id": "capsulecontent:clip/910048/rig",
+      "kind": "animation_rig",
+      "path": "clips/910048.crig.json",
+      "sha256": "790a29387c51cd7199a3e9cc4cddb8d0d91c98e5f2be46b4b7a31fbd6ffcd664"
+    },
+    {
+      "id": "capsulecontent:clip/910048/layout",
+      "kind": "host_data",
+      "path": "clips/910048.layout.json",
+      "sha256": "ed2fa7d8d8ca1dba830c7b2e2dea2446f6dc71c32b9760c39ab6dae078d082dd"
+    },
+    {
+      "id": "capsulecontent:clip/910049",
+      "kind": "animation",
+      "path": "clips/910049.canim",
+      "sha256": "451629627d69876257b1841ad36b63ab42752cb92f959d002feaf9ac9f731694"
+    },
+    {
+      "id": "capsulecontent:clip/910049/rig",
+      "kind": "animation_rig",
+      "path": "clips/910049.crig.json",
+      "sha256": "574bbdf1cc55045e9a88b0cb0f01dfda6465f8541faa28f12fb0ec7cb53af1bd"
+    },
+    {
+      "id": "capsulecontent:clip/910049/layout",
+      "kind": "host_data",
+      "path": "clips/910049.layout.json",
+      "sha256": "5a79a93741b2cca0a5f4ca2e03ce5899cd0fe91adb30563fedacf7a0ae87cb09"
+    },
+    {
+      "id": "capsulecontent:clip/910050",
+      "kind": "animation",
+      "path": "clips/910050.canim",
+      "sha256": "d4d9c944007c9f1a4b6ed5e07484c68ab1b091ac5d43dddbab82772c850174cb"
+    },
+    {
+      "id": "capsulecontent:clip/910050/rig",
+      "kind": "animation_rig",
+      "path": "clips/910050.crig.json",
+      "sha256": "cce86eb9f5fc2ffe7c43622ac602ced891d2de720e61a4eecc5701755c231d79"
+    },
+    {
+      "id": "capsulecontent:clip/910050/layout",
+      "kind": "host_data",
+      "path": "clips/910050.layout.json",
+      "sha256": "cd0139da35c019d8cdb8b637dafc8d9521fd042cb02b84478037a89a70e9a1bb"
+    },
+    {
+      "id": "capsulecontent:clip/910051",
+      "kind": "animation",
+      "path": "clips/910051.canim",
+      "sha256": "0d837671bf70f4bb28a172455de9eb437fedfff4bbf0049f0344b5da7c201693"
+    },
+    {
+      "id": "capsulecontent:clip/910051/rig",
+      "kind": "animation_rig",
+      "path": "clips/910051.crig.json",
+      "sha256": "a65c72e427f42d6321baac14fcbd4566a5dc46a90be7a8302b99acc8d6c808cd"
+    },
+    {
+      "id": "capsulecontent:clip/910051/layout",
+      "kind": "host_data",
+      "path": "clips/910051.layout.json",
+      "sha256": "984eac29d3cf26b65b29bccfc1e080b633a5fda341bd82badccc414697672dfc"
+    },
+    {
+      "id": "capsulecontent:clip/910052",
+      "kind": "animation",
+      "path": "clips/910052.canim",
+      "sha256": "120f641efee9a79f3e647264b9b9133bca0bc315acdb34a6aef195c6ba51a063"
+    },
+    {
+      "id": "capsulecontent:clip/910052/rig",
+      "kind": "animation_rig",
+      "path": "clips/910052.crig.json",
+      "sha256": "9399e986a6f87e021f551763201fa7e8e0f5dc7d15cd4c4a0f361549c911b58f"
+    },
+    {
+      "id": "capsulecontent:clip/910052/layout",
+      "kind": "host_data",
+      "path": "clips/910052.layout.json",
+      "sha256": "08731a1bd6b2af5f67e3b269d08072bb9033ddedd9c8b6fb2201682f08d0c8c4"
+    },
+    {
+      "id": "capsulecontent:clip/910053",
+      "kind": "animation",
+      "path": "clips/910053.canim",
+      "sha256": "13ec2fc444c1ad6ac461ec8157daae0d9ed19acf44b1bffdc2b7de597e60570d"
+    },
+    {
+      "id": "capsulecontent:clip/910053/rig",
+      "kind": "animation_rig",
+      "path": "clips/910053.crig.json",
+      "sha256": "48613d3f616184853ad91c646d0a456ccad2b93318e49e8752f3631fea025bc0"
+    },
+    {
+      "id": "capsulecontent:clip/910053/layout",
+      "kind": "host_data",
+      "path": "clips/910053.layout.json",
+      "sha256": "562d474394aca0c23133b22bbbfdabb000c50420b76915fb243b201858ee9faf"
+    },
+    {
+      "id": "builtin:model/models/90001/rig",
+      "kind": "model_rig",
+      "path": "models/90001.cmrig.json",
+      "sha256": "0b5f3acfd1e7c1cbc493b8e6f992d1848b38e60ff9aeafed26e364cc0bf378db"
+    },
+    {
+      "id": "builtin:model/models/90001/mesh",
+      "kind": "mesh_data",
+      "path": "models/90001.ccmd",
+      "sha256": "79515a237ed973d48bf9fc97b6eba91aa3a5757ce578bd836450edb13d1db7ae"
+    },
+    {
+      "id": "builtin:model/models/90001/layout",
+      "kind": "host_data",
+      "path": "models/90001.layout.json",
+      "sha256": "bf1e2d10b91f06d69400bf55ce82b07d9e01513c4d85e77441be24c72a7cf974"
+    },
+    {
+      "id": "builtin:model/models/90001/program",
+      "kind": "presentation_program",
+      "path": "models/90001.cprogram.json",
+      "sha256": "14cc5ec4fbccbfcd6f1c4b7ba72fb009addedd70caa4f2708eb6675d2847be45"
+    },
+    {
+      "id": "builtin:model/models/90001/obs",
+      "kind": "host_data",
+      "path": "models/90001.obs.json",
+      "sha256": "cc720600c9c746ae91b9fffdd9a647b9d181d23ae586be4def765e4a0f9c41d1"
+    },
+    {
+      "id": "builtin:unit/fish",
+      "kind": "unit",
+      "path": "unit.cunit.json",
+      "sha256": "a90ed93fb6b2aaad51dd807b74f9eba3276770cd8814351a6a0c37efe10c6bc1"
+    },
+    {
+      "id": "builtin:tables/fish",
+      "kind": "table_fragment",
+      "path": "tables.ctable.json",
+      "sha256": "eadcc0ef5d8100f9f4a9fe2091ea1dca0095a265fa55c2da36329100a9c4c5eb"
+    },
+    {
+      "id": "builtin:media-index/fish",
+      "kind": "media_index",
+      "path": "media-index.json",
+      "sha256": "532e5f06dcecfa713419970bece0543e405373411a15aac0016bebbb26a91fd3"
+    }
+  ]
+}

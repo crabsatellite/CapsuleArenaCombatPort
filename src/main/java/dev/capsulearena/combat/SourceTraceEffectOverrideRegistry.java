@@ -84,7 +84,8 @@ public final class SourceTraceEffectOverrideRegistry {
         if (profiles != null) return;
         try (InputStream stream = dev.capsulearena.content.PrivateContentStreams.open(RESOURCE)) {
             if (stream == null) {
-                throw new IllegalStateException("missing source trace override registry");
+                profiles = Map.of();
+                return;
             }
             install(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
         } catch (Exception exception) {

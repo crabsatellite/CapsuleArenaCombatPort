@@ -131,6 +131,10 @@ public final class ContentIdentity {
                 json.has("researchPrefix") ? json.get("researchPrefix").getAsString() : null);
     }
 
+    static boolean hasInstalledMod() {
+        return modInput != null;
+    }
+
     private static Values locate() {
         var found = new ArrayList<Values>();
         var origins = new ArrayList<String>();
@@ -152,7 +156,7 @@ public final class ContentIdentity {
             origins.add("installed content mod " + installedMod.identity().contentMod());
         }
         if (ContentPacks.configured())
-            for (Path root : ContentPacks.roots(ContentPacks.configuration()))
+            for (Path root : ContentPacks.effectiveRoots())
                 read(root.resolve(FILE), found, origins, false);
         if (found.isEmpty())
             throw new IllegalStateException("Original content absent: no " + FILE + " in -D" + PROPERTY
@@ -175,5 +179,9 @@ public final class ContentIdentity {
         } catch (IOException error) {
             throw new IllegalStateException("content identity unreadable: " + file, error);
         }
+    }
+
+    static synchronized void resetForTests() {
+        values = null;
     }
 }

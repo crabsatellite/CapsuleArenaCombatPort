@@ -34,7 +34,7 @@ public record SourceFangActorProfile(
     private static Map<Integer, SourceFangActorProfile> load() {
         String path = ("assets/"+ContentIdentity.namespace()+"/"+ContentIdentity.root()+"/runtime/fang_actors.json");
         try (var stream = dev.capsulearena.content.PrivateContentStreams.open(path)) {
-            if (stream == null) throw new IllegalStateException("missing " + path);
+            if (stream == null) return Map.of();
             var root = JsonParser.parseReader(new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonObject();
             if (root.get("schemaVersion").getAsInt() != 1) throw new IllegalStateException("unsupported Fang corpus");
             var profiles = new HashMap<Integer, SourceFangActorProfile>();

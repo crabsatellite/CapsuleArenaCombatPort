@@ -1,0 +1,14 @@
+{
+  "format": "combat-pack",
+  "version": 1,
+  "id": "builtin:base-tables",
+  "license": "LicenseRef-CapsuleArena-Builtin",
+  "entries": [
+    {
+      "id": "builtin:tables/base",
+      "kind": "table_fragment",
+      "path": "tables/base.ctable.json",
+      "sha256": "b1db28aa1c333529d72a4234721cf59b8684ebab2debefd6b0ab95aa4a6c9fec"
+    }
+  ]
+}

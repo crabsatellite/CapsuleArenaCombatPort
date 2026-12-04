@@ -52,7 +52,7 @@ public final class SourceMapWeaponTiming {
     private static Corpus load() {
         String path=("assets/"+ContentIdentity.namespace()+"/"+ContentIdentity.root()+"/runtime/map_weapon_timing.json");
         try(var stream=dev.capsulearena.content.PrivateContentStreams.open(path)) {
-            if(stream==null)throw new IllegalStateException("missing "+path);
+            if(stream==null)return new Corpus(Map.of(),Set.of());
             var json=JsonParser.parseReader(new InputStreamReader(stream,StandardCharsets.UTF_8)).getAsJsonObject();
             if(json.get("schemaVersion").getAsInt()!=2)
                 throw new IllegalStateException("unversioned/incomplete map-weapon timing corpus");

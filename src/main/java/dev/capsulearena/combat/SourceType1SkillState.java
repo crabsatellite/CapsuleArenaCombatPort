@@ -128,7 +128,7 @@ public final class SourceType1SkillState {
     private static Library load() {
         String path = ("assets/"+ContentIdentity.namespace()+"/"+ContentIdentity.root()+"/runtime/type1_auto_transform.json");
         try (var stream = dev.capsulearena.content.PrivateContentStreams.open(path)) {
-            if (stream == null) throw new IllegalStateException("missing Type1 server source carrier");
+            if (stream == null) return new Library(1, "", Map.of(), List.of());
             var library = new Gson().fromJson(new InputStreamReader(stream, StandardCharsets.UTF_8), Library.class);
             if (library.schemaVersion() != 1 || !dev.capsulearena.content.RuntimeTableIdentity.wellFormed(library.sourceServerSha256())) throw new IllegalStateException("Type1 server domain drift");
             for (var e : library.profiles().entrySet()) {

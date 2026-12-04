@@ -30,7 +30,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 public final class ArenaBareMetalSniperMatrixTest {
     public static final String SCENARIO="runtime_input_sniper_matrix";
     private static String referenceSha;
-    private static final JsonArray REFERENCES=load();
+    private static JsonArray REFERENCES;
     private static int index,stage,ticks,generation,failures,passed;
     private static boolean loopSeen,fireSeen,projectileSeen,damageSeen,soundSeen,platformRequested;
     private static int loopFrames,fireFrames,projectileFrames;
@@ -71,6 +71,10 @@ public final class ArenaBareMetalSniperMatrixTest {
             return JsonParser.parseString(new String(data,StandardCharsets.UTF_8)).getAsJsonObject().getAsJsonArray("profiles");
         } catch(Exception e){throw new IllegalStateException(e);}
     }
+    private static JsonArray references() {
+        if (REFERENCES == null) REFERENCES = load();
+        return REFERENCES;
+    }
     public static void sound(PlaySoundSourceEvent event) {
         if(SCENARIO.equals(System.getProperty("capsulearena.tests.scenarios","")) && !finished) {
             SOUNDS.add(event.getSound().getLocation().toString());
@@ -84,7 +88,7 @@ public final class ArenaBareMetalSniperMatrixTest {
         if(mc.screen!=null || mc.getOverlay()!=null)return null;
         if(finished)return failures;
         if(failures>0 || cleanupRequested)return finish();
-        if(index>=REFERENCES.size())return finish();
+        if(index>=references().size())return finish();
         if(++ticks>400)return fail("timeout stage="+stage+" targetReady="+targetReady+" state="+(current()==null?null:current().getSyncedAttackFsmState()));
         STALLS.observe(mc.level.getGameTime());
         var g=current();var ref=ref();
@@ -224,7 +228,7 @@ public final class ArenaBareMetalSniperMatrixTest {
     }
     /** Actual renderer callback after the model has emitted its vertices. */
     public static void rendered(UnitEntity g,String animation,float rate,float frame,int totalFrames,boolean finite,boolean predicted) {
-        if(finished || cleanupRequested || index>=REFERENCES.size() || g.getTestFixtureGeneration()!=generation || !SCENARIO.equals(System.getProperty("capsulearena.tests.scenarios","")))return;
+        if(finished || cleanupRequested || index>=references().size() || g.getTestFixtureGeneration()!=generation || !SCENARIO.equals(System.getProperty("capsulearena.tests.scenarios","")))return;
         var ref=ref();boolean loop=animation.endsWith("/"+ref.get("loopAnimation").getAsString()+".ani"),fire=animation.endsWith("/"+ref.get("fireAnimation").getAsString()+".ani");
         var state=predicted?AttackState.SNIPER_ATTACK:g.getSyncedAttackFsmState();
         if((loop && totalFrames!=ref.get("prepareFrames").getAsInt()) || (fire && totalFrames!=ref.get("fireFrames").getAsInt())) {
@@ -251,7 +255,7 @@ public final class ArenaBareMetalSniperMatrixTest {
         FRAMES.append(index).append(',').append(stage).append(',').append(g.tickCount).append(',').append(animation).append(',').append(rate).append(',').append(frame)
             .append(',').append(finite).append(',').append(worldProjectionM11).append('\n');
     }
-    private static JsonObject ref(){return REFERENCES.get(index).getAsJsonObject();}
+    private static JsonObject ref(){return references().get(index).getAsJsonObject();}
     private static dev.capsulearena.combat.SourceActionTiming.Plan actionPlan(UnitEntity g,int slot,boolean fire){
         var weapon=g.getAttackFSM().getWeaponSlot(slot);
         return weapon==null?null:weapon.getSourceActionTiming(fire?"snipe_fire":"snipe_loop",1f);
@@ -298,7 +302,7 @@ public final class ArenaBareMetalSniperMatrixTest {
             var hash=java.security.MessageDigest.getInstance("SHA-256");
             CapsuleArena.LOGGER.info("[Arena sniper matrix artifacts] referenceSha256={} frames={} frameSha256={} results={} resultSha256={}",referenceSha,frames.getFileName(),java.util.HexFormat.of().formatHex(hash.digest(java.nio.file.Files.readAllBytes(frames))),results.getFileName(),java.util.HexFormat.of().formatHex(hash.digest(java.nio.file.Files.readAllBytes(results))));
         } catch(Exception e){failures++;CapsuleArena.LOGGER.error("[ArenaBareMetalSniperMatrixTest] cannot save evidence",e);}
-        CapsuleArena.LOGGER.info("[ArenaBareMetalSniperMatrixTest] completed={} expected={} failures={} scope=controls-render-identity-damage-audio-not-original-pixel-parity",passed,REFERENCES.size(),failures);
+        CapsuleArena.LOGGER.info("[ArenaBareMetalSniperMatrixTest] completed={} expected={} failures={} scope=controls-render-identity-damage-audio-not-original-pixel-parity",passed,references().size(),failures);
         return failures;
     }
 }

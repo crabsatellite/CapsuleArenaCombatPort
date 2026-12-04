@@ -72,7 +72,7 @@ public final class SourceWeaponNodeScripts {
     private static Map<String, Profile> load() {
         String path = ("assets/"+ContentIdentity.namespace()+"/"+ContentIdentity.root()+"/runtime/weapon_node_scripts.json");
         try (var input = dev.capsulearena.content.PrivateContentStreams.open(path)) {
-            if (input == null) throw new IllegalStateException("missing " + path);
+            if (input == null) return Map.of();
             var root = JsonParser.parseReader(new InputStreamReader(input, StandardCharsets.UTF_8))
                     .getAsJsonObject().getAsJsonObject("profiles");
             Map<String, Profile> result = new HashMap<>();

@@ -89,7 +89,7 @@ public final class SourceCinematicCallbackPrograms {
     private static Validated load() {
         try (var stream = dev.capsulearena.content.PrivateContentStreams.open(RESOURCE)) {
             if (stream == null) {
-                throw new IllegalStateException("missing " + RESOURCE);
+                return new Validated(new Library(0, List.of(), 0, List.of(), 1, "", List.of(), 0, List.of()), Map.of(), List.of(), List.of());
             }
             Library library = new Gson().fromJson(
                     new InputStreamReader(stream, StandardCharsets.UTF_8), Library.class);

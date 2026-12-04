@@ -13,6 +13,7 @@ import java.util.*;
 public final class SourceGridHud {
     private final JsonObject data;
     private final Map<String,SourceUiLibrary.Texture> textures=new HashMap<>();
+    private SourceGridHud() { this.data = new JsonObject(); }
     public SourceGridHud(JsonObject data){
         this.data=data.deepCopy();
         if(data.get("schemaVersion").getAsInt()!=1 || data.get("unitCount").getAsInt()!=data.getAsJsonObject("portraits").size())throw new IllegalArgumentException("Grid portrait domain");
@@ -25,7 +26,7 @@ public final class SourceGridHud {
     public static SourceGridHud bundled(){return Bundled.VALUE;}
     private static SourceGridHud load(){
         try(var in=dev.capsulearena.content.PrivateContentStreams.open(("/assets/"+ContentIdentity.namespace()+"/"+ContentIdentity.root()+"/tag-hud.json"))){
-            if(in==null)throw new IllegalStateException("missing shared native deck art");
+            if(in==null)return new SourceGridHud();
             return new SourceGridHud(JsonParser.parseReader(new InputStreamReader(in,StandardCharsets.UTF_8)).getAsJsonObject());
         }catch(java.io.IOException e){throw new IllegalStateException("native Grid art",e);}
     }
@@ -38,7 +39,7 @@ public final class SourceGridHud {
     }
     private static int[] rect(JsonArray a){int[] r=new int[a.size()];for(int i=0;i<r.length;i++)r[i]=a.get(i).getAsInt();return r;}
     public List<SourceUiPanel.Draw> draws(SourceGridView view){
-        if(view==null || !view.running() || !view.destroyed())return List.of();
+        if(textures.isEmpty() || view==null || !view.running() || !view.destroyed())return List.of();
         List<SourceUiPanel.Draw> out=new ArrayList<>();String atlas=data.getAsJsonObject("textures").getAsJsonObject(dev.capsulearena.content.SourceEngineResources.get().texture("gridHudAtlas")).get("resource").getAsString();
         float ox=(1024-380)/2f-24,oy=(768-171)/2f-29;
         for(int i=0;i<view.banks().size();i++){

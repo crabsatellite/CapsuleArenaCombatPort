@@ -68,7 +68,7 @@ public final class SourceTransformActionTimeline {
     private static Map<String,Profile> load() {
         String path=("assets/"+ContentIdentity.namespace()+"/"+ContentIdentity.root()+"/runtime/transform_action_timing.json");
         try(var stream=dev.capsulearena.content.PrivateContentStreams.open(path)) {
-            if(stream==null)throw new IllegalStateException("missing transform source clocks");
+            if(stream==null)return Map.of();
             var library=new Gson().fromJson(new InputStreamReader(stream,StandardCharsets.UTF_8),Library.class);
             if(library.schemaVersion()!=2
                     ||library.branchCount()!=2*library.directedEdgeCount()

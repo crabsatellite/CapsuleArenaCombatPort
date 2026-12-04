@@ -92,3 +92,4 @@ repo
 # Editor launch settings are local (a distribution may keep its own).
 /.vscode/
 /scripts/gametest_subset_research_inputs.ps1
+/capsulearena/

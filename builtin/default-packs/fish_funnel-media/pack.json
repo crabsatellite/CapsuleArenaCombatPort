@@ -1,0 +1,80 @@
+{
+  "format": "combat-pack",
+  "version": 1,
+  "id": "builtin:fish_funnel-media",
+  "license": "LicenseRef-Builtin-Fish",
+  "entries": [
+    {
+      "id": "capsulecontent:clip/919001",
+      "kind": "animation",
+      "path": "clips/919001.canim",
+      "sha256": "21901e5618aaf262ab964c4684fd40441f1e0dcbdb37325ee3bfdb57a2664220"
+    },
+    {
+      "id": "capsulecontent:clip/919001/rig",
+      "kind": "animation_rig",
+      "path": "clips/919001.crig.json",
+      "sha256": "5ebe8be87778ad57d05e8e8cf4bb558a68abfdf359d7beceecb40353c62c4046"
+    },
+    {
+      "id": "capsulecontent:clip/919001/layout",
+      "kind": "host_data",
+      "path": "clips/919001.layout.json",
+      "sha256": "73fe735f390cef6068d9f9c54e520f1693cbd817a80d55335fac7cce496a4d54"
+    },
+    {
+      "id": "capsulecontent:clip/919002",
+      "kind": "animation",
+      "path": "clips/919002.canim",
+      "sha256": "5a732ce208fb15acf91031016cd59fca3d4d87a168b93b0e3e88bdd43bc68dc5"
+    },
+    {
+      "id": "capsulecontent:clip/919002/rig",
+      "kind": "animation_rig",
+      "path": "clips/919002.crig.json",
+      "sha256": "ed6baf9429fe3bdd53a96623138871894f8ac8cd3ee62d6e786390fb286f188b"
+    },
+    {
+      "id": "capsulecontent:clip/919002/layout",
+      "kind": "host_data",
+      "path": "clips/919002.layout.json",
+      "sha256": "8da148ba199904e4a459bc7af38876661a9696c7fbe720e3799d975bd0d12ffe"
+    },
+    {
+      "id": "builtin:model/models/90005/rig",
+      "kind": "model_rig",
+      "path": "models/90005.cmrig.json",
+      "sha256": "1fdd3c0bb94de6e138692907f26aed9f25d15cbfba9230b722a1aa54c72aa7a4"
+    },
+    {
+      "id": "builtin:model/models/90005/mesh",
+      "kind": "mesh_data",
+      "path": "models/90005.ccmd",
+      "sha256": "6db7b360351eb0ba77c414a88987c6e8ed7724aebbdb7d66c7bc948d410b2d52"
+    },
+    {
+      "id": "builtin:model/models/90005/layout",
+      "kind": "host_data",
+      "path": "models/90005.layout.json",
+      "sha256": "19c703cfa4f76d2e1b55eb637a8c431135868bbb9595985e9330266c0bbbdf3b"
+    },
+    {
+      "id": "builtin:model/models/90005/program",
+      "kind": "presentation_program",
+      "path": "models/90005.cprogram.json",
+      "sha256": "e6454224aaebad947034675383a6eac137c7883e779b661d60d5b1895c56d516"
+    },
+    {
+      "id": "builtin:model/models/90005/obs",
+      "kind": "host_data",
+      "path": "models/90005.obs.json",
+      "sha256": "be71ad3412a3d3d34f7bad37c6c1353a6b098f7e65fbeb548fe140309c8a2e53"
+    },
+    {
+      "id": "builtin:media-index/fish_funnel",
+      "kind": "media_index",
+      "path": "media-index.json",
+      "sha256": "93a6fdca977ad0d734474edf41f715e653c43cda741f000baac0747cdd881cd8"
+    }
+  ]
+}

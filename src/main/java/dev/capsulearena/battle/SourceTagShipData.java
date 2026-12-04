@@ -36,7 +36,7 @@ public final class SourceTagShipData {
         static final Map<Integer,Profile> SHIPS=load();
         private static Map<Integer,Profile> load() {
             try(var stream=dev.capsulearena.content.PrivateContentStreams.open(("/assets/"+ContentIdentity.namespace()+"/"+ContentIdentity.root()+"/source-tag-ships.json"))) {
-                if(stream==null) throw new IllegalStateException("missing source ship rows");
+                if(stream==null) return Map.of();
                 var json=JsonParser.parseReader(new InputStreamReader(stream,StandardCharsets.UTF_8)).getAsJsonObject();
                 if(json.get("schemaVersion").getAsInt()!=1 || json.get("shipCount").getAsInt()!=27
                         || !json.get("policy").getAsString().equals("current0096-keyed-archival-SQL-join; explicit-modifiers; no-automatic-ship-skills")

@@ -1,0 +1,3705 @@
+{
+  "format": "combat-table-fragment",
+  "version": 1,
+  "id": "builtin:tables/reset_dragon",
+  "rows": [
+    {
+      "table": "runtime/camera_profiles.json",
+      "path": [
+        "units"
+      ],
+      "key": "90002",
+      "position": 1099534668288,
+      "value": [
+        300.0,
+        -300.0,
+        150.0
+      ]
+    },
+    {
+      "table": "runtime/animation_partitions.json",
+      "path": [
+        "profiles"
+      ],
+      "key": "90002",
+      "position": 1099534668289,
+      "value": {
+        "enabled": true,
+        "roots": [
+          "hips",
+          "spine",
+          "hips"
+        ],
+        "additionalNode": "",
+        "sourceFlag": 1,
+        "sourceNames": "",
+        "sourceTable": "0011",
+        "recordSha256": "90a66b31011a5938af17dd8422fee02012c2022cb9f5969e11ef05b74c1b0e5f"
+      }
+    },
+    {
+      "table": "runtime/reaction_timing.json",
+      "path": [
+        "units"
+      ],
+      "key": "90002",
+      "position": 1099534668290,
+      "value": {
+        "hurt_melee": "90002/hurt_melee",
+        "hurt_special": "90002/hurt_special",
+        "knockdown": "90002/knockdown",
+        "knockdown_back": "90002/knockdown_back",
+        "knockdown_splash": "90002/knockdown_splash"
+      }
+    },
+    {
+      "table": "runtime/reaction_timing.json",
+      "path": [
+        "profiles"
+      ],
+      "key": "90002/hurt_melee",
+      "position": 1099534668291,
+      "value": {
+        "model": "90002",
+        "action": "hurt_melee",
+        "animation": "920024",
+        "frames": 21,
+        "controls": [],
+        "supportedClock": true
+      }
+    },
+    {
+      "table": "runtime/reaction_timing.json",
+      "path": [
+        "profiles"
+      ],
+      "key": "90002/hurt_special",
+      "position": 1099534668292,
+      "value": {
+        "model": "90002",
+        "action": "hurt_special",
+        "animation": "920025",
+        "frames": 11,
+        "controls": [],
+        "supportedClock": true
+      }
+    },
+    {
+      "table": "runtime/reaction_timing.json",
+      "path": [
+        "profiles"
+      ],
+      "key": "90002/knockdown",
+      "position": 1099534668293,
+      "value": {
+        "model": "90002",
+        "action": "knockdown",
+        "animation": "920026",
+        "frames": 51,
+        "controls": [],
+        "supportedClock": true
+      }
+    },
+    {
+      "table": "runtime/reaction_timing.json",
+      "path": [
+        "profiles"
+      ],
+      "key": "90002/knockdown_back",
+      "position": 1099534668294,
+      "value": {
+        "model": "90002",
+        "action": "knockdown_back",
+        "animation": "920027",
+        "frames": 51,
+        "controls": [],
+        "supportedClock": true
+      }
+    },
+    {
+      "table": "runtime/reaction_timing.json",
+      "path": [
+        "profiles"
+      ],
+      "key": "90002/knockdown_splash",
+      "position": 1099534668295,
+      "value": {
+        "model": "90002",
+        "action": "knockdown_splash",
+        "animation": "920028",
+        "frames": 76,
+        "controls": [],
+        "supportedClock": true
+      }
+    },
+    {
+      "table": "runtime/jump_action_timing.json",
+      "path": [
+        "profiles"
+      ],
+      "key": "90002",
+      "position": 1099534668296,
+      "value": {
+        "action": "jump_01",
+        "animation": "920018",
+        "controls": [],
+        "frames": 16,
+        "model": "90002",
+        "unit": "90002"
+      }
+    },
+    {
+      "table": "runtime/weapon_reload.json",
+      "path": [
+        "profiles"
+      ],
+      "key": "990011",
+      "position": 1099534668297,
+      "value": {
+        "modeRaw": 0,
+        "thresholdRaw": 60
+      }
+    },
+    {
+      "table": "runtime/weapon_reload.json",
+      "path": [
+        "profiles"
+      ],
+      "key": "990012",
+      "position": 1099534668298,
+      "value": {
+        "modeRaw": 1,
+        "thresholdRaw": 240
+      }
+    },
+    {
+      "table": "runtime/weapon_reload.json",
+      "path": [
+        "profiles"
+      ],
+      "key": "990013",
+      "position": 1099534668299,
+      "value": {
+        "modeRaw": 1,
+        "thresholdRaw": 900
+      }
+    },
+    {
+      "table": "runtime/weapon_reload.json",
+      "path": [
+        "profiles"
+      ],
+      "key": "990014",
+      "position": 1099534668300,
+      "value": {
+        "modeRaw": 0,
+        "thresholdRaw": 0
+      }
+    },
+    {
+      "table": "world-catalog.json",
+      "path": [
+        "entries"
+      ],
+      "key": null,
+      "position": 1099534668301,
+      "value": {
+        "index": 90002,
+        "id": 90002,
+        "unitId": 90002,
+        "recordSha256": "c003ff7465afffa72e9e4072b281bf1cef3b30fb5e17ff8c1ee72d9cf09c212d",
+        "field4Raw": 0,
+        "catalogEnabledByte5": 1,
+        "nonzeroNodeFlagSpritePath": "sprs\\90002.spr",
+        "zeroNodeFlagSpritePath": "sprs\\90002_dim.spr",
+        "name": "重置神龙",
+        "unsupportedNameCodepoints": [],
+        "labelSpritePath": "",
+        "labelAdvancePixels": 0.0,
+        "labelOverflow": false,
+        "displayedName": "重置神龙",
+        "worldAssemblyEnabled": true
+      }
+    },
+    {
+      "table": "catalog-ui.json",
+      "path": [
+        "entries"
+      ],
+      "key": null,
+      "position": 1099534668302,
+      "value": {
+        "index": 90002,
+        "id": 90002,
+        "unitId": 90002,
+        "recordSha256": "f4f5a2bcb803f68b14e2a15384aa4b9c3252cdf160f37f5b8d2c322323c817f6",
+        "field4Raw": 0,
+        "catalogEnabledByte5": 1,
+        "nonzeroNodeFlagSpritePath": "sprs\\90002.spr",
+        "zeroNodeFlagSpritePath": "sprs\\90002_dim.spr",
+        "name": "重置神龙",
+        "unsupportedNameCodepoints": [],
+        "labelSpritePath": "",
+        "labelAdvancePixels": 0.0,
+        "labelOverflow": false,
+        "displayedName": "重置神龙"
+      }
+    },
+    {
+      "table": "room-adapter.json",
+      "path": [
+        "banks"
+      ],
+      "key": "90002",
+      "position": 1099534668303,
+      "value": {
+        "gradeByteRaw": 4,
+        "costWordRaw": 556,
+        "starByteRaw": 5,
+        "baseHpRaw": 14500,
+        "archivedServerRowPresent": false
+      }
+    },
+    {
+      "table": "runtime/weapon_visibility.json",
+      "path": [
+        "profiles"
+      ],
+      "key": "90002",
+      "position": 1099534668304,
+      "value": [
+        "rifle_stow;tail_blade_glow;funnel_1;funnel_2;funnel_3;funnel_4",
+        "rifle;funnel_1;funnel_2;funnel_3;funnel_4",
+        "rifle;halo_ring;funnel_1;funnel_2;funnel_3;funnel_4",
+        "rifle_stow;tail_blade_glow;halo_ring;funnel_1;funnel_2;funnel_3;funnel_4"
+      ]
+    },
+    {
+      "table": "runtime/weapon_visibility.json",
+      "path": [
+        "selectionHideNodes"
+      ],
+      "key": "90002",
+      "position": 1099534668305,
+      "value": ""
+    },
+    {
+      "table": "runtime/weapon_banks.json",
+      "path": [
+        "profiles"
+      ],
+      "key": "90002",
+      "position": 1099534668306,
+      "value": {
+        "alternateFormId": "",
+        "defaultSlot": 1
+      }
+    },
+    {
+      "table": "runtime/weapon_cursor.json",
+      "path": [
+        "profiles"
+      ],
+      "key": "990011",
+      "position": 1099534668307,
+      "value": {
+        "type": 1,
+        "auxiliaryLabel": false
+      }
+    },
+    {
+      "table": "runtime/weapon_cursor.json",
+      "path": [
+        "profiles"
+      ],
+      "key": "990012",
+      "position": 1099534668308,
+      "value": {
+        "type": 2,
+        "auxiliaryLabel": false
+      }
+    },
+    {
+      "table": "runtime/weapon_cursor.json",
+      "path": [
+        "profiles"
+      ],
+      "key": "990013",
+      "position": 1099534668309,
+      "value": {
+        "type": 8,
+        "auxiliaryLabel": false
+      }
+    },
+    {
+      "table": "runtime/weapon_cursor.json",
+      "path": [
+        "profiles"
+      ],
+      "key": "990014",
+      "position": 1099534668310,
+      "value": {
+        "type": 3,
+        "auxiliaryLabel": false
+      }
+    },
+    {
+      "table": "runtime/funnel_deployment.json",
+      "path": [
+        "profiles"
+      ],
+      "key": "90002",
+      "position": 1099534668311,
+      "value": {
+        "defaultSlot": 1,
+        "nodes": {
+          "2": [
+            "funnel_1",
+            "funnel_2",
+            "funnel_3",
+            "funnel_4"
+          ]
+        }
+      }
+    },
+    {
+      "table": "runtime/funnel_links.json",
+      "path": [
+        "profiles"
+      ],
+      "key": "90002",
+      "position": 1099534668312,
+      "value": {
+        "2": {
+          "enabled": true,
+          "maximum": 4,
+          "weaponId": 990013,
+          "nodes": [
+            "funnel_4",
+            "0",
+            "0",
+            "funnel_3",
+            "0",
+            "0",
+            "funnel_2",
+            "0",
+            "0",
+            "funnel_1",
+            "0",
+            "0"
+          ]
+        }
+      }
+    },
+    {
+      "table": "runtime/funnel_actors.json",
+      "path": [
+        "weapons"
+      ],
+      "key": null,
+      "position": 1099534668313,
+      "value": {
+        "weaponId": 990013,
+        "requestedActorRecordId": 990013,
+        "resolvedActorRecordId": 990013,
+        "fallbackActorUsed": false,
+        "speedRateRaw": 100,
+        "rangeRaw": 2900,
+        "actorModelPath": "mdrs\\90006.mod",
+        "actorScaleRaw": 6.0,
+        "actorTypeRaw": 1,
+        "collisionFlag262Raw": 2,
+        "contactLimit": 60,
+        "readyDurationSecondsRaw": 1,
+        "moveDurationSecondsRaw": 1,
+        "attackLimit": 3,
+        "rangedScriptFunction": "",
+        "resolvedActorModelSlots": [
+          "mdrs\\90006.mod",
+          "mdrs\\90006.mod",
+          "mdrs\\90006.mod",
+          "mdrs\\90006.mod",
+          "mdrs\\90006.mod",
+          "mdrs\\90006.mod"
+        ],
+        "actorActionsByModel": {
+          "90006": {
+            "modelPath": "mdrs\\90006.mod",
+            "attackPointFrames": [
+              6
+            ],
+            "attackPointTickSequence": [
+              4
+            ],
+            "animationTerminalFrame": 20,
+            "attackSoundPath": "sdrs\\90015.zsd",
+            "preAttackDelayMessageFrame": 4
+          }
+        }
+      }
+    },
+    {
+      "table": "runtime/content_camera_programs.json",
+      "path": [],
+      "key": null,
+      "position": 0,
+      "value": {
+        "schemaVersion": 1,
+        "programCount": {
+          "derivedCount": [
+            "programs"
+          ]
+        },
+        "formBindingCount": {
+          "derivedCount": [
+            "formBindings"
+          ]
+        },
+        "programs": {},
+        "formBindings": []
+      }
+    },
+    {
+      "table": "runtime/content_camera_programs.json",
+      "path": [
+        "programs"
+      ],
+      "key": "ResetDragonSpecialAttack|c0171c0bfe39033f281e4c800d99a035079084e8a849d2ff2a7acdd6d8e738ed",
+      "position": 1099534668314,
+      "value": {
+        "function": "ResetDragonSpecialAttack",
+        "scriptFiles": [
+          "special.lua"
+        ],
+        "prototypeSha256": "c0171c0bfe39033f281e4c800d99a035079084e8a849d2ff2a7acdd6d8e738ed",
+        "controlFlowTemplateSha256": "d920d9e80a22e27745a5614918cc69055257cadab97af431db5df65798f3555b",
+        "controlFlow": {
+          "entryPc": 0,
+          "instructionCount": 617,
+          "basicBlockCount": 109,
+          "branchBlockCount": 39,
+          "cameraCallAssignmentCount": 38,
+          "opcodes": [
+            "CALL",
+            "EQ",
+            "GETGLOBAL",
+            "JMP",
+            "LOADBOOL",
+            "LOADK",
+            "RETURN",
+            "SELF",
+            "SETGLOBAL"
+          ],
+          "basicBlocks": [
+            {
+              "startPc": 0,
+              "endPc": 2,
+              "successorPcs": [
+                3,
+                4
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 3,
+              "endPc": 3,
+              "successorPcs": [
+                161
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 4,
+              "endPc": 7,
+              "successorPcs": [
+                8,
+                9
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 8,
+              "endPc": 8,
+              "successorPcs": [
+                14
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 9,
+              "endPc": 12,
+              "successorPcs": [
+                13,
+                14
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 13,
+              "endPc": 13,
+              "successorPcs": [
+                100
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 14,
+              "endPc": 16,
+              "successorPcs": [
+                17,
+                18
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 17,
+              "endPc": 17,
+              "successorPcs": [
+                64
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 18,
+              "endPc": 23,
+              "successorPcs": [
+                24,
+                25
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 24,
+              "endPc": 24,
+              "successorPcs": [
+                45
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 25,
+              "endPc": 44,
+              "successorPcs": [
+                52
+              ],
+              "cameraCallPcs": [
+                32,
+                39,
+                43
+              ]
+            },
+            {
+              "startPc": 45,
+              "endPc": 48,
+              "successorPcs": [
+                49,
+                50
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 49,
+              "endPc": 49,
+              "successorPcs": [
+                52
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 50,
+              "endPc": 51,
+              "successorPcs": [
+                52
+              ],
+              "cameraCallPcs": [
+                51
+              ]
+            },
+            {
+              "startPc": 52,
+              "endPc": 63,
+              "successorPcs": [
+                110
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 64,
+              "endPc": 66,
+              "successorPcs": [
+                67,
+                68
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 67,
+              "endPc": 67,
+              "successorPcs": [
+                110
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 68,
+              "endPc": 71,
+              "successorPcs": [
+                72,
+                73
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 72,
+              "endPc": 72,
+              "successorPcs": [
+                110
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 73,
+              "endPc": 99,
+              "successorPcs": [
+                110
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 100,
+              "endPc": 102,
+              "successorPcs": [
+                103,
+                104
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 103,
+              "endPc": 103,
+              "successorPcs": [
+                110
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 104,
+              "endPc": 109,
+              "successorPcs": [
+                110
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 110,
+              "endPc": 112,
+              "successorPcs": [
+                113,
+                114
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 113,
+              "endPc": 113,
+              "successorPcs": [
+                122
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 114,
+              "endPc": 117,
+              "successorPcs": [
+                118,
+                119
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 118,
+              "endPc": 118,
+              "successorPcs": [
+                122
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 119,
+              "endPc": 121,
+              "successorPcs": [
+                122
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 122,
+              "endPc": 124,
+              "successorPcs": [
+                125,
+                126
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 125,
+              "endPc": 125,
+              "successorPcs": [
+                614
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 126,
+              "endPc": 139,
+              "successorPcs": [
+                140,
+                141
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 140,
+              "endPc": 140,
+              "successorPcs": [
+                614
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 141,
+              "endPc": 160,
+              "successorPcs": [
+                614
+              ],
+              "cameraCallPcs": [
+                148,
+                155,
+                159
+              ]
+            },
+            {
+              "startPc": 161,
+              "endPc": 163,
+              "successorPcs": [
+                164,
+                165
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 164,
+              "endPc": 164,
+              "successorPcs": [
+                251
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 165,
+              "endPc": 170,
+              "successorPcs": [
+                171,
+                172
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 171,
+              "endPc": 171,
+              "successorPcs": [
+                191
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 172,
+              "endPc": 190,
+              "successorPcs": [
+                214
+              ],
+              "cameraCallPcs": [
+                178,
+                185,
+                189
+              ]
+            },
+            {
+              "startPc": 191,
+              "endPc": 194,
+              "successorPcs": [
+                195,
+                196
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 195,
+              "endPc": 195,
+              "successorPcs": [
+                214
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 196,
+              "endPc": 213,
+              "successorPcs": [
+                214
+              ],
+              "cameraCallPcs": [
+                202,
+                209,
+                213
+              ]
+            },
+            {
+              "startPc": 214,
+              "endPc": 217,
+              "successorPcs": [
+                218,
+                219
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 218,
+              "endPc": 218,
+              "successorPcs": [
+                224
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 219,
+              "endPc": 222,
+              "successorPcs": [
+                223,
+                224
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 223,
+              "endPc": 223,
+              "successorPcs": [
+                245
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 224,
+              "endPc": 244,
+              "successorPcs": [
+                245
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 245,
+              "endPc": 250,
+              "successorPcs": [
+                614
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 251,
+              "endPc": 253,
+              "successorPcs": [
+                254,
+                255
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 254,
+              "endPc": 254,
+              "successorPcs": [
+                312
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 255,
+              "endPc": 260,
+              "successorPcs": [
+                261,
+                262
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 261,
+              "endPc": 261,
+              "successorPcs": [
+                282
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 262,
+              "endPc": 281,
+              "successorPcs": [
+                306
+              ],
+              "cameraCallPcs": [
+                269,
+                276,
+                280
+              ]
+            },
+            {
+              "startPc": 282,
+              "endPc": 285,
+              "successorPcs": [
+                286,
+                287
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 286,
+              "endPc": 286,
+              "successorPcs": [
+                306
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 287,
+              "endPc": 305,
+              "successorPcs": [
+                306
+              ],
+              "cameraCallPcs": [
+                294,
+                301,
+                305
+              ]
+            },
+            {
+              "startPc": 306,
+              "endPc": 311,
+              "successorPcs": [
+                614
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 312,
+              "endPc": 314,
+              "successorPcs": [
+                315,
+                316
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 315,
+              "endPc": 315,
+              "successorPcs": [
+                402
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 316,
+              "endPc": 321,
+              "successorPcs": [
+                322,
+                323
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 322,
+              "endPc": 322,
+              "successorPcs": [
+                342
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 323,
+              "endPc": 341,
+              "successorPcs": [
+                365
+              ],
+              "cameraCallPcs": [
+                329,
+                336,
+                340
+              ]
+            },
+            {
+              "startPc": 342,
+              "endPc": 345,
+              "successorPcs": [
+                346,
+                347
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 346,
+              "endPc": 346,
+              "successorPcs": [
+                365
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 347,
+              "endPc": 364,
+              "successorPcs": [
+                365
+              ],
+              "cameraCallPcs": [
+                353,
+                360,
+                364
+              ]
+            },
+            {
+              "startPc": 365,
+              "endPc": 368,
+              "successorPcs": [
+                369,
+                370
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 369,
+              "endPc": 369,
+              "successorPcs": [
+                375
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 370,
+              "endPc": 373,
+              "successorPcs": [
+                374,
+                375
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 374,
+              "endPc": 374,
+              "successorPcs": [
+                396
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 375,
+              "endPc": 395,
+              "successorPcs": [
+                396
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 396,
+              "endPc": 401,
+              "successorPcs": [
+                614
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 402,
+              "endPc": 404,
+              "successorPcs": [
+                405,
+                406
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 405,
+              "endPc": 405,
+              "successorPcs": [
+                463
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 406,
+              "endPc": 411,
+              "successorPcs": [
+                412,
+                413
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 412,
+              "endPc": 412,
+              "successorPcs": [
+                433
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 413,
+              "endPc": 432,
+              "successorPcs": [
+                457
+              ],
+              "cameraCallPcs": [
+                420,
+                427,
+                431
+              ]
+            },
+            {
+              "startPc": 433,
+              "endPc": 436,
+              "successorPcs": [
+                437,
+                438
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 437,
+              "endPc": 437,
+              "successorPcs": [
+                457
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 438,
+              "endPc": 456,
+              "successorPcs": [
+                457
+              ],
+              "cameraCallPcs": [
+                445,
+                452,
+                456
+              ]
+            },
+            {
+              "startPc": 457,
+              "endPc": 462,
+              "successorPcs": [
+                614
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 463,
+              "endPc": 465,
+              "successorPcs": [
+                466,
+                467
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 466,
+              "endPc": 466,
+              "successorPcs": [
+                555
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 467,
+              "endPc": 472,
+              "successorPcs": [
+                473,
+                474
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 473,
+              "endPc": 473,
+              "successorPcs": [
+                494
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 474,
+              "endPc": 493,
+              "successorPcs": [
+                518
+              ],
+              "cameraCallPcs": [
+                481,
+                488,
+                492
+              ]
+            },
+            {
+              "startPc": 494,
+              "endPc": 497,
+              "successorPcs": [
+                498,
+                499
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 498,
+              "endPc": 498,
+              "successorPcs": [
+                518
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 499,
+              "endPc": 517,
+              "successorPcs": [
+                518
+              ],
+              "cameraCallPcs": [
+                506,
+                513,
+                517
+              ]
+            },
+            {
+              "startPc": 518,
+              "endPc": 521,
+              "successorPcs": [
+                522,
+                523
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 522,
+              "endPc": 522,
+              "successorPcs": [
+                528
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 523,
+              "endPc": 526,
+              "successorPcs": [
+                527,
+                528
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 527,
+              "endPc": 527,
+              "successorPcs": [
+                549
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 528,
+              "endPc": 548,
+              "successorPcs": [
+                549
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 549,
+              "endPc": 554,
+              "successorPcs": [
+                614
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 555,
+              "endPc": 557,
+              "successorPcs": [
+                558,
+                559
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 558,
+              "endPc": 558,
+              "successorPcs": [
+                568
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 559,
+              "endPc": 566,
+              "successorPcs": [],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 567,
+              "endPc": 567,
+              "successorPcs": [
+                614
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 568,
+              "endPc": 570,
+              "successorPcs": [
+                571,
+                572
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 571,
+              "endPc": 571,
+              "successorPcs": [
+                614
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 572,
+              "endPc": 575,
+              "successorPcs": [
+                576,
+                577
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 576,
+              "endPc": 576,
+              "successorPcs": [
+                614
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 577,
+              "endPc": 580,
+              "successorPcs": [
+                581,
+                582
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 581,
+              "endPc": 581,
+              "successorPcs": [
+                587
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 582,
+              "endPc": 585,
+              "successorPcs": [
+                586,
+                587
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 586,
+              "endPc": 586,
+              "successorPcs": [
+                609
+              ],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 587,
+              "endPc": 608,
+              "successorPcs": [
+                609
+              ],
+              "cameraCallPcs": [
+                591
+              ]
+            },
+            {
+              "startPc": 609,
+              "endPc": 613,
+              "successorPcs": [],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 614,
+              "endPc": 615,
+              "successorPcs": [],
+              "cameraCallPcs": []
+            },
+            {
+              "startPc": 616,
+              "endPc": 616,
+              "successorPcs": [],
+              "cameraCallPcs": []
+            }
+          ],
+          "claimStatus": "exact-lua50-pc-graph-runtime-predicate-values-not-inferred"
+        },
+        "constantPool": [
+          "GetCurCombo",
+          0,
+          "IsLocalPlayer",
+          "IsTargetLocalPlayerRanged",
+          "GetCustomState",
+          "GetCamera",
+          "SetCameraPosEx",
+          "vector3",
+          110,
+          -110,
+          95,
+          165,
+          -165,
+          0.06,
+          "SetDestOffsetPos",
+          62,
+          20,
+          "SetCameraRotate",
+          30,
+          "SetAssailantLookAtRotate",
+          "GetGameInterface",
+          "SetRenderAimPoint",
+          "SetCustomState",
+          1,
+          "SetCheckTimer",
+          450,
+          "GetCheckTimer",
+          "vecPos",
+          "GetPos",
+          "pResetDragonSpecialEffect",
+          "CreateEffectObject",
+          "Init",
+          "fxrs\\0106.zfx",
+          "GetRight",
+          "GetUp",
+          0.9,
+          "AddGlobalObject",
+          2,
+          3,
+          "ChangeAnim",
+          "atk0_stay01",
+          "AddCurCombo",
+          105,
+          175,
+          -175,
+          0.08,
+          25,
+          55,
+          "SetCameraPos",
+          65,
+          70,
+          -70,
+          0.09,
+          "pResetDragonMidFx1",
+          "fxrs\\90014.zfx",
+          "atk0_stay02",
+          75,
+          155,
+          -155,
+          60,
+          15,
+          145,
+          325,
+          "atk0_stay03",
+          88,
+          170,
+          -170,
+          115,
+          -115,
+          0.1,
+          "pResetDragonMidFx2",
+          "fxrs\\90015.zfx",
+          "atk0_stay04",
+          4,
+          135,
+          205,
+          -205,
+          68,
+          40,
+          220,
+          "atk0_stay05",
+          5,
+          190,
+          260,
+          -260,
+          35,
+          -35,
+          "pResetDragonBreathFx",
+          "atk0_stay06",
+          250,
+          "SetCameraNormal",
+          45,
+          "ForcedEnd"
+        ],
+        "codeWords": [
+          16793227,
+          16842905,
+          48853,
+          8398612,
+          16809986,
+          33570571,
+          33620121,
+          16810133,
+          8388884,
+          16809986,
+          33570635,
+          33620121,
+          32917,
+          8394068,
+          16793483,
+          16842905,
+          8224853,
+          8391508,
+          16777541,
+          16810137,
+          33587202,
+          50347787,
+          50397337,
+          65749,
+          8389844,
+          33603595,
+          67109317,
+          83886657,
+          100663937,
+          117441281,
+          67240089,
+          83886913,
+          33685593,
+          33604107,
+          67109317,
+          83886145,
+          100664257,
+          117441537,
+          67239961,
+          33554521,
+          33604299,
+          67110017,
+          83886913,
+          33685593,
+          8389012,
+          33587202,
+          50347851,
+          50397337,
+          65749,
+          8388692,
+          33604427,
+          33620057,
+          33555717,
+          33587353,
+          33637323,
+          67108866,
+          33652825,
+          33571851,
+          67110337,
+          33652825,
+          33571979,
+          67110465,
+          33652825,
+          8391508,
+          16793483,
+          16842905,
+          8945749,
+          8391252,
+          16809986,
+          33572107,
+          33620121,
+          32917,
+          8390932,
+          16795019,
+          16842905,
+          16778951,
+          16779141,
+          16810137,
+          16779079,
+          16779077,
+          16827979,
+          50333697,
+          67110597,
+          83904203,
+          83951769,
+          100681483,
+          100728985,
+          117440965,
+          134219969,
+          150997185,
+          167774401,
+          117571609,
+          16777305,
+          16779525,
+          33556293,
+          16842841,
+          16794635,
+          50334017,
+          16875609,
+          8389204,
+          16793483,
+          16842905,
+          8224853,
+          8388948,
+          16794635,
+          50334081,
+          16875609,
+          16794763,
+          50333249,
+          16875609,
+          16793483,
+          16842905,
+          9437269,
+          8389076,
+          16809986,
+          33572107,
+          33620121,
+          32917,
+          8388756,
+          16794635,
+          50334017,
+          16875609,
+          16793483,
+          16842905,
+          9404501,
+          8419796,
+          16795723,
+          50334209,
+          16875609,
+          16794635,
+          50331713,
+          16875609,
+          16795851,
+          16842841,
+          16777541,
+          16810137,
+          33587202,
+          50347787,
+          50397337,
+          65749,
+          8418836,
+          33603595,
+          67109317,
+          83886145,
+          100665985,
+          117443329,
+          67240089,
+          83888961,
+          33685593,
+          33604107,
+          67109317,
+          83886145,
+          100664257,
+          117443457,
+          67239961,
+          33554521,
+          33604299,
+          67111873,
+          83888961,
+          33685593,
+          8417556,
+          16793227,
+          16842905,
+          50261,
+          8394068,
+          16777541,
+          16810137,
+          33587202,
+          50347787,
+          50397337,
+          65749,
+          8389780,
+          33606283,
+          67109317,
+          83886145,
+          100663937,
+          117441281,
+          67239961,
+          33554521,
+          33604107,
+          67109317,
+          83886145,
+          100666433,
+          117441537,
+          67239961,
+          33554521,
+          33604299,
+          67112129,
+          83889409,
+          33685593,
+          8390036,
+          33587202,
+          50347851,
+          50397337,
+          65749,
+          8389716,
+          33606283,
+          67109317,
+          83886145,
+          100663937,
+          117441281,
+          67239961,
+          33554521,
+          33604107,
+          67109317,
+          83886145,
+          100666433,
+          117441537,
+          67239961,
+          33554521,
+          33604299,
+          67109377,
+          83889409,
+          33685593,
+          33587202,
+          50347787,
+          50397337,
+          16842965,
+          8388884,
+          33587202,
+          50347851,
+          50397337,
+          65749,
+          8389908,
+          33556357,
+          33587353,
+          33557831,
+          33557829,
+          33637963,
+          67112321,
+          83903883,
+          83951769,
+          100681419,
+          100728985,
+          117458699,
+          117506201,
+          134218181,
+          150996417,
+          167773633,
+          184550849,
+          134348825,
+          33554521,
+          33556741,
+          50335045,
+          33620057,
+          33572939,
+          67112385,
+          33652825,
+          33573067,
+          33620057,
+          8411796,
+          16793227,
+          16842905,
+          51157,
+          8392212,
+          16777541,
+          16810137,
+          33587202,
+          50347787,
+          50397337,
+          65749,
+          8389844,
+          33603595,
+          67109317,
+          83886145,
+          100666881,
+          117444225,
+          67240089,
+          83888961,
+          33685593,
+          33604107,
+          67109317,
+          83886145,
+          100667073,
+          117444353,
+          67239961,
+          33554521,
+          33604299,
+          67112769,
+          83888961,
+          33685593,
+          8390100,
+          33587202,
+          50347851,
+          50397337,
+          65749,
+          8389780,
+          33603595,
+          67109317,
+          83886145,
+          100666881,
+          117444225,
+          67240089,
+          83888961,
+          33685593,
+          33604107,
+          67109317,
+          83886145,
+          100667073,
+          117444353,
+          67239961,
+          33554521,
+          33604299,
+          67112833,
+          83888961,
+          33685593,
+          33572939,
+          67112897,
+          33652825,
+          33573067,
+          33620057,
+          8407892,
+          16793227,
+          16842905,
+          51221,
+          8394068,
+          16777541,
+          16810137,
+          33587202,
+          50347787,
+          50397337,
+          65749,
+          8389780,
+          33606283,
+          67109317,
+          83886145,
+          100667393,
+          117444737,
+          67239961,
+          33554521,
+          33604107,
+          67109317,
+          83886145,
+          100664257,
+          117443457,
+          67239961,
+          33554521,
+          33604299,
+          67113217,
+          83890497,
+          33685593,
+          8390036,
+          33587202,
+          50347851,
+          50397337,
+          65749,
+          8389716,
+          33606283,
+          67109317,
+          83886145,
+          100667393,
+          117444737,
+          67239961,
+          33554521,
+          33604107,
+          67109317,
+          83886145,
+          100664257,
+          117443457,
+          67239961,
+          33554521,
+          33604299,
+          67112001,
+          83890497,
+          33685593,
+          33587202,
+          50347787,
+          50397337,
+          16842965,
+          8388884,
+          33587202,
+          50347851,
+          50397337,
+          65749,
+          8389908,
+          33556357,
+          33587353,
+          33558919,
+          33558917,
+          33637963,
+          67113409,
+          83903883,
+          83951769,
+          100681419,
+          100728985,
+          117458699,
+          117506201,
+          134218181,
+          150996417,
+          167773633,
+          184550849,
+          134348825,
+          33554521,
+          33556741,
+          50336133,
+          33620057,
+          33572939,
+          67113473,
+          33652825,
+          33573067,
+          33620057,
+          8402132,
+          16793227,
+          16842905,
+          53461,
+          8392212,
+          16777541,
+          16810137,
+          33587202,
+          50347787,
+          50397337,
+          65749,
+          8389844,
+          33603595,
+          67109317,
+          83886145,
+          100668033,
+          117445377,
+          67240089,
+          83888961,
+          33685593,
+          33604107,
+          67109317,
+          83886145,
+          100668225,
+          117443457,
+          67239961,
+          33554521,
+          33604299,
+          67113857,
+          83888961,
+          33685593,
+          8390100,
+          33587202,
+          50347851,
+          50397337,
+          65749,
+          8389780,
+          33603595,
+          67109317,
+          83886145,
+          100668033,
+          117445377,
+          67240089,
+          83888961,
+          33685593,
+          33604107,
+          67109317,
+          83886145,
+          100668225,
+          117443457,
+          67239961,
+          33554521,
+          33604299,
+          67113921,
+          83888961,
+          33685593,
+          33572939,
+          67113985,
+          33652825,
+          33573067,
+          33620057,
+          8398228,
+          16793227,
+          16842905,
+          53973,
+          8394196,
+          16777541,
+          16810137,
+          33587202,
+          50347787,
+          50397337,
+          65749,
+          8389844,
+          33603595,
+          67109317,
+          83886145,
+          100668545,
+          117445889,
+          67240089,
+          83886913,
+          33685593,
+          33604107,
+          67109317,
+          83886145,
+          100666433,
+          117441665,
+          67239961,
+          33554521,
+          33604299,
+          67114369,
+          83886913,
+          33685593,
+          8390100,
+          33587202,
+          50347851,
+          50397337,
+          65749,
+          8389780,
+          33603595,
+          67109317,
+          83886145,
+          100668545,
+          117445889,
+          67240089,
+          83886913,
+          33685593,
+          33604107,
+          67109317,
+          83886145,
+          100666433,
+          117441665,
+          67239961,
+          33554521,
+          33604299,
+          67112769,
+          83886913,
+          33685593,
+          33587202,
+          50347787,
+          50397337,
+          16842965,
+          8388884,
+          33587202,
+          50347851,
+          50397337,
+          65749,
+          8389908,
+          33556357,
+          33587353,
+          33560007,
+          33560005,
+          33637963,
+          67113409,
+          83903883,
+          83951769,
+          100681419,
+          100728985,
+          117458699,
+          117506201,
+          134218181,
+          150996417,
+          167773633,
+          184550849,
+          134348825,
+          33554521,
+          33556741,
+          50337221,
+          33620057,
+          33572939,
+          67114497,
+          33652825,
+          33573067,
+          33620057,
+          8392340,
+          16793483,
+          16842905,
+          8224853,
+          8389140,
+          16794763,
+          50337345,
+          16875609,
+          16794635,
+          50333121,
+          16875609,
+          16809986,
+          16842779,
+          8391508,
+          16793483,
+          16842905,
+          8945749,
+          8391252,
+          16809986,
+          33572107,
+          33620121,
+          32917,
+          8390932,
+          16809986,
+          33570571,
+          33620121,
+          16810133,
+          8388884,
+          16809986,
+          33570635,
+          33620121,
+          32917,
+          8389972,
+          16777541,
+          16810137,
+          16831755,
+          50337473,
+          16875609,
+          16779077,
+          16831883,
+          16842841,
+          16780613,
+          16831883,
+          16842841,
+          16781701,
+          16831883,
+          16842841,
+          16782789,
+          16831883,
+          16842841,
+          16778501,
+          16810137,
+          16827339,
+          50364418,
+          16875609,
+          16794635,
+          50331713,
+          16875609,
+          16777218,
+          16842779,
+          16809986,
+          16842779,
+          32795
+        ],
+        "parameterCount": 1,
+        "maxStackSize": 12,
+        "calls": [
+          {
+            "api": "SetCameraPosEx",
+            "dispatch": "method",
+            "arguments": [
+              {
+                "sourceType": "vector3",
+                "x": -110,
+                "y": 95,
+                "z": -165
+              },
+              0.06
+            ],
+            "allArgumentsLiteral": true,
+            "pc": 32
+          },
+          {
+            "api": "SetDestOffsetPos",
+            "dispatch": "method",
+            "arguments": [
+              {
+                "sourceType": "vector3",
+                "x": 0,
+                "y": 62,
+                "z": 20
+              }
+            ],
+            "allArgumentsLiteral": true,
+            "pc": 39
+          },
+          {
+            "api": "SetCameraRotate",
+            "dispatch": "method",
+            "arguments": [
+              30,
+              0.06
+            ],
+            "allArgumentsLiteral": true,
+            "pc": 43
+          },
+          {
+            "api": "SetAssailantLookAtRotate",
+            "dispatch": "method",
+            "arguments": [],
+            "allArgumentsLiteral": true,
+            "pc": 51
+          },
+          {
+            "api": "SetCameraPosEx",
+            "dispatch": "method",
+            "arguments": [
+              {
+                "sourceType": "vector3",
+                "x": 0,
+                "y": 105,
+                "z": -175
+              },
+              0.08
+            ],
+            "allArgumentsLiteral": true,
+            "pc": 148
+          },
+          {
+            "api": "SetDestOffsetPos",
+            "dispatch": "method",
+            "arguments": [
+              {
+                "sourceType": "vector3",
+                "x": 0,
+                "y": 62,
+                "z": 25
+              }
+            ],
+            "allArgumentsLiteral": true,
+            "pc": 155
+          },
+          {
+            "api": "SetCameraRotate",
+            "dispatch": "method",
+            "arguments": [
+              55,
+              0.08
+            ],
+            "allArgumentsLiteral": true,
+            "pc": 159
+          },
+          {
+            "api": "SetCameraPos",
+            "dispatch": "method",
+            "arguments": [
+              {
+                "sourceType": "vector3",
+                "x": 0,
+                "y": 95,
+                "z": -165
+              }
+            ],
+            "allArgumentsLiteral": true,
+            "pc": 178
+          },
+          {
+            "api": "SetDestOffsetPos",
+            "dispatch": "method",
+            "arguments": [
+              {
+                "sourceType": "vector3",
+                "x": 0,
+                "y": 65,
+                "z": 20
+              }
+            ],
+            "allArgumentsLiteral": true,
+            "pc": 185
+          },
+          {
+            "api": "SetCameraRotate",
+            "dispatch": "method",
+            "arguments": [
+              -70,
+              0.09
+            ],
+            "allArgumentsLiteral": true,
+            "pc": 189
+          },
+          {
+            "api": "SetCameraPos",
+            "dispatch": "method",
+            "arguments": [
+              {
+                "sourceType": "vector3",
+                "x": 0,
+                "y": 95,
+                "z": -165
+              }
+            ],
+            "allArgumentsLiteral": true,
+            "pc": 202
+          },
+          {
+            "api": "SetDestOffsetPos",
+            "dispatch": "method",
+            "arguments": [
+              {
+                "sourceType": "vector3",
+                "x": 0,
+                "y": 65,
+                "z": 20
+              }
+            ],
+            "allArgumentsLiteral": true,
+            "pc": 209
+          },
+          {
+            "api": "SetCameraRotate",
+            "dispatch": "method",
+            "arguments": [
+              110,
+              0.09
+            ],
+            "allArgumentsLiteral": true,
+            "pc": 213
+          },
+          {
+            "api": "SetCameraPosEx",
+            "dispatch": "method",
+            "arguments": [
+              {
+                "sourceType": "vector3",
+                "x": 0,
+                "y": 75,
+                "z": -155
+              },
+              0.08
+            ],
+            "allArgumentsLiteral": true,
+            "pc": 269
+          },
+          {
+            "api": "SetDestOffsetPos",
+            "dispatch": "method",
+            "arguments": [
+              {
+                "sourceType": "vector3",
+                "x": 0,
+                "y": 60,
+                "z": 15
+              }
+            ],
+            "allArgumentsLiteral": true,
+            "pc": 276
+          },
+          {
+            "api": "SetCameraRotate",
+            "dispatch": "method",
+            "arguments": [
+              145,
+              0.08
+            ],
+            "allArgumentsLiteral": true,
+            "pc": 280
+          },
+          {
+            "api": "SetCameraPosEx",
+            "dispatch": "method",
+            "arguments": [
+              {
+                "sourceType": "vector3",
+                "x": 0,
+                "y": 75,
+                "z": -155
+              },
+              0.08
+            ],
+            "allArgumentsLiteral": true,
+            "pc": 294
+          },
+          {
+            "api": "SetDestOffsetPos",
+            "dispatch": "method",
+            "arguments": [
+              {
+                "sourceType": "vector3",
+                "x": 0,
+                "y": 60,
+                "z": 15
+              }
+            ],
+            "allArgumentsLiteral": true,
+            "pc": 301
+          },
+          {
+            "api": "SetCameraRotate",
+            "dispatch": "method",
+            "arguments": [
+              325,
+              0.08
+            ],
+            "allArgumentsLiteral": true,
+            "pc": 305
+          },
+          {
+            "api": "SetCameraPos",
+            "dispatch": "method",
+            "arguments": [
+              {
+                "sourceType": "vector3",
+                "x": 0,
+                "y": 88,
+                "z": -170
+              }
+            ],
+            "allArgumentsLiteral": true,
+            "pc": 329
+          },
+          {
+            "api": "SetDestOffsetPos",
+            "dispatch": "method",
+            "arguments": [
+              {
+                "sourceType": "vector3",
+                "x": 0,
+                "y": 62,
+                "z": 25
+              }
+            ],
+            "allArgumentsLiteral": true,
+            "pc": 336
+          },
+          {
+            "api": "SetCameraRotate",
+            "dispatch": "method",
+            "arguments": [
+              -115,
+              0.1
+            ],
+            "allArgumentsLiteral": true,
+            "pc": 340
+          },
+          {
+            "api": "SetCameraPos",
+            "dispatch": "method",
+            "arguments": [
+              {
+                "sourceType": "vector3",
+                "x": 0,
+                "y": 88,
+                "z": -170
+              }
+            ],
+            "allArgumentsLiteral": true,
+            "pc": 353
+          },
+          {
+            "api": "SetDestOffsetPos",
+            "dispatch": "method",
+            "arguments": [
+              {
+                "sourceType": "vector3",
+                "x": 0,
+                "y": 62,
+                "z": 25
+              }
+            ],
+            "allArgumentsLiteral": true,
+            "pc": 360
+          },
+          {
+            "api": "SetCameraRotate",
+            "dispatch": "method",
+            "arguments": [
+              65,
+              0.1
+            ],
+            "allArgumentsLiteral": true,
+            "pc": 364
+          },
+          {
+            "api": "SetCameraPosEx",
+            "dispatch": "method",
+            "arguments": [
+              {
+                "sourceType": "vector3",
+                "x": 0,
+                "y": 135,
+                "z": -205
+              },
+              0.08
+            ],
+            "allArgumentsLiteral": true,
+            "pc": 420
+          },
+          {
+            "api": "SetDestOffsetPos",
+            "dispatch": "method",
+            "arguments": [
+              {
+                "sourceType": "vector3",
+                "x": 0,
+                "y": 68,
+                "z": 25
+              }
+            ],
+            "allArgumentsLiteral": true,
+            "pc": 427
+          },
+          {
+            "api": "SetCameraRotate",
+            "dispatch": "method",
+            "arguments": [
+              40,
+              0.08
+            ],
+            "allArgumentsLiteral": true,
+            "pc": 431
+          },
+          {
+            "api": "SetCameraPosEx",
+            "dispatch": "method",
+            "arguments": [
+              {
+                "sourceType": "vector3",
+                "x": 0,
+                "y": 135,
+                "z": -205
+              },
+              0.08
+            ],
+            "allArgumentsLiteral": true,
+            "pc": 445
+          },
+          {
+            "api": "SetDestOffsetPos",
+            "dispatch": "method",
+            "arguments": [
+              {
+                "sourceType": "vector3",
+                "x": 0,
+                "y": 68,
+                "z": 25
+              }
+            ],
+            "allArgumentsLiteral": true,
+            "pc": 452
+          },
+          {
+            "api": "SetCameraRotate",
+            "dispatch": "method",
+            "arguments": [
+              220,
+              0.08
+            ],
+            "allArgumentsLiteral": true,
+            "pc": 456
+          },
+          {
+            "api": "SetCameraPosEx",
+            "dispatch": "method",
+            "arguments": [
+              {
+                "sourceType": "vector3",
+                "x": 0,
+                "y": 190,
+                "z": -260
+              },
+              0.06
+            ],
+            "allArgumentsLiteral": true,
+            "pc": 481
+          },
+          {
+            "api": "SetDestOffsetPos",
+            "dispatch": "method",
+            "arguments": [
+              {
+                "sourceType": "vector3",
+                "x": 0,
+                "y": 65,
+                "z": 30
+              }
+            ],
+            "allArgumentsLiteral": true,
+            "pc": 488
+          },
+          {
+            "api": "SetCameraRotate",
+            "dispatch": "method",
+            "arguments": [
+              -35,
+              0.06
+            ],
+            "allArgumentsLiteral": true,
+            "pc": 492
+          },
+          {
+            "api": "SetCameraPosEx",
+            "dispatch": "method",
+            "arguments": [
+              {
+                "sourceType": "vector3",
+                "x": 0,
+                "y": 190,
+                "z": -260
+              },
+              0.06
+            ],
+            "allArgumentsLiteral": true,
+            "pc": 506
+          },
+          {
+            "api": "SetDestOffsetPos",
+            "dispatch": "method",
+            "arguments": [
+              {
+                "sourceType": "vector3",
+                "x": 0,
+                "y": 65,
+                "z": 30
+              }
+            ],
+            "allArgumentsLiteral": true,
+            "pc": 513
+          },
+          {
+            "api": "SetCameraRotate",
+            "dispatch": "method",
+            "arguments": [
+              145,
+              0.06
+            ],
+            "allArgumentsLiteral": true,
+            "pc": 517
+          },
+          {
+            "api": "SetCameraNormal",
+            "dispatch": "method",
+            "arguments": [
+              45
+            ],
+            "allArgumentsLiteral": true,
+            "pc": 591
+          }
+        ]
+      }
+    },
+    {
+      "table": "runtime/content_camera_programs.json",
+      "path": [
+        "formBindings"
+      ],
+      "key": null,
+      "position": 1099534668315,
+      "value": {
+        "unit": "90002",
+        "sourceWeaponId": 990014,
+        "programIdentity": "ResetDragonSpecialAttack|c0171c0bfe39033f281e4c800d99a035079084e8a849d2ff2a7acdd6d8e738ed",
+        "scriptFile": "special.lua"
+      }
+    },
+    {
+      "table": "runtime/content_missile_models.json",
+      "path": [],
+      "key": null,
+      "position": 0,
+      "value": {
+        "schemaVersion": 1,
+        "profileCount": {
+          "derivedCount": [
+            "profiles"
+          ]
+        },
+        "profiles": []
+      }
+    },
+    {
+      "table": "runtime/content_missile_models.json",
+      "path": [
+        "profiles"
+      ],
+      "key": null,
+      "position": 1099534668316,
+      "value": {
+        "weaponId": 990014,
+        "modelPath": "mdrs\\0435.mod",
+        "scaleRaw": 10.0,
+        "sourceBranch": "standard-fallback-fixed10",
+        "impactScaleRaw": 1.5,
+        "event3ScaleRaw": 10.0
+      }
+    },
+    {
+      "table": "runtime/model_action_controls.json",
+      "path": [
+        "cinematicActions"
+      ],
+      "key": "90002",
+      "position": 1099534668317,
+      "value": {
+        "atk0_stay02": {
+          "animation": "920049",
+          "controls": []
+        }
+      }
+    },
+    {
+      "table": "runtime/unit_environment.json",
+      "path": [
+        "profiles"
+      ],
+      "key": "90002",
+      "position": 1099534668318,
+      "value": {
+        "typeRaw": 0,
+        "spaceLevelDelta": 0,
+        "groundLevelDelta": 0,
+        "shallowWaterLevelDelta": -6,
+        "deepWaterLevelDelta": -2,
+        "skyLevelDeltaRaw": 0,
+        "splashScaleRaw": 0.5
+      }
+    },
+    {
+      "table": "runtime/skill_hud.json",
+      "path": [
+        "profiles"
+      ],
+      "key": "79003",
+      "position": 1099534668319,
+      "value": {
+        "resource": "capsulecontent:textures/arena/90168.png",
+        "x": 4,
+        "y": 8,
+        "width": 48,
+        "height": 48,
+        "atlasWidth": 128,
+        "atlasHeight": 64,
+        "skillId": 79003,
+        "sourceTable": "custom",
+        "spriteIndex": 0,
+        "activationTypeRaw": 0,
+        "activationValueRaw": 0,
+        "activationProducerKnown": true
+      }
+    },
+    {
+      "table": "runtime/unit_skill_activation.json",
+      "path": [
+        "profiles"
+      ],
+      "key": "79003",
+      "position": 1099534668320,
+      "value": {
+        "skillId": 79003,
+        "recordIndex": 0,
+        "recordSha256": "4216fd6deb6e5136bb64ebe8b74649dbd7410c76c6b53810fad3a4bf8bcafb9d",
+        "activationTypeRaw": 0,
+        "activationValueRaw": 0,
+        "localAdmissionKnown": true
+      }
+    },
+    {
+      "table": "runtime/unit_skill_stats.json",
+      "path": [
+        "profiles"
+      ],
+      "key": "79003",
+      "position": 1099534668321,
+      "value": {
+        "skillId": 79003,
+        "recordIndex": 0,
+        "recordSha256": "70d042a03c23777f6a0aa8303cd02a3a8f790b1673c9d1753ad2a8c1cd8cfed5",
+        "featureRaw": 0,
+        "recipientRaw": 0,
+        "moveLevelDelta": 0,
+        "dashLevelDelta": 0,
+        "quickStepLevelDelta": 0,
+        "motiveLevelDelta": 0,
+        "boostIncreaseRateDelta": 0.0,
+        "boostPowerDelta": 0,
+        "attackDelta": 8,
+        "defenseDelta": 0,
+        "radarRadiusDelta": 0
+      }
+    },
+    {
+      "table": "runtime/ammo_features.json",
+      "path": [
+        "features"
+      ],
+      "key": "79003",
+      "position": 1099534668322,
+      "value": 0
+    },
+    {
+      "table": "runtime/skill_materials.json",
+      "path": [
+        "profiles"
+      ],
+      "key": "79003",
+      "position": 1099534668323,
+      "value": {
+        "skillId": 79003,
+        "recordSha256": "8614c73ca23a4f50cbca8f799c90f61dec77725494f2c40f63beb69ac1b28248",
+        "visualTypeRaw": 0
+      }
+    },
+    {
+      "table": "runtime/skill_hud.json",
+      "path": [
+        "profiles"
+      ],
+      "key": "79004",
+      "position": 1099534668324,
+      "value": {
+        "resource": "capsulecontent:textures/arena/90168.png",
+        "x": 60,
+        "y": 8,
+        "width": 48,
+        "height": 48,
+        "atlasWidth": 128,
+        "atlasHeight": 64,
+        "skillId": 79004,
+        "sourceTable": "custom",
+        "spriteIndex": 1,
+        "activationTypeRaw": 2,
+        "activationValueRaw": 60,
+        "activationProducerKnown": true
+      }
+    },
+    {
+      "table": "runtime/unit_skill_activation.json",
+      "path": [
+        "profiles"
+      ],
+      "key": "79004",
+      "position": 1099534668325,
+      "value": {
+        "skillId": 79004,
+        "recordIndex": 0,
+        "recordSha256": "f040204e2d1df9512d917074158500e51d6d79dee420983f4690c2a2eec763d9",
+        "activationTypeRaw": 2,
+        "activationValueRaw": 60,
+        "localAdmissionKnown": true
+      }
+    },
+    {
+      "table": "runtime/unit_skill_stats.json",
+      "path": [
+        "profiles"
+      ],
+      "key": "79004",
+      "position": 1099534668326,
+      "value": {
+        "skillId": 79004,
+        "recordIndex": 0,
+        "recordSha256": "ae0c8e799a867ad72084b8301c237008d12298eb63474f6e7072214d0357af8c",
+        "featureRaw": 0,
+        "recipientRaw": 1,
+        "moveLevelDelta": 0,
+        "dashLevelDelta": 0,
+        "quickStepLevelDelta": 0,
+        "motiveLevelDelta": 12,
+        "boostIncreaseRateDelta": 0.5,
+        "boostPowerDelta": 0,
+        "attackDelta": 8,
+        "defenseDelta": 0,
+        "radarRadiusDelta": 0
+      }
+    },
+    {
+      "table": "runtime/ammo_features.json",
+      "path": [
+        "features"
+      ],
+      "key": "79004",
+      "position": 1099534668327,
+      "value": 0
+    },
+    {
+      "table": "runtime/skill_materials.json",
+      "path": [
+        "profiles"
+      ],
+      "key": "79004",
+      "position": 1099534668328,
+      "value": {
+        "skillId": 79004,
+        "recordSha256": "75f73b50d00c0b638b4dbb733f652d2f803599cf725081bdc664f900c7f55fda",
+        "visualTypeRaw": 0
+      }
+    },
+    {
+      "table": "runtime/model_action_controls.json",
+      "path": [
+        "models"
+      ],
+      "key": "90002",
+      "position": 1099534668329,
+      "value": {
+        "item_throw": {
+          "animation": "920033",
+          "controls": [
+            [
+              23,
+              0,
+              12,
+              1.0
+            ],
+            [
+              28,
+              1,
+              12,
+              3.0
+            ]
+          ],
+          "presentationReleaseFrames": []
+        },
+        "atk02_stay": {
+          "animation": "920034",
+          "controls": [
+            [
+              5,
+              7,
+              12,
+              1.0
+            ],
+            [
+              8,
+              11,
+              12,
+              1.0
+            ],
+            [
+              11,
+              15,
+              12,
+              1.0
+            ]
+          ],
+          "presentationReleaseFrames": [
+            5,
+            8,
+            11
+          ]
+        },
+        "atk02_run_forward": {
+          "animation": "920035",
+          "controls": [
+            [
+              5,
+              7,
+              12,
+              1.0
+            ],
+            [
+              8,
+              11,
+              12,
+              1.0
+            ],
+            [
+              11,
+              15,
+              12,
+              1.0
+            ]
+          ],
+          "presentationReleaseFrames": [
+            5,
+            8,
+            11
+          ]
+        },
+        "atk02_run_backward": {
+          "animation": "920036",
+          "controls": [
+            [
+              5,
+              7,
+              12,
+              1.0
+            ],
+            [
+              8,
+              11,
+              12,
+              1.0
+            ],
+            [
+              11,
+              15,
+              12,
+              1.0
+            ]
+          ],
+          "presentationReleaseFrames": [
+            5,
+            8,
+            11
+          ]
+        },
+        "atk02_run_left": {
+          "animation": "920037",
+          "controls": [
+            [
+              5,
+              7,
+              12,
+              1.0
+            ],
+            [
+              8,
+              11,
+              12,
+              1.0
+            ],
+            [
+              11,
+              15,
+              12,
+              1.0
+            ]
+          ],
+          "presentationReleaseFrames": [
+            5,
+            8,
+            11
+          ]
+        },
+        "atk02_run_right": {
+          "animation": "920038",
+          "controls": [
+            [
+              5,
+              7,
+              12,
+              1.0
+            ],
+            [
+              8,
+              11,
+              12,
+              1.0
+            ],
+            [
+              11,
+              15,
+              12,
+              1.0
+            ]
+          ],
+          "presentationReleaseFrames": [
+            5,
+            8,
+            11
+          ]
+        },
+        "atk02_dash_forward": {
+          "animation": "920039",
+          "controls": [
+            [
+              5,
+              7,
+              12,
+              1.0
+            ],
+            [
+              8,
+              11,
+              12,
+              1.0
+            ],
+            [
+              11,
+              15,
+              12,
+              1.0
+            ]
+          ],
+          "presentationReleaseFrames": [
+            5,
+            8,
+            11
+          ]
+        },
+        "atk02_dash_backward": {
+          "animation": "920040",
+          "controls": [
+            [
+              5,
+              7,
+              12,
+              1.0
+            ],
+            [
+              8,
+              11,
+              12,
+              1.0
+            ],
+            [
+              11,
+              15,
+              12,
+              1.0
+            ]
+          ],
+          "presentationReleaseFrames": [
+            5,
+            8,
+            11
+          ]
+        },
+        "atk02_dash_left": {
+          "animation": "920041",
+          "controls": [
+            [
+              5,
+              7,
+              12,
+              1.0
+            ],
+            [
+              8,
+              11,
+              12,
+              1.0
+            ],
+            [
+              11,
+              15,
+              12,
+              1.0
+            ]
+          ],
+          "presentationReleaseFrames": [
+            5,
+            8,
+            11
+          ]
+        },
+        "atk02_dash_right": {
+          "animation": "920042",
+          "controls": [
+            [
+              5,
+              7,
+              12,
+              1.0
+            ],
+            [
+              8,
+              11,
+              12,
+              1.0
+            ],
+            [
+              11,
+              15,
+              12,
+              1.0
+            ]
+          ],
+          "presentationReleaseFrames": [
+            5,
+            8,
+            11
+          ]
+        },
+        "atk02_jump": {
+          "animation": "920043",
+          "controls": [
+            [
+              5,
+              7,
+              12,
+              1.0
+            ],
+            [
+              8,
+              11,
+              12,
+              1.0
+            ],
+            [
+              11,
+              15,
+              12,
+              1.0
+            ]
+          ],
+          "presentationReleaseFrames": [
+            5,
+            8,
+            11
+          ]
+        },
+        "atk01_dash03": {
+          "animation": "920046",
+          "controls": [
+            [
+              7,
+              5,
+              12,
+              1.0
+            ],
+            [
+              12,
+              6,
+              12,
+              2.0
+            ]
+          ],
+          "presentationReleaseFrames": [
+            7
+          ]
+        },
+        "atk01_stay01": {
+          "animation": "920047",
+          "controls": [
+            [
+              8,
+              5,
+              12,
+              1.0
+            ],
+            [
+              13,
+              6,
+              12,
+              2.0
+            ]
+          ],
+          "presentationReleaseFrames": [
+            8
+          ]
+        },
+        "atk01_stay02": {
+          "animation": "920048",
+          "controls": [
+            [
+              8,
+              5,
+              12,
+              1.0
+            ],
+            [
+              13,
+              6,
+              12,
+              2.0
+            ]
+          ],
+          "presentationReleaseFrames": [
+            8
+          ]
+        },
+        "atk0_stay01": {
+          "animation": "920052",
+          "controls": [
+            [
+              9,
+              13,
+              12,
+              1.0
+            ],
+            [
+              12,
+              17,
+              12,
+              1.0
+            ],
+            [
+              15,
+              21,
+              12,
+              1.0
+            ]
+          ],
+          "presentationReleaseFrames": [
+            1,
+            4,
+            9,
+            12,
+            15
+          ]
+        },
+        "atk0_stay0": {
+          "animation": "920051",
+          "controls": [
+            [
+              10,
+              7,
+              12,
+              1.0
+            ],
+            [
+              15,
+              8,
+              12,
+              3.0
+            ]
+          ],
+          "presentationReleaseFrames": [
+            2,
+            10
+          ]
+        },
+        "atk0_cine01": {
+          "animation": "920052",
+          "controls": [
+            [
+              9,
+              13,
+              12,
+              1.0
+            ],
+            [
+              12,
+              17,
+              12,
+              1.0
+            ],
+            [
+              15,
+              21,
+              12,
+              1.0
+            ]
+          ],
+          "presentationReleaseFrames": [
+            1,
+            4,
+            9,
+            12,
+            15
+          ]
+        },
+        "atk0_cine02": {
+          "animation": "920053",
+          "controls": [
+            [
+              15,
+              12,
+              12,
+              1.0
+            ],
+            [
+              18,
+              18,
+              12,
+              1.0
+            ],
+            [
+              21,
+              22,
+              12,
+              1.0
+            ]
+          ],
+          "presentationReleaseFrames": [
+            5,
+            15,
+            18,
+            21
+          ]
+        },
+        "atk01_stay1": {
+          "animation": "920046",
+          "controls": [
+            [
+              7,
+              5,
+              12,
+              1.0
+            ],
+            [
+              12,
+              6,
+              12,
+              2.0
+            ]
+          ],
+          "presentationReleaseFrames": [
+            7
+          ]
+        },
+        "atk01_stay2": {
+          "animation": "920047",
+          "controls": [
+            [
+              8,
+              5,
+              12,
+              1.0
+            ],
+            [
+              13,
+              6,
+              12,
+              2.0
+            ]
+          ],
+          "presentationReleaseFrames": [
+            8
+          ]
+        },
+        "atk01_stay3": {
+          "animation": "920048",
+          "controls": [
+            [
+              8,
+              5,
+              12,
+              1.0
+            ],
+            [
+              13,
+              6,
+              12,
+              2.0
+            ]
+          ],
+          "presentationReleaseFrames": [
+            8
+          ]
+        },
+        "atk0_stay03": {
+          "animation": "920053",
+          "controls": [
+            [
+              15,
+              12,
+              12,
+              1.0
+            ],
+            [
+              18,
+              18,
+              12,
+              1.0
+            ],
+            [
+              21,
+              22,
+              12,
+              1.0
+            ]
+          ],
+          "presentationReleaseFrames": [
+            5,
+            15,
+            18,
+            21
+          ]
+        },
+        "atk0_stay04": {
+          "animation": "920034",
+          "controls": [
+            [
+              5,
+              7,
+              12,
+              1.0
+            ],
+            [
+              8,
+              11,
+              12,
+              1.0
+            ],
+            [
+              11,
+              15,
+              12,
+              1.0
+            ]
+          ],
+          "presentationReleaseFrames": [
+            5,
+            8,
+            11
+          ]
+        },
+        "atk0_stay05": {
+          "animation": "920052",
+          "controls": [
+            [
+              9,
+              11,
+              12,
+              1.0
+            ],
+            [
+              12,
+              15,
+              12,
+              1.0
+            ],
+            [
+              15,
+              19,
+              12,
+              1.0
+            ]
+          ],
+          "presentationReleaseFrames": [
+            4,
+            9,
+            12,
+            15
+          ]
+        },
+        "atk0_stay06": {
+          "animation": "920050",
+          "controls": [
+            [
+              36,
+              18,
+              12,
+              1.0
+            ],
+            [
+              48,
+              23,
+              12,
+              5.0
+            ]
+          ],
+          "presentationReleaseFrames": [
+            1,
+            14,
+            24,
+            30,
+            36,
+            42,
+            48
+          ]
+        }
+      }
+    },
+    {
+      "table": "world-catalog.json",
+      "path": [
+        "textures"
+      ],
+      "key": "catalog/txrs\\90002.txr",
+      "position": 1099534668330,
+      "value": {
+        "resource": "capsulecontent:textures/arena/catalog-ui/90002.png",
+        "width": 256,
+        "height": 256
+      }
+    },
+    {
+      "table": "world-catalog.json",
+      "path": [
+        "sprites"
+      ],
+      "key": "catalog/sprs\\90002.spr",
+      "position": 1099534668331,
+      "value": {
+        "playbackRate": 1.0,
+        "frames": [
+          {
+            "durationSourceUpdates": 20,
+            "width": 122,
+            "height": 122,
+            "uv": {
+              "left": 0.0,
+              "top": 0.0,
+              "right": 1.0,
+              "bottom": 1.0
+            },
+            "colorArgb": 4294967295,
+            "texturePath": "catalog/txrs\\90002.txr"
+          }
+        ]
+      }
+    },
+    {
+      "table": "catalog-ui.json",
+      "path": [
+        "textures"
+      ],
+      "key": "catalog/txrs\\90002.txr",
+      "position": 1099534668332,
+      "value": {
+        "resource": "capsulecontent:textures/arena/catalog-ui/90002.png",
+        "width": 256,
+        "height": 256
+      }
+    },
+    {
+      "table": "catalog-ui.json",
+      "path": [
+        "sprites"
+      ],
+      "key": "catalog/sprs\\90002.spr",
+      "position": 1099534668333,
+      "value": {
+        "playbackRate": 1.0,
+        "frames": [
+          {
+            "durationSourceUpdates": 20,
+            "width": 122,
+            "height": 122,
+            "uv": {
+              "left": 0.0,
+              "top": 0.0,
+              "right": 1.0,
+              "bottom": 1.0
+            },
+            "colorArgb": 4294967295,
+            "texturePath": "catalog/txrs\\90002.txr"
+          }
+        ]
+      }
+    },
+    {
+      "table": "world-catalog.json",
+      "path": [
+        "textures"
+      ],
+      "key": "catalog/txrs\\90002_dim.txr",
+      "position": 1099534668334,
+      "value": {
+        "resource": "capsulecontent:textures/arena/catalog-ui/90002_dim.png",
+        "width": 256,
+        "height": 256
+      }
+    },
+    {
+      "table": "world-catalog.json",
+      "path": [
+        "sprites"
+      ],
+      "key": "catalog/sprs\\90002_dim.spr",
+      "position": 1099534668335,
+      "value": {
+        "playbackRate": 1.0,
+        "frames": [
+          {
+            "durationSourceUpdates": 20,
+            "width": 122,
+            "height": 122,
+            "uv": {
+              "left": 0.0,
+              "top": 0.0,
+              "right": 1.0,
+              "bottom": 1.0
+            },
+            "colorArgb": 4294967295,
+            "texturePath": "catalog/txrs\\90002_dim.txr"
+          }
+        ]
+      }
+    },
+    {
+      "table": "catalog-ui.json",
+      "path": [
+        "textures"
+      ],
+      "key": "catalog/txrs\\90002_dim.txr",
+      "position": 1099534668336,
+      "value": {
+        "resource": "capsulecontent:textures/arena/catalog-ui/90002_dim.png",
+        "width": 256,
+        "height": 256
+      }
+    },
+    {
+      "table": "catalog-ui.json",
+      "path": [
+        "sprites"
+      ],
+      "key": "catalog/sprs\\90002_dim.spr",
+      "position": 1099534668337,
+      "value": {
+        "playbackRate": 1.0,
+        "frames": [
+          {
+            "durationSourceUpdates": 20,
+            "width": 122,
+            "height": 122,
+            "uv": {
+              "left": 0.0,
+              "top": 0.0,
+              "right": 1.0,
+              "bottom": 1.0
+            },
+            "colorArgb": 4294967295,
+            "texturePath": "catalog/txrs\\90002_dim.txr"
+          }
+        ]
+      }
+    }
+  ]
+}

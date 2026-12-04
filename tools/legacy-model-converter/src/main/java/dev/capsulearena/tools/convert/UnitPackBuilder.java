@@ -23,6 +23,10 @@ public final class UnitPackBuilder {
         if(args.length!=2)throw new IllegalArgumentException("--build-unit <unit-spec.json> <output-root>");
         Path specPath=Path.of(args[0]).toRealPath();var spec=JsonParser.parseString(Files.readString(specPath)).getAsJsonObject();
         Path source=specPath.getParent().resolve(spec.get("source").getAsString()).normalize();
+        if(!Boolean.getBoolean("capsulearena.unitPackIgnoreLocal")){
+            Path local=specPath.getParent().resolve("../../../content/builtin").resolve(source.getFileName()).normalize();
+            if(Files.isDirectory(local)){out.println("local pack: "+local);source=local;}
+        }
         Path output=Path.of(args[1]).toAbsolutePath().normalize();
         String unit=spec.get("unit").getAsString(),modelName=spec.get("model").getAsString(),license=spec.get("license").getAsString();
         if(!modelName.matches("\\d+")||!unit.matches("[a-z0-9_]+"))throw new IllegalArgumentException("unit id [a-z0-9_]+ and numeric model id required");
@@ -30,8 +34,18 @@ public final class UnitPackBuilder {
         var model=pack.models().get(new ContentId(spec.get("modelDocument").getAsString()));
         var skin=spec.has("skin")?pack.skins().get(new ContentId(spec.get("skin").getAsString())):null;
         if(model==null||spec.has("skin")&&skin==null)throw new IllegalArgumentException("model or skin absent from "+source);
-        var textures=new LinkedHashMap<String,String>();var materialTextures=spec.getAsJsonObject("textures");
-        for(var e:materialTextures.entrySet())textures.put(e.getKey(),e.getValue().getAsJsonObject().get("id").getAsString());
+        var textures=new LinkedHashMap<String,String>();var materialSpecs=new LinkedHashMap<String,UnitModelBuilder.MaterialSpec>();
+        var materialTextures=spec.getAsJsonObject("textures");
+        for(var e:materialTextures.entrySet()){
+            var obj=e.getValue().getAsJsonObject();
+            textures.put(e.getKey(),obj.get("id").getAsString());
+            float[] diff=obj.has("alpha")?new float[]{1f,1f,1f,obj.get("alpha").getAsFloat()}:null;
+            float[] emit=null;
+            if(obj.has("emissive")){var arr=obj.getAsJsonArray("emissive");emit=new float[]{arr.get(0).getAsFloat(),arr.get(1).getAsFloat(),arr.get(2).getAsFloat(),1f};}
+            if(diff!=null||emit!=null)materialSpecs.put(e.getKey(),new UnitModelBuilder.MaterialSpec(diff,emit));
+        }
+        var nodeProperties=new LinkedHashMap<String,Integer>();
+        if(spec.has("nodeProperties"))for(var e:spec.getAsJsonObject("nodeProperties").entrySet())nodeProperties.put(e.getKey(),e.getValue().getAsInt());
         float height=spec.get("height").getAsFloat(),overlap=spec.get("overlap").getAsFloat();
         float top=0;for(var mesh:model.meshes())for(var v:mesh.vertices())top=Math.max(top,v.position().get(1));
         float scale=height/top;
@@ -43,7 +57,7 @@ public final class UnitPackBuilder {
 
         // Model geometry.
         String modelBase="builtin:model/models/"+modelName;var modelId=new ContentId(modelBase);
-        var built=UnitModelBuilder.build(model,skin,textures,scale,overlap,modelName+".mod",new ContentId(modelBase+"/rig"),modelId);
+        var built=UnitModelBuilder.build(model,skin,textures,materialSpecs,nodeProperties,scale,overlap,modelName+".mod",new ContentId(modelBase+"/rig"),modelId);
         byte[] layout=new HostDataDocument(new ContentId(modelBase+"/layout"),ModelPackExporter.LAYOUT_PROFILE,json(built.documents().binding())).encode();
 
         // Clips, one per engine clip id, and the presentation program naming each action's clip.
@@ -97,6 +111,21 @@ public final class UnitPackBuilder {
                 var persona=spec.getAsJsonObject("hudPersona").deepCopy();var texture=hudTexture(pack,persona);persona.remove("texture");
                 persona.addProperty("width",texture.width());persona.addProperty("height",texture.height());definition.add("hudPersona",persona);
             }
+            // Per-unit movement loop audio override (thruster / spaceIdle).
+            if(spec.has("movementAudio")){
+                var srcAudio=spec.getAsJsonObject("movementAudio");var sounds=spec.has("sounds")?spec.getAsJsonObject("sounds"):new JsonObject();
+                var outAudio=new JsonObject();
+                for(String key:List.of("thruster","spaceIdle")){
+                    if(!srcAudio.has(key)||!srcAudio.get(key).isJsonObject())continue;
+                    var row=srcAudio.getAsJsonObject(key);String sid=row.get("sound").getAsString();
+                    if(!sid.matches("\\d+")||!sounds.has(sid))throw new IllegalArgumentException("movementAudio "+key+" names absent sound: "+sid);
+                    var entry=new JsonObject();entry.addProperty("path","sdrs\\"+sid+".zsd");
+                    entry.addProperty("nearRaw",row.has("nearRaw")?row.get("nearRaw").getAsFloat():1000.0f);
+                    entry.addProperty("farRaw",row.has("farRaw")?row.get("farRaw").getAsFloat():3000.0f);
+                    outAudio.add(key,entry);
+                }
+                if(outAudio.size()>0)definition.add("movementAudio",outAudio);
+            }
             var document=new UnitDocument(new ContentId("builtin:unit/"+unit),UnitPackExporter.PROFILE,unitId,definition);
             entries.add(member(media,document.id(),"unit","unit.cunit.json",document.encode()));
             var rows=new ArrayList<TableFragmentDocument.Row>();int at=0;
@@ -113,6 +142,28 @@ public final class UnitPackBuilder {
             // The model's action controls, derived from the same events as its presentation (equal by construction).
             var controls=UnitActionEvents.controlsTable(actions);
             if(controls.size()>0)rows.add(new TableFragmentDocument.Row("runtime/model_action_controls.json",List.of("models"),modelName,(1L<<40)+(long)unitId*256+at++,controls));
+            if(spec.has("catalogPortrait")&&spec.get("catalogPortrait").isJsonObject()){
+                var cp=spec.getAsJsonObject("catalogPortrait");
+                for(String[] pair:List.of(new String[]{"id","texture"},new String[]{"dimId","dimTexture"})){
+                    if(!cp.has(pair[0])||!cp.has(pair[1]))continue;
+                    String pid=cp.get(pair[0]).getAsString();
+                    var ptex=pack.textures().get(new ContentId(cp.get(pair[1]).getAsString()));
+                    if(ptex==null)throw new IllegalArgumentException("catalog portrait texture absent: "+cp.get(pair[1]).getAsString());
+                    String texKey="catalog/txrs\\"+pid+".txr",sprKey="catalog/sprs\\"+pid+".spr";
+                    var texVal=new JsonObject();
+                    texVal.addProperty("resource",ToolContentIdentity.namespace()+":textures/"+ToolContentIdentity.root()+"/catalog-ui/"+pid+".png");
+                    texVal.addProperty("width",ptex.width());texVal.addProperty("height",ptex.height());
+                    var uv=new JsonObject();uv.addProperty("left",0.0);uv.addProperty("top",0.0);uv.addProperty("right",1.0);uv.addProperty("bottom",1.0);
+                    var frame=new JsonObject();frame.addProperty("durationSourceUpdates",20);frame.addProperty("width",122);frame.addProperty("height",122);
+                    frame.add("uv",uv);frame.addProperty("colorArgb",4294967295L);frame.addProperty("texturePath",texKey);
+                    var framesArr=new JsonArray();framesArr.add(frame);
+                    var sprVal=new JsonObject();sprVal.addProperty("playbackRate",1.0);sprVal.add("frames",framesArr);
+                    for(String table:List.of("world-catalog.json","catalog-ui.json")){
+                        rows.add(new TableFragmentDocument.Row(table,List.of("textures"),texKey,(1L<<40)+(long)unitId*256+at++,texVal));
+                        rows.add(new TableFragmentDocument.Row(table,List.of("sprites"),sprKey,(1L<<40)+(long)unitId*256+at++,sprVal));
+                    }
+                }
+            }
             var fragment=new TableFragmentDocument(new ContentId("builtin:tables/"+unit),rows);
             entries.add(member(media,fragment.id(),"table_fragment","tables.ctable.json",fragment.encode()));
         }
@@ -124,10 +175,32 @@ public final class UnitPackBuilder {
         // Textures: protocol RGBA8 documents or a flat colour, as PNG under the engine texture ids.
         Path textureDir=resources.resolve(("assets/"+ToolContentIdentity.namespace()+"/textures/"+ToolContentIdentity.root()));Files.createDirectories(textureDir);
         Files.writeString(resources.resolve("pack.mcmeta"),"{\"pack\": {\"pack_format\": 34, \"description\": \"built-in unit "+unit+"\"}}\n",StandardOpenOption.CREATE_NEW);
-        // The unit's catalog item model, as the code mod gives every original unit's item.
+        // The unit's catalog item model, as the code mod gives every original unit's item (or bespoke 2D icon when provided).
         if(spec.has("unitId")){
+            int itemUnitId=spec.get("unitId").getAsInt();
             Path items=Files.createDirectories(resources.resolve("assets/capsulearena/models/item"));
-            Files.writeString(items.resolve("mech_"+spec.get("unitId").getAsInt()+".json"),"{\"parent\":\"minecraft:item/template_spawn_egg\"}\n",StandardOpenOption.CREATE_NEW);
+            if(spec.has("itemIcon")&&spec.get("itemIcon").isJsonObject()){
+                String texId=spec.getAsJsonObject("itemIcon").get("texture").getAsString();
+                var iconTex=pack.textures().get(new ContentId(texId));
+                if(iconTex==null)throw new IllegalArgumentException("item icon texture absent: "+texId);
+                Path iconDir=Files.createDirectories(resources.resolve("assets/capsulearena/textures/item"));
+                ImageIO.write(image(iconTex),"png",iconDir.resolve("mech_"+itemUnitId+".png").toFile());
+                Files.writeString(items.resolve("mech_"+itemUnitId+".json"),
+                        "{\"parent\":\"minecraft:item/generated\",\"textures\":{\"layer0\":\"capsulearena:item/mech_"+itemUnitId+"\"}}\n",StandardOpenOption.CREATE_NEW);
+            }else{
+                Files.writeString(items.resolve("mech_"+itemUnitId+".json"),"{\"parent\":\"minecraft:item/template_spawn_egg\"}\n",StandardOpenOption.CREATE_NEW);
+            }
+        }
+        if(spec.has("catalogPortrait")&&spec.get("catalogPortrait").isJsonObject()){
+            var cp=spec.getAsJsonObject("catalogPortrait");
+            Path catDir=Files.createDirectories(resources.resolve("assets/"+ToolContentIdentity.namespace()+"/textures/"+ToolContentIdentity.root()+"/catalog-ui"));
+            for(String[] pair:List.of(new String[]{"id","texture"},new String[]{"dimId","dimTexture"})){
+                if(!cp.has(pair[0])||!cp.has(pair[1]))continue;
+                String pid=cp.get(pair[0]).getAsString();if(!pid.matches("[a-z0-9_]+"))throw new IllegalArgumentException("invalid catalog portrait id: "+pid);
+                var ptex=pack.textures().get(new ContentId(cp.get(pair[1]).getAsString()));
+                if(ptex==null)throw new IllegalArgumentException("catalog portrait texture absent: "+cp.get(pair[1]).getAsString());
+                ImageIO.write(image(ptex),"png",catDir.resolve(pid+".png").toFile());
+            }
         }
         if(spec.has("sounds"))UnitSounds.write(pack,spec.getAsJsonObject("sounds"),resources);
         if(spec.has("hudTheme")){

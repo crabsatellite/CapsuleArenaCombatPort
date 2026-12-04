@@ -1,0 +1,80 @@
+{
+  "format": "combat-pack",
+  "version": 1,
+  "id": "builtin:reset_dragon_funnel-media",
+  "license": "LicenseRef-Builtin-Reset-Dragon",
+  "entries": [
+    {
+      "id": "capsulecontent:clip/929001",
+      "kind": "animation",
+      "path": "clips/929001.canim",
+      "sha256": "62272137ff107de470f39a6564ff383129788b8984cee31d5520d859ab1d5725"
+    },
+    {
+      "id": "capsulecontent:clip/929001/rig",
+      "kind": "animation_rig",
+      "path": "clips/929001.crig.json",
+      "sha256": "84a1f6416770b0d8e9d805403a9147da42abcc967bed9429ecabb47aa97c2b62"
+    },
+    {
+      "id": "capsulecontent:clip/929001/layout",
+      "kind": "host_data",
+      "path": "clips/929001.layout.json",
+      "sha256": "c9c2db9d1ff9fd25e44529a8f20ac0ee7de85f6410f34fdd716cc33d2c9538e9"
+    },
+    {
+      "id": "capsulecontent:clip/929002",
+      "kind": "animation",
+      "path": "clips/929002.canim",
+      "sha256": "519bc6fbc6fe6b65f5f2c4bea1b329f8fc6b98e674e7e549a1946b5ee734936f"
+    },
+    {
+      "id": "capsulecontent:clip/929002/rig",
+      "kind": "animation_rig",
+      "path": "clips/929002.crig.json",
+      "sha256": "dd453ef5f039af4cf68d70e2c8114ce3142f52c1d7498bfec8570b06f8a0d231"
+    },
+    {
+      "id": "capsulecontent:clip/929002/layout",
+      "kind": "host_data",
+      "path": "clips/929002.layout.json",
+      "sha256": "e0783412a402cb4c01212457bd23409c60a57dfb5928c906b8a237409e0a9fb6"
+    },
+    {
+      "id": "builtin:model/models/90006/rig",
+      "kind": "model_rig",
+      "path": "models/90006.cmrig.json",
+      "sha256": "b28a230a3f4c8d78b8b146a51579b586cf7f6af37dc02152dd36261a2b93dc04"
+    },
+    {
+      "id": "builtin:model/models/90006/mesh",
+      "kind": "mesh_data",
+      "path": "models/90006.ccmd",
+      "sha256": "bc858e0d0725201b3701ec3c0a1c5b780d08e14e2d836ee54378e64bb83d4e59"
+    },
+    {
+      "id": "builtin:model/models/90006/layout",
+      "kind": "host_data",
+      "path": "models/90006.layout.json",
+      "sha256": "ef21d43571ca0ebae2062fca392355a0c282a6493fe47c8272bc08a1182470ba"
+    },
+    {
+      "id": "builtin:model/models/90006/program",
+      "kind": "presentation_program",
+      "path": "models/90006.cprogram.json",
+      "sha256": "c0ba8b6f0643aab6d8c8af83c90a1142a3f000095864a6a18126eb8c0b06ab95"
+    },
+    {
+      "id": "builtin:model/models/90006/obs",
+      "kind": "host_data",
+      "path": "models/90006.obs.json",
+      "sha256": "42fe45140ae5d7a5e0a58adb4bf6431096bc3f601ee34a1e809cf43df944c818"
+    },
+    {
+      "id": "builtin:media-index/reset_dragon_funnel",
+      "kind": "media_index",
+      "path": "media-index.json",
+      "sha256": "21a28eeeb0c5476375cfa116364ac3dbf56f5c8fdf002f58a9a10aa001eed109"
+    }
+  ]
+}

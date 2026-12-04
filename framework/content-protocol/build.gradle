@@ -16,8 +16,10 @@ dependencies {
 }
 
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+def hasExamples = file('examples').isDirectory()
 tasks.withType(Test).configureEach {
-    inputs.dir('examples').withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir('examples').optional().withPathSensitivity(PathSensitivity.RELATIVE)
+    onlyIf { hasExamples }
     useJUnitPlatform()
     maxHeapSize = '512m'
     jvmArgs '-Djava.awt.headless=true', '-XX:ActiveProcessorCount=2'

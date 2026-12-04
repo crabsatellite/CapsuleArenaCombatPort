@@ -42,6 +42,8 @@ public final class MechSpawnItemColors {
     }
 
     private static Palette load(String unit) {
+        var customIcon = ResourceLocation.fromNamespaceAndPath(CapsuleArena.MODID, "textures/item/mech_" + unit + ".png");
+        if (Minecraft.getInstance().getResourceManager().getResource(customIcon).isPresent()) return UNTINTED;
         var definition = UnitRegistry.getUnit(unit);
         if (definition != null && definition.getTextureIds().length > 0) {
             Palette texture = sample(definition.getTextureLocation(), 0, 0, 1, 1);

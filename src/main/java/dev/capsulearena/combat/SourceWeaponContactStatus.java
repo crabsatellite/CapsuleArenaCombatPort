@@ -24,7 +24,10 @@ public final class SourceWeaponContactStatus {
         if (loaded) return;
         try (var stream = dev.capsulearena.content.PrivateContentStreams.open(
                 ("assets/"+ContentIdentity.namespace()+"/"+ContentIdentity.root()+"/runtime/weapon-contact-status.json"))) {
-            if (stream == null) throw new IllegalStateException("missing contact status source registry");
+            if (stream == null) {
+                loaded = true;
+                return;
+            }
             var root = JsonParser.parseString(new String(stream.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
             if (root.get("schemaVersion").getAsInt() != 1) throw new IllegalStateException("contact status schema differs");
             for (var entry : root.getAsJsonObject("profiles").entrySet()) {

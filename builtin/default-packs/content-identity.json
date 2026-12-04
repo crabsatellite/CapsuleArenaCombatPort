@@ -1,0 +1,8 @@
+{
+  "format": "capsule-arena-content-identity",
+  "version": 1,
+  "namespace": "capsulecontent",
+  "root": "arena",
+  "contentMod": "capsulecontent_mod",
+  "researchPrefix": "arena_"
+}

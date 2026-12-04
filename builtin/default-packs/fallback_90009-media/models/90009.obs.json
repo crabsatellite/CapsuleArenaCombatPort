@@ -1,0 +1,35 @@
+{
+  "format": "combat-host-data",
+  "version": 1,
+  "id": "builtin:model/models/90009/obs",
+  "profile": "capsulearena:obs-binding/1",
+  "data": {
+    "format": "source-presentation-binding",
+    "version": 1,
+    "sourceApiSha256": "dbf68fd391c9eda088ad8bbcab2f77b676afcea14f0a318341df73e0c17bc09b",
+    "strings": [
+      {
+        "id": "imported:action/508e44d3fa6ca1c7aaa1cb66f8e3ee88760ab7b5e7a597ba6fe01f763d01b1e9",
+        "utf16": "RwBsAG8AYgBhAGwAXwBTAGMAcgBpAHAAdAA\u003d"
+      },
+      {
+        "id": "imported:name/508e44d3fa6ca1c7aaa1cb66f8e3ee88760ab7b5e7a597ba6fe01f763d01b1e9",
+        "utf16": "RwBsAG8AYgBhAGwAXwBTAGMAcgBpAHAAdAA\u003d"
+      },
+      {
+        "id": "imported:asset/3cb974e702bc80546d46e90249bce2de00b2df4eb0a8c11551cfd0448a34f220",
+        "utf16": "RwBsAG8AYgBhAGwAXwBpAHMAXwBOAG8AbgBlAF8AQQBuAGkAbQA\u003d"
+      }
+    ],
+    "operations": [],
+    "kinds": [],
+    "names": [
+      {
+        "id": "imported:action/508e44d3fa6ca1c7aaa1cb66f8e3ee88760ab7b5e7a597ba6fe01f763d01b1e9",
+        "name": "imported:name/508e44d3fa6ca1c7aaa1cb66f8e3ee88760ab7b5e7a597ba6fe01f763d01b1e9"
+      }
+    ],
+    "reserved": {},
+    "boundaries": []
+  }
+}

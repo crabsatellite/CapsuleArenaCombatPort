@@ -38,8 +38,10 @@ public final class SourceWeaponActionMotion {
     private static void ensureLoaded() {
         if (loaded) return;
         try (InputStream stream = dev.capsulearena.content.PrivateContentStreams.open(RESOURCE)) {
-            if (stream == null) throw new IllegalStateException(
-                    "missing weapon action-motion registry");
+            if (stream == null) {
+                loaded = true;
+                return;
+            }
             JsonObject root = JsonParser.parseString(
                     new String(stream.readAllBytes(), StandardCharsets.UTF_8))
                     .getAsJsonObject();

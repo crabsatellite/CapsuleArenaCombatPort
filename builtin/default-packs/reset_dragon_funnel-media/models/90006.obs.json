@@ -1,0 +1,119 @@
+{
+  "format": "combat-host-data",
+  "version": 1,
+  "id": "builtin:model/models/90006/obs",
+  "profile": "capsulearena:obs-binding/1",
+  "data": {
+    "format": "source-presentation-binding",
+    "version": 1,
+    "sourceApiSha256": "a9dc105c37a77f769c8bb6283c9da110df356df2fc0faf7afc0004c370e4fdc9",
+    "strings": [
+      {
+        "id": "imported:asset/d5b1f46b7e94c5d999100cccfb47f67cc41e4634959739122ac28bc755ae8e84",
+        "utf16": "RgB4AHIAcwBcADkAMAAwADEANAAuAHoAZgB4AA\u003d\u003d"
+      },
+      {
+        "id": "imported:asset/5988f4b03d2df79e65a5558739dcb3dc441ea65d2b93df3c92d3faaf29899390",
+        "utf16": "cwBkAHIAcwBcADkAMAAwADEANQAuAHoAcwBkAA\u003d\u003d"
+      },
+      {
+        "id": "imported:action/508e44d3fa6ca1c7aaa1cb66f8e3ee88760ab7b5e7a597ba6fe01f763d01b1e9",
+        "utf16": "RwBsAG8AYgBhAGwAXwBTAGMAcgBpAHAAdAA\u003d"
+      },
+      {
+        "id": "imported:name/508e44d3fa6ca1c7aaa1cb66f8e3ee88760ab7b5e7a597ba6fe01f763d01b1e9",
+        "utf16": "RwBsAG8AYgBhAGwAXwBTAGMAcgBpAHAAdAA\u003d"
+      },
+      {
+        "id": "imported:action/f1479909c07084cf274aedff6515abf7da42be41b53fde68128e26eee4512638",
+        "utf16": "ZgB1AG4AbgBlAGwAXwB3AGEAaQB0AA\u003d\u003d"
+      },
+      {
+        "id": "imported:name/f1479909c07084cf274aedff6515abf7da42be41b53fde68128e26eee4512638",
+        "utf16": "ZgB1AG4AbgBlAGwAXwB3AGEAaQB0AA\u003d\u003d"
+      },
+      {
+        "id": "imported:asset/4f30234fdc33d623ca436aa8ac608b8ac32baf75d266ae0c7482f44dc328d35d",
+        "utf16": "YQBuAHIAcwBcADkAMgA5ADAAMAAxAC4AYQBuAGkA"
+      },
+      {
+        "id": "imported:action/851e18102b26b2eca076c61d2fde48c6e06830711522f28c4b5b2ae725a13629",
+        "utf16": "ZgB1AG4AbgBlAGwAXwBhAHQAawA\u003d"
+      },
+      {
+        "id": "imported:name/851e18102b26b2eca076c61d2fde48c6e06830711522f28c4b5b2ae725a13629",
+        "utf16": "ZgB1AG4AbgBlAGwAXwBhAHQAawA\u003d"
+      },
+      {
+        "id": "imported:node/91e74791d47bc5f85adc32c53793693889cfba7595168b60f0c6be50f973b2bc",
+        "utf16": "OQAwADAAMQA0AC4AegBmAHgA"
+      },
+      {
+        "id": "imported:node/1f4a437dd4e2b20e9d22e115a7c9c38db097acd92e7a66d2313a411220a24216",
+        "utf16": "OQAwADAAMQA1AC4AegBzAGQA"
+      },
+      {
+        "id": "imported:node/a700b1460365be6e889e2cceb0e2548f13b3debce7fd3cc90039a21823dba95f",
+        "utf16": "ZgB1AG4AbgBlAGwAXwB0AGkAcAA\u003d"
+      },
+      {
+        "id": "imported:asset/75056d165b57fcbb34e0146a8135e78ddb8a0195f8de680eb7c5a04b964ae818",
+        "utf16": "YQBuAHIAcwBcADkAMgA5ADAAMAAyAC4AYQBuAGkA"
+      },
+      {
+        "id": "imported:asset/3cb974e702bc80546d46e90249bce2de00b2df4eb0a8c11551cfd0448a34f220",
+        "utf16": "RwBsAG8AYgBhAGwAXwBpAHMAXwBOAG8AbgBlAF8AQQBuAGkAbQA\u003d"
+      }
+    ],
+    "operations": [
+      {
+        "id": "imported:operation/7fde8eebf388fcff667a89be60430cc6e198b1a78cb603a39cdd09885a3336e3",
+        "raw": 14
+      },
+      {
+        "id": "presentation:scale",
+        "raw": 10
+      },
+      {
+        "id": "presentation:attach_effect_forced",
+        "raw": 6
+      },
+      {
+        "id": "presentation:sound",
+        "raw": 11
+      }
+    ],
+    "kinds": [
+      {
+        "id": "visual:effect",
+        "raw": 131075
+      },
+      {
+        "id": "audio:source",
+        "raw": 196608
+      }
+    ],
+    "names": [
+      {
+        "id": "imported:action/508e44d3fa6ca1c7aaa1cb66f8e3ee88760ab7b5e7a597ba6fe01f763d01b1e9",
+        "name": "imported:name/508e44d3fa6ca1c7aaa1cb66f8e3ee88760ab7b5e7a597ba6fe01f763d01b1e9"
+      },
+      {
+        "id": "imported:action/f1479909c07084cf274aedff6515abf7da42be41b53fde68128e26eee4512638",
+        "name": "imported:name/f1479909c07084cf274aedff6515abf7da42be41b53fde68128e26eee4512638"
+      },
+      {
+        "id": "imported:action/851e18102b26b2eca076c61d2fde48c6e06830711522f28c4b5b2ae725a13629",
+        "name": "imported:name/851e18102b26b2eca076c61d2fde48c6e06830711522f28c4b5b2ae725a13629"
+      }
+    ],
+    "reserved": {
+      "event_0": 0,
+      "event_1": 0,
+      "event_2": 0,
+      "event_3": 0,
+      "event_4": 0
+    },
+    "boundaries": []
+  }
+}

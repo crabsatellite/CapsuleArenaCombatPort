@@ -1029,7 +1029,7 @@ public final class ArenaNetwork {
             } else if (payload.fixture().equals("special_melee")
                     || payload.fixture().equals("special_melee_empty_sp")) {
                 makeFixtureMachineDurable(createFixtureMachine(
-                        context.player(), "10001", 0.0, 22.0));
+                        context.player(), UnitRegistry.effectiveDefaultUnitId(), 0.0, 22.0));
                 createFixtureCow(context.player(), 3.0, 25.0);
             } else if (payload.fixture().equals("normal_melee")) {
                 createFixtureHostile(context.player(), 0.0, 9.0);
@@ -1075,7 +1075,7 @@ public final class ArenaNetwork {
                 }
             } else {
                 UnitEntity target = createFixtureMachine(
-                        context.player(), "10001", 0.0, 4.0);
+                        context.player(), UnitRegistry.effectiveDefaultUnitId(), 0.0, 4.0);
                 if (payload.fixture().equals("special_ranged")
                         || payload.fixture().equals("special_map_weapon")) {
                     makeFixtureMachineDurable(target);

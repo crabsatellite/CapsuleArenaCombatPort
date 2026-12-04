@@ -48,6 +48,7 @@ import java.util.UUID;
  * to draw. */
 public final class ArenaBuiltinUnitClientTest {
     public static final String SCENARIO = "runtime_render_builtin_units";
+    private static final int INITIAL_DRAW_LIMIT_TICKS = 200;
     private static final List<JsonObject> ARTIFACTS = new ArrayList<>();
     private static final List<UnitDefinition> UNITS = new ArrayList<>();
     private static final List<JsonObject> ROWS = new ArrayList<>();
@@ -90,7 +91,7 @@ public final class ArenaBuiltinUnitClientTest {
             if (UNITS.isEmpty()) { CapsuleArena.LOGGER.info("[builtin units client] none configured"); return finish(); }
             if (!listening) { NeoForge.EVENT_BUS.addListener(LISTEN); listening = true; }
             if (stage == 0) {
-                var request = new BareMetalCombatFixturePayload("10001", "visual_melee_no_target");
+                var request = new BareMetalCombatFixturePayload(UnitRegistry.effectiveDefaultUnitId(), "visual_melee_no_target");
                 generation = request.generation(); PacketDistributor.sendToServer(request); stage = 1; ticks = 0; return null;
             }
             UnitEntity owner = current();
@@ -114,7 +115,7 @@ public final class ArenaBuiltinUnitClientTest {
             if (results) return resultsStage(mc, definition);
             if (special) return specialStage(mc, owner, definition);
             if (!definition.getUnitId().equals(owner.getUnitId())) {
-                boolean window = index == 0 && windowState == 0;
+                boolean window = windowState == 0;
                 if (window) windowState = 1;
                 mc.getSingleplayerServer().execute(() -> {
                     var serverOwner = mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID()).getVehicle();
@@ -145,7 +146,9 @@ public final class ArenaBuiltinUnitClientTest {
             var drawnAnimation = UnitMeshRenderer.lastRenderedAnimation(entityId);
             if (stage == 2) {
                 if (drawnModel == null || !drawnModel.equals(definition.getModelLocation()) || drawnAnimation == null) {
-                    if (ticks > 200) throw new IllegalStateException("built-in unit not drawn: " + definition.getUnitId() + " model=" + drawnModel);
+                    if (ticks > INITIAL_DRAW_LIMIT_TICKS) {
+                        throw new IllegalStateException("built-in unit not drawn: " + definition.getUnitId() + " model=" + drawnModel);
+                    }
                     return null;
                 }
                 if (windowState == 1) {
@@ -163,18 +166,54 @@ public final class ArenaBuiltinUnitClientTest {
                     windowState = 2;
                 }
                 if (ticks < 40) return null;
+                String missingHud = missingFixedPersonaDraw(definition);
+                if (missingHud != null) {
+                    if (ticks > INITIAL_DRAW_LIMIT_TICKS) {
+                        throw new IllegalStateException("built-in unit " + definition.getUnitId() + " " + missingHud);
+                    }
+                    return null;
+                }
                 var theme = definition.getHudTheme();
                 if (theme != null && mc.getResourceManager().getResource(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
                         ContentIdentity.namespace(), ("textures/"+ContentIdentity.root()+"/hud/") + theme.atlas() + ".png")).isEmpty())
                     throw new IllegalStateException("built-in unit HUD theme atlas not provided: " + theme.atlas());
-                checkPersonaFixed(definition);
+                var itemTex = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
+                        CapsuleArena.MODID, "textures/item/mech_" + definition.getUnitId() + ".png");
+                var itemModel = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
+                        CapsuleArena.MODID, "models/item/mech_" + definition.getUnitId() + ".json");
+                if (mc.getResourceManager().getResource(itemTex).isEmpty() || mc.getResourceManager().getResource(itemModel).isEmpty())
+                    throw new IllegalStateException("built-in unit item icon missing: " + itemTex + " / " + itemModel);
+                var iconRow = new JsonObject(); iconRow.addProperty("label", definition.getUnitId() + "-item-icon");
+                iconRow.addProperty("ok", true); ROWS.add(iconRow);
                 capture(definition.getUnitId() + "-stand", drawnModel.toString(), drawnAnimation.toString());
                 mc.options.keyUp.setDown(true); stage = 3; ticks = 0; return null;
             }
             if (stage == 3) {
                 if (ticks < 30) return null;
                 capture(definition.getUnitId() + "-move", String.valueOf(drawnModel), String.valueOf(drawnAnimation));
+                if (definition.getMovementAudio() != null && definition.getMovementAudio().thruster() != null) {
+                    SOUNDS.clear();
+                    mc.options.keyJump.setDown(true);
+                    stage = 35; ticks = 0; return null;
+                }
                 mc.options.keyUp.setDown(false); stage = 4; ticks = 0; return null;
+            }
+            if (stage == 35) {
+                String expectedBoost = (ContentIdentity.namespace() + ":")
+                        + dev.capsulearena.animation.obs.ObsEventProcessor.soundEventIdFromPath(
+                                definition.getMovementAudio().thruster().path());
+                if (!SOUNDS.contains(expectedBoost)) {
+                    if (ticks > 80) throw new IllegalStateException("built-in unit " + definition.getUnitId()
+                            + " boost did not play " + expectedBoost + "; heard " + SOUNDS);
+                    return null;
+                }
+                if (ticks < 10) return null;
+                capture(definition.getUnitId() + "-boost", String.valueOf(drawnModel), String.valueOf(drawnAnimation));
+                var row = new JsonObject(); row.addProperty("label", definition.getUnitId() + "-boost-sound");
+                row.addProperty("sound", expectedBoost); ROWS.add(row);
+                mc.options.keyJump.setDown(false);
+                mc.options.keyUp.setDown(false);
+                stage = 4; ticks = 0; return null;
             }
             // Weapon slot 1 (rifle), then weapon slot 0 (saber): select with the physical hotbar key, fire with
             // the physical attack key, keep a frame mid-action, and wait for the action's own sound.
@@ -240,6 +279,7 @@ public final class ArenaBuiltinUnitClientTest {
         } catch (Throwable error) {
             failures++; CapsuleArena.LOGGER.error("[builtin units client] failed index={}", index, error);
             mc.options.keyUp.setDown(false);
+            mc.options.keyJump.setDown(false);
             return finish();
         }
     }
@@ -267,6 +307,7 @@ public final class ArenaBuiltinUnitClientTest {
         }
         if (stage == 11) {
             if (ticks < 20) return null;
+            SOUNDS.clear();
             net.minecraft.client.KeyMapping.click(mc.options.keyHotbarSlots[3].getKey()); stage = 12; ticks = 0; return null;
         }
         if (stage == 12) {
@@ -303,9 +344,10 @@ public final class ArenaBuiltinUnitClientTest {
         boolean melee = definition.getCombatWeapon(3).getSpecialAttackFamily() == SpecialAttackFamily.SPECIAL_MELEE;
         var hits = dev.capsulearena.client.render.SourceCinematicTargetEffects.observations(owner.getId()).stream()
                 .filter(r -> r.message == 1).toList();
+        String fallbackMissileModel = dev.capsulearena.content.SourceEngineResources.get().model("standardFallbackMissile");
         long contacts = melee ? hits.stream().filter(r -> r.disposition.equals("literal-point-contact") && r.effectId >= 0).count()
                 : hits.stream().filter(r -> r.branch.equals("delivery-terminal") && r.deliveryScene != null
-                        && r.deliveryScene.modelPath().equals("mdrs\\0435.mod") && r.deliveryScene.modelDraws() > 0).count();
+                        && r.deliveryScene.modelPath().equals(fallbackMissileModel) && r.deliveryScene.modelDraws() > 0).count();
         if (contacts <= 0)
             throw new IllegalStateException("built-in unit " + id + " cinematic DELAY 1 contacts=" + contacts + " of " + hits.size()
                     + " " + hits.stream().map(r -> r.disposition + "/" + r.branch).distinct().toList());
@@ -314,6 +356,12 @@ public final class ArenaBuiltinUnitClientTest {
                     + missingPersonaEvents(definition) + "; kill notices " + (dev.capsulearena.client.hud.ArenaPersonaHudRenderer.killNotices() - killNoticesBefore));
             return null;
         }
+        String activateSound = (ContentIdentity.namespace() + ":")
+                + dev.capsulearena.animation.obs.ObsEventProcessor.soundEventIdFromPath(firstSpecialActivateSound(definition));
+        if (!SOUNDS.contains(activateSound))
+            throw new IllegalStateException("built-in unit " + id + " special did not play " + activateSound + "; heard " + SOUNDS);
+        var spRow = new JsonObject(); spRow.addProperty("label", id + "-special-activate-sound");
+        spRow.addProperty("sound", activateSound); ROWS.add(spRow);
         if (definition.getHudPersona() != null) capture(id + "-persona", String.valueOf(UnitMeshRenderer.lastRenderedModel(owner.getId())),
                 String.valueOf(UnitMeshRenderer.lastRenderedAnimation(owner.getId())));
         var row = new JsonObject(); row.addProperty("label", id + "-special-cinematic");
@@ -332,6 +380,15 @@ public final class ArenaBuiltinUnitClientTest {
         String id = definition.getUnitId();
         int unit = Integer.parseInt(id);
         if (stage == 30) {
+            if (ticks == 1) {
+                mc.getSingleplayerServer().execute(() -> {
+                    var serverOwner = mc.getSingleplayerServer().getPlayerList().getPlayer(mc.player.getUUID()).getVehicle();
+                    if (serverOwner instanceof UnitEntity serverUnit && !id.equals(serverUnit.getUnitId())) {
+                        serverUnit.setUnitId(id);
+                    }
+                });
+            }
+            if (ticks < (index == 0 ? 45 : 12)) return null;
             var viewer = mc.player.getUUID();
             var seat = new dev.capsulearena.network.RoomSnapshotPayload.Seat(viewer, unit, 1, true, 0);
             mc.setScreen(new dev.capsulearena.client.hud.ArenaRoomScreen(new dev.capsulearena.network.RoomSnapshotPayload(
@@ -356,19 +413,20 @@ public final class ArenaBuiltinUnitClientTest {
         index++; stage = 30; ticks = 0; return null;
     }
 
-    /** While piloted, every fixed element (any of its cycling sprites), counter prefix and special stage is drawn. */
-    private static void checkPersonaFixed(UnitDefinition definition) {
+    /** Returns the first HUD draw the client still needs to observe after the unit changes. */
+    private static String missingFixedPersonaDraw(UnitDefinition definition) {
         var persona = definition.getHudPersona();
-        if (persona == null) return;
+        if (persona == null) return null;
         var seen = PERSONA.getOrDefault(definition.getUnitId(), java.util.Set.of());
         for (var element : persona.elements())
             if (element.sprites().stream().noneMatch(seen::contains))
-                throw new IllegalStateException("built-in unit " + definition.getUnitId() + " persona element not drawn: " + element.sprites());
+                return "persona element not drawn: " + element.sprites();
         for (var counter : persona.counters())
             if (!counter.prefix().isEmpty() && !seen.contains(counter.prefix()))
-                throw new IllegalStateException("built-in unit " + definition.getUnitId() + " persona counter not drawn: " + counter.prefix());
+                return "persona counter not drawn: " + counter.prefix();
         if (persona.stages() != null && persona.stages().sprites().stream().noneMatch(seen::contains))
-            throw new IllegalStateException("built-in unit " + definition.getUnitId() + " persona stage not drawn");
+            return "persona stage not drawn";
+        return null;
     }
 
     private static final java.util.Set<String> SPECIAL_RUN_EVENTS =
@@ -404,12 +462,27 @@ public final class ArenaBuiltinUnitClientTest {
         throw new IllegalStateException("action " + action + " plays no sound");
     }
 
+    /** The special-activation sound on {@code atk0_cine01} (90010/90020/90030/90040). */
+    private static String firstSpecialActivateSound(UnitDefinition definition) {
+        var obs = dev.capsulearena.client.model.ArenaModelManager.getActionCarrier(definition.getModelId());
+        var data = obs != null ? obs.getAnimation("atk0_cine01") : null;
+        if (data != null) {
+            for (int i = 0; i < data.getResourceTable().size(); i++) {
+                var resource = obs.getSourceResource(data, i);
+                if (resource != null && resource.isSound() && resource.path().toLowerCase().endsWith("0.zsd"))
+                    return resource.path();
+            }
+        }
+        throw new IllegalStateException("atk0_cine01 of " + definition.getUnitId() + " plays no special_activate sound");
+    }
+
     private static Integer finish() {
         done = true;
         if (listening) { NeoForge.EVENT_BUS.unregister(LISTEN); listening = false; }
         var mc = Minecraft.getInstance();
         if (camera != null) mc.options.setCameraType(camera);
         mc.options.keyUp.setDown(false);
+        mc.options.keyJump.setDown(false);
         try {
             Files.createDirectories(directory);
             var receipt = new JsonObject(); receipt.addProperty("schemaVersion", 1); receipt.addProperty("scenario", SCENARIO);

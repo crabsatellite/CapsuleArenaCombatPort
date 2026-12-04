@@ -24,7 +24,7 @@ public final class SourceFangLaunch {
     private static java.util.Map<Integer,java.util.List<String>> load() {
         String name=("assets/"+ContentIdentity.namespace()+"/"+ContentIdentity.root()+"/runtime/fang_launch.json");
         try(var input=dev.capsulearena.content.PrivateContentStreams.open(name)){
-            if(input==null)throw new IllegalStateException("missing "+name);
+            if(input==null)return java.util.Map.of();
             var root=com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(input,java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
             var result=new java.util.HashMap<Integer,java.util.List<String>>();
             for(var entry:root.getAsJsonObject("profiles").entrySet()){
@@ -38,7 +38,7 @@ public final class SourceFangLaunch {
     private static java.util.Map<String,String> loadDefaults() {
         String name=("assets/"+ContentIdentity.namespace()+"/"+ContentIdentity.root()+"/runtime/fang_launch.json");
         try(var input=dev.capsulearena.content.PrivateContentStreams.open(name)) {
-            if(input==null)throw new IllegalStateException("missing "+name);
+            if(input==null)return java.util.Map.of();
             var root=com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(input,java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
             var result=new java.util.HashMap<String,String>();
             for(var entry:root.getAsJsonObject("defaultAnimations").entrySet())result.put(entry.getKey(),entry.getValue().getAsString());

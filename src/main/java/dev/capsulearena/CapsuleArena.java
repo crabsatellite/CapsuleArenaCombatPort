@@ -115,7 +115,10 @@ public class CapsuleArena {
             NeoForge.EVENT_BUS.addListener(dev.capsulearena.client.audio.SourceHitConfirmationSoundInstance::onSoundSourceStarted);
             NeoForge.EVENT_BUS.addListener(dev.capsulearena.client.audio.SourceObsSoundInstance::onStreamingSourceStarted);
             NeoForge.EVENT_BUS.addListener(dev.capsulearena.client.audio.SourceHitConfirmationSoundInstance::onStreamingSourceStarted);
-            NeoForge.EVENT_BUS.addListener(dev.capsulearena.test.ArenaBareMetalSniperMatrixTest::sound);
+            if (dev.capsulearena.test.ArenaBareMetalSniperMatrixTest.SCENARIO.equals(
+                    System.getProperty(dev.capsulearena.test.ArenaScenarioTests.SCENARIOS_PROP, ""))) {
+                NeoForge.EVENT_BUS.addListener(dev.capsulearena.test.ArenaBareMetalSniperMatrixTest::sound);
+            }
         }
     }
 

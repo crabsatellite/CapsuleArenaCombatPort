@@ -60,7 +60,7 @@ public final class SourceAudioBufferWarmup {
         try {
             if(definitions==null&&definitionError.isEmpty()){
                 var resources=Minecraft.getInstance().getResourceManager().getResourceStack(ResourceLocation.fromNamespaceAndPath(ContentIdentity.namespace(),"sounds.json"));
-                if(resources.isEmpty())throw new IllegalStateException("missing source sounds.json");
+                if(resources.isEmpty())return;
                 var layers=new java.util.ArrayList<JsonObject>();
                 for(var resource:resources)try(var stream=resource.open()){layers.add(JsonParser.parseString(new String(stream.readAllBytes(),StandardCharsets.UTF_8)).getAsJsonObject());}
                 definitions=mergeDefinitions(layers);

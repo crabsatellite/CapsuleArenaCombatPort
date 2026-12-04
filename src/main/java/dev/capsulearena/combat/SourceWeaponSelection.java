@@ -57,7 +57,7 @@ public final class SourceWeaponSelection {
     private static Map<String, Swap> load() {
         String path = ("assets/"+ContentIdentity.namespace()+"/"+ContentIdentity.root()+"/runtime/weapon_selection.json");
         try (var stream = dev.capsulearena.content.PrivateContentStreams.open(path)) {
-            if (stream == null) throw new IllegalStateException("missing " + path);
+            if (stream == null) return Map.of();
             var root = JsonParser.parseReader(new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonObject();
             Map<String, Swap> result = new HashMap<>();
             for (var e : root.getAsJsonObject("profiles").entrySet()) {

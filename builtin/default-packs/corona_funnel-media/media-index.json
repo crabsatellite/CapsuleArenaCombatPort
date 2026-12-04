@@ -1,0 +1,26 @@
+{
+  "format": "combat-host-data",
+  "version": 1,
+  "id": "builtin:media-index/corona_funnel",
+  "profile": "capsulearena:media-index/1",
+  "data": {
+    "arena/animations/939001.ani": {
+      "clip": "capsulecontent:clip/939001",
+      "rig": "capsulecontent:clip/939001/rig",
+      "layout": "capsulecontent:clip/939001/layout"
+    },
+    "arena/animations/939002.ani": {
+      "clip": "capsulecontent:clip/939002",
+      "rig": "capsulecontent:clip/939002/rig",
+      "layout": "capsulecontent:clip/939002/layout"
+    },
+    "arena/models/90007.mod": {
+      "rig": "builtin:model/models/90007/rig",
+      "mesh": "builtin:model/models/90007/mesh",
+      "layout": "builtin:model/models/90007/layout",
+      "program": "builtin:model/models/90007/program",
+      "obs": "builtin:model/models/90007/obs",
+      "sourceSha256": "6e61cde661ea6674ccbe99bc4a0e3cdca33f1df9bc8b255856147a853b5a3b45"
+    }
+  }
+}

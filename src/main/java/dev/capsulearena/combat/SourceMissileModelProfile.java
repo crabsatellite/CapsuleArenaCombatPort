@@ -30,7 +30,7 @@ public record SourceMissileModelProfile(int weaponId,String modelPath,float scal
     private static Map<Integer,SourceMissileModelProfile> loadTable(String table){
         String path=("assets/"+ContentIdentity.namespace()+"/"+ContentIdentity.root()+"/runtime/missile_models.json");
         try(var stream=dev.capsulearena.content.PrivateContentStreams.open(path)){
-            if(stream==null)throw new IllegalStateException("missing "+path);
+            if(stream==null)return Map.of();
             var root=JsonParser.parseReader(new InputStreamReader(stream,StandardCharsets.UTF_8)).getAsJsonObject();
             var result=new HashMap<Integer,SourceMissileModelProfile>();
             for(var element:root.getAsJsonArray(table)){

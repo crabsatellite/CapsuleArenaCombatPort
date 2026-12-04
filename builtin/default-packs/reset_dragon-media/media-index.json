@@ -1,0 +1,281 @@
+{
+  "format": "combat-host-data",
+  "version": 1,
+  "id": "builtin:media-index/reset_dragon",
+  "profile": "capsulearena:media-index/1",
+  "data": {
+    "arena/animations/920001.ani": {
+      "clip": "capsulecontent:clip/920001",
+      "rig": "capsulecontent:clip/920001/rig",
+      "layout": "capsulecontent:clip/920001/layout"
+    },
+    "arena/animations/920002.ani": {
+      "clip": "capsulecontent:clip/920002",
+      "rig": "capsulecontent:clip/920002/rig",
+      "layout": "capsulecontent:clip/920002/layout"
+    },
+    "arena/animations/920003.ani": {
+      "clip": "capsulecontent:clip/920003",
+      "rig": "capsulecontent:clip/920003/rig",
+      "layout": "capsulecontent:clip/920003/layout"
+    },
+    "arena/animations/920004.ani": {
+      "clip": "capsulecontent:clip/920004",
+      "rig": "capsulecontent:clip/920004/rig",
+      "layout": "capsulecontent:clip/920004/layout"
+    },
+    "arena/animations/920005.ani": {
+      "clip": "capsulecontent:clip/920005",
+      "rig": "capsulecontent:clip/920005/rig",
+      "layout": "capsulecontent:clip/920005/layout"
+    },
+    "arena/animations/920006.ani": {
+      "clip": "capsulecontent:clip/920006",
+      "rig": "capsulecontent:clip/920006/rig",
+      "layout": "capsulecontent:clip/920006/layout"
+    },
+    "arena/animations/920007.ani": {
+      "clip": "capsulecontent:clip/920007",
+      "rig": "capsulecontent:clip/920007/rig",
+      "layout": "capsulecontent:clip/920007/layout"
+    },
+    "arena/animations/920008.ani": {
+      "clip": "capsulecontent:clip/920008",
+      "rig": "capsulecontent:clip/920008/rig",
+      "layout": "capsulecontent:clip/920008/layout"
+    },
+    "arena/animations/920009.ani": {
+      "clip": "capsulecontent:clip/920009",
+      "rig": "capsulecontent:clip/920009/rig",
+      "layout": "capsulecontent:clip/920009/layout"
+    },
+    "arena/animations/920010.ani": {
+      "clip": "capsulecontent:clip/920010",
+      "rig": "capsulecontent:clip/920010/rig",
+      "layout": "capsulecontent:clip/920010/layout"
+    },
+    "arena/animations/920011.ani": {
+      "clip": "capsulecontent:clip/920011",
+      "rig": "capsulecontent:clip/920011/rig",
+      "layout": "capsulecontent:clip/920011/layout"
+    },
+    "arena/animations/920012.ani": {
+      "clip": "capsulecontent:clip/920012",
+      "rig": "capsulecontent:clip/920012/rig",
+      "layout": "capsulecontent:clip/920012/layout"
+    },
+    "arena/animations/920013.ani": {
+      "clip": "capsulecontent:clip/920013",
+      "rig": "capsulecontent:clip/920013/rig",
+      "layout": "capsulecontent:clip/920013/layout"
+    },
+    "arena/animations/920014.ani": {
+      "clip": "capsulecontent:clip/920014",
+      "rig": "capsulecontent:clip/920014/rig",
+      "layout": "capsulecontent:clip/920014/layout"
+    },
+    "arena/animations/920015.ani": {
+      "clip": "capsulecontent:clip/920015",
+      "rig": "capsulecontent:clip/920015/rig",
+      "layout": "capsulecontent:clip/920015/layout"
+    },
+    "arena/animations/920016.ani": {
+      "clip": "capsulecontent:clip/920016",
+      "rig": "capsulecontent:clip/920016/rig",
+      "layout": "capsulecontent:clip/920016/layout"
+    },
+    "arena/animations/920017.ani": {
+      "clip": "capsulecontent:clip/920017",
+      "rig": "capsulecontent:clip/920017/rig",
+      "layout": "capsulecontent:clip/920017/layout"
+    },
+    "arena/animations/920018.ani": {
+      "clip": "capsulecontent:clip/920018",
+      "rig": "capsulecontent:clip/920018/rig",
+      "layout": "capsulecontent:clip/920018/layout"
+    },
+    "arena/animations/920019.ani": {
+      "clip": "capsulecontent:clip/920019",
+      "rig": "capsulecontent:clip/920019/rig",
+      "layout": "capsulecontent:clip/920019/layout"
+    },
+    "arena/animations/920020.ani": {
+      "clip": "capsulecontent:clip/920020",
+      "rig": "capsulecontent:clip/920020/rig",
+      "layout": "capsulecontent:clip/920020/layout"
+    },
+    "arena/animations/920021.ani": {
+      "clip": "capsulecontent:clip/920021",
+      "rig": "capsulecontent:clip/920021/rig",
+      "layout": "capsulecontent:clip/920021/layout"
+    },
+    "arena/animations/920022.ani": {
+      "clip": "capsulecontent:clip/920022",
+      "rig": "capsulecontent:clip/920022/rig",
+      "layout": "capsulecontent:clip/920022/layout"
+    },
+    "arena/animations/920023.ani": {
+      "clip": "capsulecontent:clip/920023",
+      "rig": "capsulecontent:clip/920023/rig",
+      "layout": "capsulecontent:clip/920023/layout"
+    },
+    "arena/animations/920024.ani": {
+      "clip": "capsulecontent:clip/920024",
+      "rig": "capsulecontent:clip/920024/rig",
+      "layout": "capsulecontent:clip/920024/layout"
+    },
+    "arena/animations/920025.ani": {
+      "clip": "capsulecontent:clip/920025",
+      "rig": "capsulecontent:clip/920025/rig",
+      "layout": "capsulecontent:clip/920025/layout"
+    },
+    "arena/animations/920026.ani": {
+      "clip": "capsulecontent:clip/920026",
+      "rig": "capsulecontent:clip/920026/rig",
+      "layout": "capsulecontent:clip/920026/layout"
+    },
+    "arena/animations/920027.ani": {
+      "clip": "capsulecontent:clip/920027",
+      "rig": "capsulecontent:clip/920027/rig",
+      "layout": "capsulecontent:clip/920027/layout"
+    },
+    "arena/animations/920028.ani": {
+      "clip": "capsulecontent:clip/920028",
+      "rig": "capsulecontent:clip/920028/rig",
+      "layout": "capsulecontent:clip/920028/layout"
+    },
+    "arena/animations/920029.ani": {
+      "clip": "capsulecontent:clip/920029",
+      "rig": "capsulecontent:clip/920029/rig",
+      "layout": "capsulecontent:clip/920029/layout"
+    },
+    "arena/animations/920030.ani": {
+      "clip": "capsulecontent:clip/920030",
+      "rig": "capsulecontent:clip/920030/rig",
+      "layout": "capsulecontent:clip/920030/layout"
+    },
+    "arena/animations/920031.ani": {
+      "clip": "capsulecontent:clip/920031",
+      "rig": "capsulecontent:clip/920031/rig",
+      "layout": "capsulecontent:clip/920031/layout"
+    },
+    "arena/animations/920032.ani": {
+      "clip": "capsulecontent:clip/920032",
+      "rig": "capsulecontent:clip/920032/rig",
+      "layout": "capsulecontent:clip/920032/layout"
+    },
+    "arena/animations/920033.ani": {
+      "clip": "capsulecontent:clip/920033",
+      "rig": "capsulecontent:clip/920033/rig",
+      "layout": "capsulecontent:clip/920033/layout"
+    },
+    "arena/animations/920034.ani": {
+      "clip": "capsulecontent:clip/920034",
+      "rig": "capsulecontent:clip/920034/rig",
+      "layout": "capsulecontent:clip/920034/layout"
+    },
+    "arena/animations/920035.ani": {
+      "clip": "capsulecontent:clip/920035",
+      "rig": "capsulecontent:clip/920035/rig",
+      "layout": "capsulecontent:clip/920035/layout"
+    },
+    "arena/animations/920036.ani": {
+      "clip": "capsulecontent:clip/920036",
+      "rig": "capsulecontent:clip/920036/rig",
+      "layout": "capsulecontent:clip/920036/layout"
+    },
+    "arena/animations/920037.ani": {
+      "clip": "capsulecontent:clip/920037",
+      "rig": "capsulecontent:clip/920037/rig",
+      "layout": "capsulecontent:clip/920037/layout"
+    },
+    "arena/animations/920038.ani": {
+      "clip": "capsulecontent:clip/920038",
+      "rig": "capsulecontent:clip/920038/rig",
+      "layout": "capsulecontent:clip/920038/layout"
+    },
+    "arena/animations/920039.ani": {
+      "clip": "capsulecontent:clip/920039",
+      "rig": "capsulecontent:clip/920039/rig",
+      "layout": "capsulecontent:clip/920039/layout"
+    },
+    "arena/animations/920040.ani": {
+      "clip": "capsulecontent:clip/920040",
+      "rig": "capsulecontent:clip/920040/rig",
+      "layout": "capsulecontent:clip/920040/layout"
+    },
+    "arena/animations/920041.ani": {
+      "clip": "capsulecontent:clip/920041",
+      "rig": "capsulecontent:clip/920041/rig",
+      "layout": "capsulecontent:clip/920041/layout"
+    },
+    "arena/animations/920042.ani": {
+      "clip": "capsulecontent:clip/920042",
+      "rig": "capsulecontent:clip/920042/rig",
+      "layout": "capsulecontent:clip/920042/layout"
+    },
+    "arena/animations/920043.ani": {
+      "clip": "capsulecontent:clip/920043",
+      "rig": "capsulecontent:clip/920043/rig",
+      "layout": "capsulecontent:clip/920043/layout"
+    },
+    "arena/animations/920044.ani": {
+      "clip": "capsulecontent:clip/920044",
+      "rig": "capsulecontent:clip/920044/rig",
+      "layout": "capsulecontent:clip/920044/layout"
+    },
+    "arena/animations/920045.ani": {
+      "clip": "capsulecontent:clip/920045",
+      "rig": "capsulecontent:clip/920045/rig",
+      "layout": "capsulecontent:clip/920045/layout"
+    },
+    "arena/animations/920046.ani": {
+      "clip": "capsulecontent:clip/920046",
+      "rig": "capsulecontent:clip/920046/rig",
+      "layout": "capsulecontent:clip/920046/layout"
+    },
+    "arena/animations/920047.ani": {
+      "clip": "capsulecontent:clip/920047",
+      "rig": "capsulecontent:clip/920047/rig",
+      "layout": "capsulecontent:clip/920047/layout"
+    },
+    "arena/animations/920048.ani": {
+      "clip": "capsulecontent:clip/920048",
+      "rig": "capsulecontent:clip/920048/rig",
+      "layout": "capsulecontent:clip/920048/layout"
+    },
+    "arena/animations/920049.ani": {
+      "clip": "capsulecontent:clip/920049",
+      "rig": "capsulecontent:clip/920049/rig",
+      "layout": "capsulecontent:clip/920049/layout"
+    },
+    "arena/animations/920050.ani": {
+      "clip": "capsulecontent:clip/920050",
+      "rig": "capsulecontent:clip/920050/rig",
+      "layout": "capsulecontent:clip/920050/layout"
+    },
+    "arena/animations/920051.ani": {
+      "clip": "capsulecontent:clip/920051",
+      "rig": "capsulecontent:clip/920051/rig",
+      "layout": "capsulecontent:clip/920051/layout"
+    },
+    "arena/animations/920052.ani": {
+      "clip": "capsulecontent:clip/920052",
+      "rig": "capsulecontent:clip/920052/rig",
+      "layout": "capsulecontent:clip/920052/layout"
+    },
+    "arena/animations/920053.ani": {
+      "clip": "capsulecontent:clip/920053",
+      "rig": "capsulecontent:clip/920053/rig",
+      "layout": "capsulecontent:clip/920053/layout"
+    },
+    "arena/models/90002.mod": {
+      "rig": "builtin:model/models/90002/rig",
+      "mesh": "builtin:model/models/90002/mesh",
+      "layout": "builtin:model/models/90002/layout",
+      "program": "builtin:model/models/90002/program",
+      "obs": "builtin:model/models/90002/obs",
+      "sourceSha256": "f04064b5ae63de1a115a24e250919e7cbc5243f92941857ccee797eab3c63e50"
+    }
+  }
+}

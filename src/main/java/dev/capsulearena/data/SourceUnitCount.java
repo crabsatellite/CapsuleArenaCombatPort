@@ -46,7 +46,10 @@ public final class SourceUnitCount {
      * (authored built-in packs are not indexed there). */
     public static java.util.Set<String> originalUnitIds() {
         try (var stream = dev.capsulearena.content.PrivateContentStreams.open(("assets/"+ContentIdentity.namespace()+"/"+ContentIdentity.root()+"/unit-index.json"))) {
-            if (stream == null) throw new IllegalStateException("missing bundled unit index");
+            if (stream == null) {
+                if (dev.capsulearena.content.ContentPacks.get() != null) return java.util.Set.of();
+                throw new IllegalStateException("missing bundled unit index");
+            }
             var index = JsonParser.parseReader(new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonObject();
             var result = new java.util.HashSet<String>();
             index.getAsJsonArray("unitIds").forEach(e -> result.add(e.getAsString()));

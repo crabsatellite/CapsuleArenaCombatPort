@@ -15,6 +15,7 @@ import java.util.*;
 public final class SourceTagHud {
     private final JsonObject data;
     private final Map<String,SourceUiLibrary.Texture> textures=new HashMap<>();
+    private SourceTagHud() { this.data = new JsonObject(); }
     public SourceTagHud(JsonObject data) {
         this.data=data.deepCopy();
         if(data.get("schemaVersion").getAsInt()!=1 || data.get("unitCount").getAsInt()!=data.getAsJsonObject("portraits").size()
@@ -30,11 +31,11 @@ public final class SourceTagHud {
     public static SourceTagHud bundled(){return Bundled.VALUE;}
     private static SourceTagHud load(){
         try(var in=dev.capsulearena.content.PrivateContentStreams.open(("/assets/"+ContentIdentity.namespace()+"/"+ContentIdentity.root()+"/tag-hud.json"))){
-            if(in==null)throw new IllegalStateException("missing Tag HUD");
+            if(in==null)return new SourceTagHud();
             return new SourceTagHud(JsonParser.parseReader(new InputStreamReader(in,StandardCharsets.UTF_8)).getAsJsonObject());
         }catch(java.io.IOException e){throw new IllegalStateException("Tag HUD",e);}
     }
-    public Set<String> units(){return Set.copyOf(data.getAsJsonObject("portraits").keySet());}
+    public Set<String> units(){return data.has("portraits") ? Set.copyOf(data.getAsJsonObject("portraits").keySet()) : Set.of();}
     public static int state(SourceTagView v,int slot){
         return v.banks().get(slot).hp()<=0 ? 2 : slot==v.active() && v.deckCooldownComplete() ? 0:1;
     }
@@ -52,7 +53,7 @@ public final class SourceTagHud {
     }
     private static int[] rect(JsonArray a){int[] r=new int[a.size()];for(int i=0;i<r.length;i++)r[i]=a.get(i).getAsInt();return r;}
     public List<SourceUiPanel.Draw> draws(SourceTagView v,boolean modal){
-        if(v==null || !v.running() || !modal)return List.of();
+        if(textures.isEmpty() || v==null || !v.running() || !modal)return List.of();
         List<SourceUiPanel.Draw> out=new ArrayList<>();String atlas=data.getAsJsonObject("textures").getAsJsonObject(dev.capsulearena.content.SourceEngineResources.get().texture("gridHudAtlas")).get("resource").getAsString();
         // Explicit MC placement adapter. Literal deck bounds/slot offsets are
         // not interpreted as fixed physical/GUI pixels on a full-screen game.

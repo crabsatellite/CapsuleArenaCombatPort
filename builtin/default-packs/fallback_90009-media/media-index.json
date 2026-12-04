@@ -1,0 +1,16 @@
+{
+  "format": "combat-host-data",
+  "version": 1,
+  "id": "builtin:media-index/fallback_90009",
+  "profile": "capsulearena:media-index/1",
+  "data": {
+    "arena/models/90009.mod": {
+      "rig": "builtin:model/models/90009/rig",
+      "mesh": "builtin:model/models/90009/mesh",
+      "layout": "builtin:model/models/90009/layout",
+      "program": "builtin:model/models/90009/program",
+      "obs": "builtin:model/models/90009/obs",
+      "sourceSha256": "727bc806b7dfdc0a9ca5cce4b368bf3cfbe2af599c94c9ecd54e7391987c26ab"
+    }
+  }
+}

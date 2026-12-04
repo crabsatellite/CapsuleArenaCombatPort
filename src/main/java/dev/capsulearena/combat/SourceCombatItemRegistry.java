@@ -32,8 +32,10 @@ public final class SourceCombatItemRegistry {
     private static synchronized void ensureLoaded() {
         if (loaded) return;
         try (InputStream stream = dev.capsulearena.content.PrivateContentStreams.open(RESOURCE)) {
-            if (stream == null) throw new IllegalStateException(
-                    "missing bundled combat-item registry");
+            if (stream == null) {
+                loaded = true;
+                return;
+            }
             install(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
         } catch (Exception exception) {
             throw new IllegalStateException(

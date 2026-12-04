@@ -50,7 +50,7 @@ public final class RushRuntime {
     private static java.util.Map<Integer, Assignment> loadAssignments() {
         try (var stream = dev.capsulearena.content.PrivateContentStreams.open(
                 ("assets/"+ContentIdentity.namespace()+"/"+ContentIdentity.root()+"/runtime/rush_assignments.json"))) {
-            if (stream == null) throw new IllegalStateException("missing source rush assignments");
+            if (stream == null) return java.util.Map.of();
             var root = com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(
                     stream, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
             if (root.get("schemaVersion").getAsInt() != 1) throw new IllegalStateException("rush assignment schema drift");
