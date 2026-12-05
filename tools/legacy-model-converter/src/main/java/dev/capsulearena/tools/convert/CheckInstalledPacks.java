@@ -5,6 +5,7 @@ import dev.combatcontent.protocol.FolderPack;
 import dev.combatcontent.protocol.HostDataDocument;
 import dev.combatcontent.protocol.PackInput;
 import dev.combatcontent.protocol.PackManifest;
+import dev.combatcontent.protocol.TableFragmentDocument;
 
 import java.io.File;
 import java.io.IOException;
@@ -93,6 +94,7 @@ final class CheckInstalledPacks {
         var resourceIds = new HashSet<String>();
         var engineMedia = new HashSet<String>();
         var identities = new TreeSet<String>();
+        var fragments = new ArrayList<TableFragmentDocument>();
         long members = 0;
         for (String part : selected.split(Pattern.quote(File.pathSeparator))) {
             if (part.isBlank()) continue;
@@ -130,8 +132,14 @@ final class CheckInstalledPacks {
                                     for (String name : media.data().keySet()) {
                                         if (!engineMedia.add(name)) throw new IOException("duplicate engine media: " + name);
                                     }
+                                } else if (entry.kind().equals("table_fragment")) {
+                                    var fragment = TableFragmentDocument.decode(payload);
+                                    if (!fragment.id().equals(entry.id())) {
+                                        throw new IOException("manifest/member identity differs: " + entry.path());
+                                    }
+                                    fragments.add(fragment);
                                 }
-                            } catch (IOException failure) {
+                            } catch (IOException | IllegalArgumentException failure) {
                                 throw new IOException(folder + ": " + failure.getMessage(), failure);
                             }
                             members++;
@@ -148,6 +156,11 @@ final class CheckInstalledPacks {
             }
         }
         if (manifests.isEmpty()) throw new IOException("No protocol packs under " + selected);
+        try {
+            TableFragmentDocument.merge(fragments);
+        } catch (IllegalArgumentException failure) {
+            throw new IOException("Protocol tables cannot be combined: " + failure.getMessage(), failure);
+        }
         manifests.sort(String::compareTo);
         return new Inventory(List.copyOf(manifests), List.copyOf(resources), List.copyOf(identities), members);
     }

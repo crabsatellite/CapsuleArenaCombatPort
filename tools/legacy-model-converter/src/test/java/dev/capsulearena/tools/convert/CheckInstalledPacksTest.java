@@ -1,10 +1,12 @@
 package dev.capsulearena.tools.convert;
 
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import dev.combatcontent.protocol.ContentId;
 import dev.combatcontent.protocol.FolderPack;
 import dev.combatcontent.protocol.HostDataDocument;
 import dev.combatcontent.protocol.PackManifest;
+import dev.combatcontent.protocol.TableFragmentDocument;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -105,6 +107,41 @@ class CheckInstalledPacksTest {
         IOException failure = assertThrows(IOException.class, () -> verify(roots, roots, output));
         assertTrue(failure.getMessage().contains("duplicate engine media: demo/animations/one.ani"));
         assertEquals(0, output.size());
+    }
+
+    @Test void verifiesThatMatchingCollectionsCanCombineTheirTableFragments() throws Exception {
+        String skeleton = "{\"forms\":[]}";
+        Path primary = tableCollection("primary", skeleton, 0, "basic");
+        Path compatible = tableCollection("compatible", skeleton, 1, "alternate");
+        Path conflictingSkeleton = tableCollection("skeleton", "{\"forms\":[],\"timers\":[]}", 1, "alternate");
+        Path conflictingRow = tableCollection("position", skeleton, 0, "alternate");
+        for (Path extension : List.of(compatible, conflictingSkeleton, conflictingRow)) {
+            assertTrue(verifySingle(extension).matches("[0-9a-f]{64}"));
+        }
+        var output = new ByteArrayOutputStream();
+        String valid = primary + File.pathSeparator + compatible;
+        assertEquals(0, verify(valid, valid, output));
+        for (Path extension : List.of(conflictingSkeleton, conflictingRow)) {
+            output.reset();
+            String invalid = primary + File.pathSeparator + extension;
+            IOException failure = assertThrows(IOException.class, () -> verify(invalid, invalid, output));
+            assertTrue(failure.getMessage().contains("Protocol tables cannot be combined: conflicting table"));
+            assertEquals(0, output.size());
+        }
+    }
+
+    private Path tableCollection(String name, String skeleton, long position, String form) throws IOException {
+        Path root = Files.createDirectory(temporary.resolve(name));
+        Path protocol = Files.createDirectory(root.resolve("tables"));
+        var fragment = new TableFragmentDocument(new ContentId("example:tables/" + name), List.of(
+                new TableFragmentDocument.Row("forms.json", List.of(), null, 0, JsonParser.parseString(skeleton)),
+                new TableFragmentDocument.Row("forms.json", List.of("forms"), null, position, new JsonPrimitive(form))));
+        byte[] bytes = fragment.encode();
+        var member = new PackManifest.Entry(fragment.id(), "table_fragment", "forms.ctable.json", FolderPack.sha256(bytes));
+        var manifest = new PackManifest(new ContentId("example:collection/" + name), "CC0-1.0", List.of(member));
+        Files.write(protocol.resolve("forms.ctable.json"), bytes);
+        Files.write(protocol.resolve("pack.json"), manifest.encode());
+        return root;
     }
 
     private static int verify(Path server, Path client, ByteArrayOutputStream output) throws IOException {
