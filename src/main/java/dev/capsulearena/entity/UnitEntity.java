@@ -16743,14 +16743,14 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                     }
                     boolean releaseTriggered = false;
                     if (pressed && !held) {
-                        clientPredictedChargeShot.sample(true);
-                        var tap = clientPredictedChargeShot.sample(false);
+                        clientPredictedChargeShot.sample(true, charge);
+                        var tap = clientPredictedChargeShot.sample(false, charge);
                         releaseTriggered = tap.releaseCommand();
                         clientPredictedChargeShot.charge(tap.chargeHeld(), charge, ammoPositive,
                                 clientPredictedChargePresentation);
                     } else {
                         for (int step = 0; step < 3; step++) {
-                            var input = clientPredictedChargeShot.sample(held);
+                            var input = clientPredictedChargeShot.sample(held, charge);
                             releaseTriggered |= input.releaseCommand();
                             clientPredictedChargeShot.charge(input.chargeHeld(), charge, ammoPositive,
                                     clientPredictedChargePresentation);
@@ -17028,10 +17028,10 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         sourceChargeShot.setPendingRelease(attackFSM != null && attackFSM.hasPendingSourceOrdinaryRange());
         if (sourceChargeSubstepTapPending) {
             sourceChargeSubstepTapPending = false;
-            sourceChargeShot.sample(true);
-            input = sourceChargeShot.sample(false);
+            sourceChargeShot.sample(true, charge);
+            input = sourceChargeShot.sample(false, charge);
         } else {
-            input = sourceChargeShot.sample(originalPrimaryAttackInputHeld);
+            input = sourceChargeShot.sample(originalPrimaryAttackInputHeld, charge);
         }
         if (input.releaseCommand()) {
             if (originalPrimaryAttackSelectionBound) attackFSM.tryAttackSelected(slot, true);

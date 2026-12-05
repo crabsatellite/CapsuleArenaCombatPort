@@ -51,19 +51,27 @@ public final class SourceChargeShot {
     }
 
     /**
-     * 0x672FD0 for a weapon that charges, in one update. While the key is
-     * pressed or held and +0xC40 is clear the hold count grows; its first ten
-     * updates reset the stage unless a shot is in flight (0x670080), and from
-     * the 11th the charge is held. Otherwise the count returns to 0.
+     * 0x672FD0 for an unconfigured weapon, in one update. It starts charging
+     * on the 11th held update. Until then, the stage resets unless a shot is
+     * in flight (0x670080).
      */
     public Input sample(boolean held) {
+        return sample(held, CHARGE_HELD_UPDATES);
+    }
+
+    public Input sample(boolean held, SourceChargeWeapons.Charge charge) {
+        return sample(held, charge.holdStartUpdates());
+    }
+
+    private Input sample(boolean held, int holdStartUpdates) {
+        boolean pressed = held && !previousHeld;
         boolean released = previousHeld && !held;
         previousHeld = held;
         boolean chargeHeld = false;
         if (held && !blocked) {
             heldUpdates++;
-            if (heldUpdates < CHARGE_HELD_UPDATES) resetUnlessInFlight();
-            else chargeHeld = true;
+            if (pressed || heldUpdates < holdStartUpdates) resetUnlessInFlight();
+            chargeHeld = heldUpdates >= holdStartUpdates;
         } else heldUpdates = 0;
         return new Input(released, chargeHeld);
     }

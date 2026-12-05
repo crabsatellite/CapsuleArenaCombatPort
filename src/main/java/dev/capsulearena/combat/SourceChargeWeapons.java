@@ -55,17 +55,33 @@ public final class SourceChargeWeapons {
         }
     }
 
-    public record Charge(int weapon, int chargeRecord, List<Stage> stages) {
+    public record Charge(int weapon, int chargeRecord, int holdStartUpdates, List<Stage> stages) {
+        public Charge(int weapon, int chargeRecord, List<Stage> stages) {
+            this(weapon, chargeRecord, SourceChargeShot.CHARGE_HELD_UPDATES, stages);
+        }
+
         public Charge {
             stages = List.copyOf(stages);
             if (weapon <= 0 || chargeRecord <= 0 || stages.size() > 4)
                 throw new IllegalArgumentException("charge needs a weapon, a record and at most four stages");
+            if (holdStartUpdates < 1 || holdStartUpdates > 255)
+                throw new IllegalArgumentException("charge start must be in [1, 255] held updates");
             for (int index = 0; index < stages.size(); index++)
                 if ((index == 0) != (stages.get(index).weapon() == 0))
                     throw new IllegalArgumentException("only the base stage keeps the slot's weapon");
         }
         /** The number of stages after the base one (0x6BA330's limit). */
         public int lastStage() { return Math.max(0, stages.size() - 1); }
+
+        static int readHoldStartUpdates(JsonObject value, int schemaVersion) {
+            var start = value.get("holdStartUpdates");
+            if (start == null) return SourceChargeShot.CHARGE_HELD_UPDATES;
+            if (schemaVersion < 3)
+                throw new IllegalArgumentException("explicit charge start requires schema 3");
+            if (!start.isJsonPrimitive() || !start.getAsJsonPrimitive().isNumber())
+                throw new IllegalArgumentException("charge start must be a number");
+            return start.getAsBigDecimal().intValueExact();
+        }
     }
 
     private static final String PATH = "assets/" + ContentIdentity.namespace() + "/" + ContentIdentity.root()
@@ -85,7 +101,8 @@ public final class SourceChargeWeapons {
             if (stream == null) return Map.of();
             JsonObject root = JsonParser.parseReader(new InputStreamReader(stream, StandardCharsets.UTF_8)).getAsJsonObject();
             var source = root.getAsJsonObject("source");
-            if (root.get("schemaVersion").getAsInt() != 2
+            int schemaVersion = root.get("schemaVersion").getAsInt();
+            if ((schemaVersion != 2 && schemaVersion != 3)
                     || !RuntimeTableIdentity.wellFormed(source.get("weaponTableSha256").getAsString())
                     || !RuntimeTableIdentity.wellFormed(source.get("chargeTableSha256").getAsString())
                     || !RuntimeTableIdentity.wellFormed(source.get("stageWeaponTableSha256").getAsString()))
@@ -103,7 +120,8 @@ public final class SourceChargeWeapons {
                 }
                 if (!stages.isEmpty() && stages.get(0).record() != value.get("chargeRecord").getAsInt())
                     throw new IllegalStateException("charge weapon " + weapon + " does not start at its own record");
-                charges.put(weapon, new Charge(weapon, value.get("chargeRecord").getAsInt(), stages));
+                charges.put(weapon, new Charge(weapon, value.get("chargeRecord").getAsInt(),
+                        Charge.readHoldStartUpdates(value, schemaVersion), stages));
             }
             if (charges.size() != root.get("weaponCount").getAsInt())
                 throw new IllegalStateException("charge weapon count differs from its rows");

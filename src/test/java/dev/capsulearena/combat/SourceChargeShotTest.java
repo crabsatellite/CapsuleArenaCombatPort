@@ -1,5 +1,6 @@
 package dev.capsulearena.combat;
 
+import com.google.gson.JsonParser;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -68,6 +69,41 @@ class SourceChargeShotTest {
         for (int update = 0; update < 4; update++) update(shot, true);
         assertTrue(shot.sample(false).releaseCommand());
         assertEquals(0, shot.rangeInit(true), "a tap fires the base stage");
+    }
+
+    @Test void aDeclaredHoldStartCountsFromTheFirstUpdateAndKeepsTheReleaseStage() {
+        var charge = new SourceChargeWeapons.Charge(100, 101, 1, List.of(
+                new SourceChargeWeapons.Stage(101, 70, 0, START, SourceChargeWeapons.Effect.NONE, 0),
+                new SourceChargeWeapons.Stage(102, 0, 103, SourceChargeWeapons.Effect.NONE, REACHED, 0)));
+        for (int updates : List.of(69, 70)) {
+            var shot = new SourceChargeShot();
+            for (int update = 0; update < updates; update++) {
+                var input = shot.sample(true, charge);
+                assertTrue(input.chargeHeld());
+                assertFalse(input.releaseCommand());
+                shot.charge(input.chargeHeld(), charge, true);
+            }
+            var release = shot.sample(false, charge);
+            assertTrue(release.releaseCommand());
+            assertEquals(SourceChargeShot.Event.STOPPED, shot.charge(release.chargeHeld(), charge, true));
+            assertEquals(updates == 70 ? 1 : 0, shot.rangeInit(true));
+            assertFalse(shot.sample(false, charge).releaseCommand());
+        }
+    }
+
+    @Test void theChargeTableKeepsTheLegacyStartAndRejectsNonintegerStarts() {
+        var defaults = JsonParser.parseString("{}").getAsJsonObject();
+        var explicit = JsonParser.parseString("{\"holdStartUpdates\":1}").getAsJsonObject();
+        var fractional = JsonParser.parseString("{\"holdStartUpdates\":1.5}").getAsJsonObject();
+        var quoted = JsonParser.parseString("{\"holdStartUpdates\":\"1\"}").getAsJsonObject();
+        assertEquals(11, SourceChargeWeapons.Charge.readHoldStartUpdates(defaults, 2));
+        assertEquals(11, SourceChargeWeapons.Charge.readHoldStartUpdates(defaults, 3));
+        assertEquals(1, SourceChargeWeapons.Charge.readHoldStartUpdates(explicit, 3));
+        assertThrows(IllegalArgumentException.class, () -> SourceChargeWeapons.Charge.readHoldStartUpdates(explicit, 2));
+        assertThrows(ArithmeticException.class, () -> SourceChargeWeapons.Charge.readHoldStartUpdates(fractional, 3));
+        assertThrows(IllegalArgumentException.class, () -> SourceChargeWeapons.Charge.readHoldStartUpdates(quoted, 3));
+        assertThrows(IllegalArgumentException.class,
+                () -> new SourceChargeWeapons.Charge(100, 101, 0, List.of()));
     }
 
     @Test void noAmmoTransformBlockAndAnInvalidRecordKeepTheChargeIdle() {

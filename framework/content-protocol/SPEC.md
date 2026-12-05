@@ -1889,18 +1889,18 @@ At use an unknown unit throws; there is no generic chassis fallback.
 ### `charge_weapons` (SourceChargeWeapons, optional)
 
 Weapons that charge. A listed weapon has no press command when a pilot fires
-it: its key's release is the command, and from the 11th held update the charge
-is held. While charging, each update counts toward the current stage's hold and
+it: its key's release is the command. The charge starts after the weapon's
+declared number of held updates. While charging, each update counts toward the current stage's hold and
 the next stage starts when the count reaches it, up to the last stage; the
 release fires the reached stage with that stage's own weapon record.
 
 ```json
-{"schemaVersion": 2,
+{"schemaVersion": 3,
  "source": {"weaponTableSha256": "<sha256>", "chargeTableSha256": "<sha256>",
             "stageWeaponTableSha256": "<sha256>"},
  "weaponCount": 2,
  "weapons": {
-   "<weapon id>": {"chargeRecord": 101, "stages": [
+   "<weapon id>": {"chargeRecord": 101, "holdStartUpdates": 11, "stages": [
        {"record": 101, "holdUpdates": 60, "weapon": 0,
         "start": {"nodes": "muzzle", "effect": "fxrs/charge.zfx", "scaleRaw": 120, "sound": "sdrs/charge.zsd"},
         "reached": {"nodes": "", "effect": "", "scaleRaw": 0, "sound": ""},
@@ -1914,6 +1914,9 @@ release fires the reached stage with that stage's own weapon record.
 
 - `stages` holds at most four entries. Stage 0 is the weapon itself (`weapon`
   0) and starts at `chargeRecord`; every later stage names its own weapon id.
+- Schema 3 may declare `holdStartUpdates` as an integer from 1 to 255.
+  Schema 2 and omitted values use 11. The update that starts charging also
+  counts as the first update of stage 0.
 - `holdUpdates` is a byte: the updates the stage holds before the next one.
   The last stage's value is not read.
 - An empty `stages` list fires on release but never charges.
