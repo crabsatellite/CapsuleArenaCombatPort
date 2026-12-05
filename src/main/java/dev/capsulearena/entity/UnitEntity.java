@@ -2264,6 +2264,8 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     }
     private boolean acceptsSavedModelOrigin(String form) {
         if(form.equals(getUnitId()))return true;
+        var family = dev.capsulearena.battle.SourceRoomUnitBanks.routeFamily(form);
+        if (family != null) return family.members().contains(getUnitId());
         var origin=UnitRegistry.getUnit(form);
         var edge=origin==null?null:origin.getTransformation();
         return edge!=null&&edge.getTargetUnitId().equals(getUnitId());
@@ -4086,6 +4088,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
      * gate refuses it unless that form's rule is eligible (a final stage never transforms). */
     public boolean requestTransform() {
         if (!level().isClientSide && getControllingPassenger() instanceof Player
+                && dev.capsulearena.battle.SourceRoomUnitBanks.routeFamily(getModelOriginFormId()) == null
                 && dev.capsulearena.combat.SourceStageRules.managed(getUnitId()) && !sourceStageRuleEligible()) {
             return false;
         }
@@ -4104,7 +4107,49 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                     sourceHpForFormSkill(getHealth()), sourceHpForFormSkill(getMaxHealth()));
     }
 
+    private boolean hasExactRouteClock(String target) {
+        var profile = dev.capsulearena.combat.SourceTransformActionTimeline.get(
+                getUnitId(), target, isSourceAlternateCombatMode());
+        if (profile == null || !profile.target().equals(target)) return false;
+        return !hasSourceRoomBinding() || sourceDeathMatchController != null
+                && sourceDeathMatchController.supportsForm(this, target);
+    }
+
+    private void advanceAuthoredSkillFormRoute() {
+        if (level().isClientSide || pendingTransformUnitId != null || movementFSM == null
+                || isSourceRespawning() || !isAlive() || !isSourceMatchCombatActive()
+                || getCurrentSourceUnitStatus() != SourceUnitHurtState.NORMAL
+                || attackFSM == null || attackFSM.getCurrentState() != AttackState.IDLE
+                || !movementFSM.getCurrentState().canTransitionTo(MovementState.TRANSFORM)) return;
+        var family = dev.capsulearena.battle.SourceRoomUnitBanks.routeFamily(getModelOriginFormId());
+        if (family == null) return;
+        var definition = getUnitDefinition();
+        if (definition == null) return;
+        var slots = definition.getSourceSkillRefs();
+        var active = sourceUnitSkillActivation.activeIds();
+        String target = family.target(getUnitId(), route -> {
+            var trigger = route.trigger();
+            if (trigger != dev.combatcontent.protocol.UnitFormRoutes.Trigger.SKILL_ACTIVE
+                    && trigger != dev.combatcontent.protocol.UnitFormRoutes.Trigger.SKILL_INACTIVE) return false;
+            int skill = route.value();
+            if (!slots.contains(skill)) return false;
+            var profile = dev.capsulearena.combat.SourceUnitSkillActivation.profile(skill);
+            if (profile == null || !(profile.known() || profile.battleAdmissionKnown())) return false;
+            return active.contains(skill) == (trigger == dev.combatcontent.protocol.UnitFormRoutes.Trigger.SKILL_ACTIVE);
+        });
+        if (target == null || UnitRegistry.getUnit(target) == null || !hasExactRouteClock(target)) return;
+        boolean previousServerBank = isSourceServerAlternateForm();
+        entityData.set(SOURCE_SERVER_FORM_BANK, !isSourceAlternateCombatMode());
+        if (!beginSourceTransform(target, false, true)) {
+            entityData.set(SOURCE_SERVER_FORM_BANK, previousServerBank);
+            return;
+        }
+        entityData.set(SOURCE_AUTO_FORM_TARGET, target);
+        entityData.set(SOURCE_AUTO_FORM_SEQUENCE, getSourceAutoFormSequence() + 1);
+    }
+
     private boolean sourceStageRuleEligible() {
+        if (dev.capsulearena.battle.SourceRoomUnitBanks.routeFamily(getModelOriginFormId()) != null) return false;
         var rule = dev.capsulearena.combat.SourceStageRules.rule(getUnitId());
         var definition = getUnitDefinition();
         if (rule == null || definition == null || definition.getTransformation() == null) return false;
@@ -4136,8 +4181,11 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         if (current == null || !current.canTransform() || current.getTransformation() == null) {
             return false;
         }
-        String targetUnitId = current.getTransformation().getTargetUnitId();
-        if (targetUnitId.isBlank() || UnitRegistry.getUnit(targetUnitId) == null) {
+        var family = dev.capsulearena.battle.SourceRoomUnitBanks.routeFamily(getModelOriginFormId());
+        String targetUnitId = family == null ? current.getTransformation().getTargetUnitId()
+                : family.target(getUnitId(), route -> route.trigger() == dev.combatcontent.protocol.UnitFormRoutes.Trigger.MANUAL);
+        if (targetUnitId == null || targetUnitId.isBlank() || UnitRegistry.getUnit(targetUnitId) == null
+                || (family != null && !hasExactRouteClock(targetUnitId))) {
             return false;
         }
         UnitDefinition.Transformation transformation = current.getTransformation();
@@ -4185,7 +4233,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         boolean commitBeforeAnimation = !alternateBank;
         String visualUnitId = alternateBank ? getUnitId() : targetUnitId;
         var transformProfile = dev.capsulearena.combat.SourceTransformActionTimeline.get(
-                getUnitId(), alternateBank);
+                getUnitId(), targetUnitId, alternateBank);
         if (transformProfile == null) {
             if (!alternateBank && !automatic
                     && dev.capsulearena.data.SourceUnitCount.overlayUnitIds().contains(getUnitId())
@@ -4385,8 +4433,10 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     public boolean isSourceTransformInputReady() {
         UnitDefinition definition = getUnitDefinition();
         UnitDefinition.Transformation transform = definition != null ? definition.getTransformation() : null;
-        return transform != null && getTransformAnimationAction().isBlank()
-                && !isSourceJumpSquatOrLanding()
+        var family = dev.capsulearena.battle.SourceRoomUnitBanks.routeFamily(getModelOriginFormId());
+        return transform != null && (family == null || family.target(getUnitId(),
+                route -> route.trigger() == dev.combatcontent.protocol.UnitFormRoutes.Trigger.MANUAL) != null)
+                && getTransformAnimationAction().isBlank() && !isSourceJumpSquatOrLanding()
                 && effectiveSourceAttackB38() != 0
                 && getSourceTransformLocalReadyTicks() >= transform.getLocalReadyMinecraftTicks20();
     }
@@ -9295,6 +9345,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             clientOwnerAxisMotionLedger.retireThrough(getOwnerAxisMotionGeneration());
         }
         syncSourceUnitSkillActivation();
+        advanceAuthoredSkillFormRoute();
         advanceSourceStageRule();
         if (level().isClientSide && !isSourceRespawning()
                 && getHealth() > 0.0f && dead) {
@@ -10680,7 +10731,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             setCurrentSourceUnitStatus(SourceUnitHurtState.NORMAL);
         }
         @Override public dev.capsulearena.combat.SourceTransformActionTimeline.Profile transformAnimationProfile(String action) {
-            var profile=dev.capsulearena.combat.SourceTransformActionTimeline.get(getTransformSourceUnitId(),action);
+            var profile=dev.capsulearena.combat.SourceTransformActionTimeline.get(getTransformSourceUnitId(), getTransformTargetUnitId(), action);
             if(profile!=null&&(!profile.action().equals(action)||!profile.target().equals(getTransformTargetUnitId())
                     ||!profile.carrier().equals(getTransformVisualUnitId())))
                 throw new IllegalStateException("transform clock lacks exact latched source/target/carrier/action");
@@ -15859,6 +15910,8 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 definition == null ? List.of() : definition.getSourceSkillRefs(),
                 sourceSpSystem.getCurrentSp(), sourceHpForFormSkill(getHealth()), sourceHpForFormSkill(getMaxHealth()),
                 () -> sourceDeathMatchController != null && sourceDeathMatchController.admitDisadvantageSkill(this));
+        // Authored families consume observed latches through their own explicit routes.
+        if (dev.capsulearena.battle.SourceRoomUnitBanks.routeFamily(getModelOriginFormId()) != null) return;
         // All server latches/actions are computed before any form dispatch.
         for (var edge : transitions) {
             String base = sourceServerBaseForm.isBlank() ? getModelOriginFormId() : sourceServerBaseForm;

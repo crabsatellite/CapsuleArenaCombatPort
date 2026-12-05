@@ -1211,7 +1211,7 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
                 ContentIdentity.root()+"/animations/"+localMeleeStart.animation()+".ani");
         if(cinematicVictim==null&&reactionPoseOwner==null&&entity.getMovementState()==UnitEntity.STATE_TRANSFORM&&!entity.getTransformAnimationAction().isBlank()) {
             transformClock=dev.capsulearena.combat.SourceTransformActionTimeline.get(
-                    entity.getTransformSourceUnitId(),entity.getTransformAnimationAction());
+                    entity.getTransformSourceUnitId(), entity.getTransformTargetUnitId(), entity.getTransformAnimationAction());
             if(transformClock!=null) {
                 UnitDefinition carrier = resolveTransformCarrierDefinition(entity);
                 requestedAnim = carrier != null

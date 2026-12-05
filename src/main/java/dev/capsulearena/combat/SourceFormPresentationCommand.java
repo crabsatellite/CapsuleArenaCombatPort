@@ -14,7 +14,7 @@ public record SourceFormPresentationCommand(int schemaVersion, long sequence,
     private static final Gson JSON = new Gson();
 
     public SourceFormPresentationCommand {
-        var profile = SourceTransformActionTimeline.get(source, action);
+        var profile = SourceTransformActionTimeline.get(source, target, action);
         if (schemaVersion != 1 || sequence <= 0 || sourceStart < 0 || profile == null
                 || !profile.target().equals(target) || !profile.carrier().equals(carrier)
                 || !profile.model().equals(model) || !profile.animation().equals(animation)
@@ -38,7 +38,7 @@ public record SourceFormPresentationCommand(int schemaVersion, long sequence,
     }
     public SourceAutoFormPresentation.Envelope envelope() {
         return new SourceAutoFormPresentation.Envelope(sequence, sourceStart,
-                SourceTransformActionTimeline.get(source, action), initialRate);
+                SourceTransformActionTimeline.get(source, target, action), initialRate);
     }
     /** Manual R starts from IDLE. A later admitted attack/item may replace it;
      * an old attack's return to IDLE is not a new model owner. Automatic

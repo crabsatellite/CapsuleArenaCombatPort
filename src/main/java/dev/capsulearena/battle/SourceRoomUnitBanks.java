@@ -6,6 +6,7 @@ import dev.capsulearena.content.PrivateContentStreams;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.capsulearena.data.UnitRegistry;
+import dev.combatcontent.protocol.UnitFormRoutes;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -80,9 +81,37 @@ public final class SourceRoomUnitBanks {
     }
     public static Set<String> roomOnlyUnitIds() { return Supplemental.CONTENT.roomOnly(); }
     public static SourceBattleLifeRuntime.UnitCarrier bank(String id) { return Bundled.BANKS.get(id); }
-    /** Follow only outgoing packaged transform edges; never invent a reciprocal form. */
+    private static final class RoutedFamilies {
+        static final Map<String, UnitFormRoutes.Family> CONTENT = load();
+
+        private static Map<String, UnitFormRoutes.Family> load() {
+            try (var stream = PrivateContentStreams.open(ROOT + UnitFormRoutes.TABLE)) {
+                return UnitFormRoutes.decode(stream == null ? null : stream.readAllBytes());
+            } catch (java.io.IOException error) {
+                throw new IllegalStateException("room form route table could not be read", error);
+            }
+        }
+    }
+
+    public static UnitFormRoutes.Family routeFamily(String root) {
+        return RoutedFamilies.CONTENT.get(root);
+    }
+
+    /** Bind authored graph members, or follow existing table edges for ordinary units. */
     public static Map<String,SourceBattleLifeRuntime.UnitCarrier> forms(int root,int mode) {
-        Map<String,SourceBattleLifeRuntime.UnitCarrier> result=new LinkedHashMap<>(); String id=Integer.toString(root);
+        Map<String, SourceBattleLifeRuntime.UnitCarrier> result = new LinkedHashMap<>();
+        String id = Integer.toString(root);
+        var family = routeFamily(id);
+        if (family != null) {
+            for (String member : family.members()) {
+                var definition = UnitRegistry.getUnit(member);
+                var carrier = bank(member);
+                if (definition == null || carrier == null || (mode == 3 && carrier.costWordRaw() > 1000))
+                    return Map.of();
+                result.put(member, carrier);
+            }
+            return Map.copyOf(result);
+        }
         while (!result.containsKey(id)) {
             var unit=UnitRegistry.getUnit(id); var bank=bank(id);
             if (unit==null || bank==null || (mode==3 && bank.costWordRaw()>1000)) return Map.of();

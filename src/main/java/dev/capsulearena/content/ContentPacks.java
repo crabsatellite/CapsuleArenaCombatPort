@@ -328,6 +328,12 @@ public final class ContentPacks {
             ContentCache.writeStartup(cacheDirectory, startupKey,
                     new ContentCache.Startup(inputs.stream().map(input -> ContentCache.manifestBytes(input.manifest())).toList(), media, units, tables));
         }
+        var formFamilies = dev.combatcontent.protocol.UnitFormRoutes.decode(
+                tables.get(dev.combatcontent.protocol.UnitFormRoutes.TABLE));
+        for (var family : formFamilies.values()) {
+            if (!units.keySet().containsAll(family.members()))
+                throw new IllegalStateException("unit form route references unpackaged forms for " + family.root());
+        }
         var clips = new HashMap<String, Clip>();
         var models = new HashMap<String, Model>();
         for (var row : media) {
