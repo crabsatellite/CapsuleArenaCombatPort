@@ -76,6 +76,10 @@ bank-zero edge whose destination model has no `change_ma` action. Each entry
 names its `source`, `target` and destination `model`. The host checks the bound
 model and action table before using the existing animation-free Wait path.
 
+Capsule Arena Combat Port 0.1.57 and later accept schema 3 of
+`runtime/charge_weapons.json`. A weapon can declare `holdStartUpdates` to
+choose when its first stage starts. Schema 2 continues to start on update 11.
+
 ## License
 
 Project code is available under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for
