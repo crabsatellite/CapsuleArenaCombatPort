@@ -4480,14 +4480,16 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         String left = previous == null ? "" : previous.getUnitId();
         boolean bankBefore = entityData.get(SOURCE_ALTERNATE_COMBAT_MODE);
         String parked = sourceParkedForm(left);
-        if (!bankBefore && !left.isBlank() && !parked.isBlank() && !targetUnitId.equals(parked)
-                && dev.capsulearena.data.SourceUnitCount.overlayUnitIds().contains(targetUnitId)) {
-            // The catalogue's swap hook rebases the parked slot to a catalogue target and
-            // rebuilds both weapon tables (0x006BB150) before the native swap: the current form
-            // stays in the standard bank, the target takes the alternate bank's position, and
-            // the parked form's state is gone.
-            rebuildSourceWeaponBanks(left, left, targetUnitId, parked);
-            invalidateSourceRetainedModels("catalogue-model-bank-replacement");
+        if (!left.isBlank() && !parked.isBlank() && !targetUnitId.equals(parked)) {
+            var family = dev.capsulearena.battle.SourceRoomUnitBanks.routeFamily(getModelOriginFormId());
+            boolean routed = family != null && family.members().contains(left) && family.members().contains(targetUnitId);
+            if (routed || !bankBefore && dev.capsulearena.data.SourceUnitCount.overlayUnitIds().contains(targetUnitId)) {
+                // Replace the parked bank at its current position. A delayed swap can
+                // enter a third form from the alternate side, where the parked bank is standard.
+                if (bankBefore) rebuildSourceWeaponBanks(targetUnitId, parked, left, left);
+                else rebuildSourceWeaponBanks(left, left, targetUnitId, parked);
+                invalidateSourceRetainedModels("catalogue-model-bank-replacement");
+            }
         }
         boolean alternateAfterSwap = !bankBefore;
         if (alternateAfterSwap && previous != null && entersUnitCatalogueChainForm(previous.getUnitId(), target)) {
