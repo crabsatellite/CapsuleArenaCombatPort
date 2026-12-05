@@ -775,6 +775,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     private final BoostSystem boostSystem = new BoostSystem();
     private final SourceSpSystem sourceSpSystem = new SourceSpSystem();
     private final SourceUnitSkillActivation sourceUnitSkillActivation = new SourceUnitSkillActivation();
+    private dev.capsulearena.combat.SourceFormRouteObservation sourceFormRouteObservation;
     private final dev.capsulearena.combat.SourceType1SkillState sourceType1SkillState = new dev.capsulearena.combat.SourceType1SkillState();
     private final dev.capsulearena.combat.SourceTransformNotificationState sourceTransformNotifications = new dev.capsulearena.combat.SourceTransformNotificationState();
     private final dev.capsulearena.combat.SourceServerHurtRecord sourceServerHurtRecord = new dev.capsulearena.combat.SourceServerHurtRecord();
@@ -2168,6 +2169,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 && sourceRetainedRangeClock == null && sourceRetainedRangeClocks.isEmpty();
         invalidateSourceRetainedModels("explicit-unit-model-replacement");
         sourceUnitSkillActivation.clear();
+        sourceFormRouteObservation = null;
         sourceAutoFormPresentation.clear();
         sourceAutoFormClientBaseline=false;
         sourceFormVisualCommand=null;
@@ -4118,27 +4120,45 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 && sourceDeathMatchController.supportsForm(this, target);
     }
 
-    private void advanceAuthoredSkillFormRoute() {
-        if (level().isClientSide || pendingTransformUnitId != null || movementFSM == null
-                || isSourceRespawning() || !isAlive() || !isSourceMatchCombatActive()
-                || getCurrentSourceUnitStatus() != SourceUnitHurtState.NORMAL
-                || attackFSM == null || attackFSM.getCurrentState() != AttackState.IDLE
-                || !movementFSM.getCurrentState().canTransitionTo(MovementState.TRANSFORM)) return;
+    private void advanceAuthoredFormRoute() {
+        if (level().isClientSide) return;
         var family = dev.capsulearena.battle.SourceRoomUnitBanks.routeFamily(getModelOriginFormId());
-        if (family == null) return;
+        if (family == null || isSourceRespawning() || !isAlive() || !isSourceMatchCombatActive() || attackFSM == null) {
+            sourceFormRouteObservation = null;
+            return;
+        }
         var definition = getUnitDefinition();
         if (definition == null) return;
+        String current = getUnitId();
+        long now = System.nanoTime();
+        if (sourceFormRouteObservation == null)
+            sourceFormRouteObservation = new dev.capsulearena.combat.SourceFormRouteObservation();
+        var observations = sourceFormRouteObservation;
+        int spent = observations.observe(level(), getSourceMatchAuthority(), current, attackFSM.getWeaponBank(), now,
+                getWeaponSlot(), index -> {
+                    var slot = attackFSM.getWeaponSlot(index);
+                    return slot == null ? null : new dev.capsulearena.combat.SourceFormRouteObservation.Magazine(
+                            slot.getSourceWeaponId(), slot.getAmmoCurrent());
+                });
+        if (spent > 0 && family.target(current, route -> route.trigger()
+                == dev.combatcontent.protocol.UnitFormRoutes.Trigger.WEAPON_USE && route.value() == spent) != null)
+            observations.retainWeapon(spent, now);
+        if (pendingTransformUnitId != null || movementFSM == null
+                || getCurrentSourceUnitStatus() != SourceUnitHurtState.NORMAL
+                || attackFSM.getCurrentState() != AttackState.IDLE
+                || !movementFSM.getCurrentState().canTransitionTo(MovementState.TRANSFORM)) return;
         var slots = definition.getSourceSkillRefs();
         var active = sourceUnitSkillActivation.activeIds();
-        String target = family.target(getUnitId(), route -> {
-            var trigger = route.trigger();
-            if (trigger != dev.combatcontent.protocol.UnitFormRoutes.Trigger.SKILL_ACTIVE
-                    && trigger != dev.combatcontent.protocol.UnitFormRoutes.Trigger.SKILL_INACTIVE) return false;
-            int skill = route.value();
-            if (!slots.contains(skill)) return false;
-            var profile = dev.capsulearena.combat.SourceUnitSkillActivation.profile(skill);
-            if (profile == null || !(profile.known() || profile.battleAdmissionKnown())) return false;
-            return active.contains(skill) == (trigger == dev.combatcontent.protocol.UnitFormRoutes.Trigger.SKILL_ACTIVE);
+        String target = family.target(current, route -> switch (route.trigger()) {
+            case MANUAL -> false;
+            case WEAPON_USE -> observations.hasWeapon(route.value(), now);
+            case ELAPSED_IN_FORM -> observations.elapsed(route.value(), now);
+            case SKILL_ACTIVE, SKILL_INACTIVE -> {
+                int skill = route.value();
+                var profile = slots.contains(skill) ? SourceUnitSkillActivation.profile(skill) : null;
+                yield profile != null && (profile.known() || profile.battleAdmissionKnown()) &&
+                        active.contains(skill) == (route.trigger() == dev.combatcontent.protocol.UnitFormRoutes.Trigger.SKILL_ACTIVE);
+            }
         });
         if (target == null || UnitRegistry.getUnit(target) == null || !hasRoutedTransform(target)) return;
         boolean previousServerBank = isSourceServerAlternateForm();
@@ -4147,6 +4167,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             entityData.set(SOURCE_SERVER_FORM_BANK, previousServerBank);
             return;
         }
+        observations.consumeWeapon();
         entityData.set(SOURCE_AUTO_FORM_TARGET, target);
         entityData.set(SOURCE_AUTO_FORM_SEQUENCE, getSourceAutoFormSequence() + 1);
     }
@@ -9359,7 +9380,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             clientOwnerAxisMotionLedger.retireThrough(getOwnerAxisMotionGeneration());
         }
         syncSourceUnitSkillActivation();
-        advanceAuthoredSkillFormRoute();
+        advanceAuthoredFormRoute();
         advanceSourceStageRule();
         if (level().isClientSide && !isSourceRespawning()
                 && getHealth() > 0.0f && dead) {

@@ -65,9 +65,10 @@ packs still load, and one fixture verified against both the exporter and the
 framework.
 
 For a directed form family, `runtime/unit_form_routes.json` lists its inventory
-root and the source, destination and event for each route. The host currently
-dispatches manual input and observed skill activation or deactivation. Weapon
-use and elapsed time are reserved event declarations pending host support.
+root and the source, destination and event for each route. The host observes
+manual input, skill activation or deactivation, ammunition spent from the
+selected weapon and elapsed time since entering a form. The server discards
+these observations when the actor leaves its form or room.
 Each animated route selects a clock for its exact source, destination and bank
 from `runtime/form_route_action_timing.json` or the existing paired-form clock.
 The optional `withoutChangeMa` array in the route timing table declares a
