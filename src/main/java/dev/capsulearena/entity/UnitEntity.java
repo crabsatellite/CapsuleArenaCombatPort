@@ -4107,10 +4107,13 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                     sourceHpForFormSkill(getHealth()), sourceHpForFormSkill(getMaxHealth()));
     }
 
-    private boolean hasExactRouteClock(String target) {
+    private boolean hasRoutedTransform(String target) {
+        boolean alternate = isSourceAlternateCombatMode();
         var profile = dev.capsulearena.combat.SourceTransformActionTimeline.get(
-                getUnitId(), target, isSourceAlternateCombatMode());
-        if (profile == null || !profile.target().equals(target)) return false;
+                getUnitId(), target, alternate);
+        if ((profile == null || !profile.target().equals(target))
+                && !dev.capsulearena.combat.SourceTransformActionTimeline.withoutChangeMa(
+                        getUnitId(), UnitRegistry.getUnit(target), alternate)) return false;
         return !hasSourceRoomBinding() || sourceDeathMatchController != null
                 && sourceDeathMatchController.supportsForm(this, target);
     }
@@ -4137,7 +4140,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             if (profile == null || !(profile.known() || profile.battleAdmissionKnown())) return false;
             return active.contains(skill) == (trigger == dev.combatcontent.protocol.UnitFormRoutes.Trigger.SKILL_ACTIVE);
         });
-        if (target == null || UnitRegistry.getUnit(target) == null || !hasExactRouteClock(target)) return;
+        if (target == null || UnitRegistry.getUnit(target) == null || !hasRoutedTransform(target)) return;
         boolean previousServerBank = isSourceServerAlternateForm();
         entityData.set(SOURCE_SERVER_FORM_BANK, !isSourceAlternateCombatMode());
         if (!beginSourceTransform(target, false, true)) {
@@ -4185,7 +4188,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         String targetUnitId = family == null ? current.getTransformation().getTargetUnitId()
                 : family.target(getUnitId(), route -> route.trigger() == dev.combatcontent.protocol.UnitFormRoutes.Trigger.MANUAL);
         if (targetUnitId == null || targetUnitId.isBlank() || UnitRegistry.getUnit(targetUnitId) == null
-                || (family != null && !hasExactRouteClock(targetUnitId))) {
+                || (family != null && !hasRoutedTransform(targetUnitId))) {
             return false;
         }
         UnitDefinition.Transformation transformation = current.getTransformation();
@@ -4232,6 +4235,11 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         String animationAction = alternateBank ? "change_ms" : "change_ma";
         boolean commitBeforeAnimation = !alternateBank;
         String visualUnitId = alternateBank ? getUnitId() : targetUnitId;
+        if (dev.capsulearena.combat.SourceTransformActionTimeline.withoutChangeMa(
+                getUnitId(), UnitRegistry.getUnit(targetUnitId), alternateBank)) {
+            entityData.set(SOURCE_FORM_PRESENTATION_COMMAND, "");
+            return completeUnitCatalogueHopWithoutAnimation(targetUnitId, resetLocalReady);
+        }
         var transformProfile = dev.capsulearena.combat.SourceTransformActionTimeline.get(
                 getUnitId(), targetUnitId, alternateBank);
         if (transformProfile == null) {
@@ -4480,8 +4488,8 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         String left = previous == null ? "" : previous.getUnitId();
         boolean bankBefore = entityData.get(SOURCE_ALTERNATE_COMBAT_MODE);
         String parked = sourceParkedForm(left);
+        var family = dev.capsulearena.battle.SourceRoomUnitBanks.routeFamily(getModelOriginFormId());
         if (!left.isBlank() && !parked.isBlank() && !targetUnitId.equals(parked)) {
-            var family = dev.capsulearena.battle.SourceRoomUnitBanks.routeFamily(getModelOriginFormId());
             boolean routed = family != null && family.members().contains(left) && family.members().contains(targetUnitId);
             if (routed || !bankBefore && dev.capsulearena.data.SourceUnitCount.overlayUnitIds().contains(targetUnitId)) {
                 // Replace the parked bank at its current position. A delayed swap can
@@ -4492,13 +4500,17 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             }
         }
         boolean alternateAfterSwap = !bankBefore;
-        if (alternateAfterSwap && previous != null && entersUnitCatalogueChainForm(previous.getUnitId(), target)) {
+        boolean restoreStandard = alternateAfterSwap && (family == null
+                ? previous != null && entersUnitCatalogueChainForm(left, target)
+                : targetUnitId.equals(family.root()));
+        if (restoreStandard) {
             // Unit-catalogue form chains (the catalogue's swap hook after 0x006798F0): a
             // catalogue form whose own edge leads neither back to the form just left nor to
             // itself becomes the base form, with +0xE34 cleared and the weapon tables rebuilt.
             // Its next hop plays change_ma on the target and commits first. The rebuild puts the
             // entered form in the standard bank (taking that position's state, the left form's)
             // and the left form in the alternate bank (taking the entered form's position).
+            // Explicit graphs use their own root, independent of stock pair defaults.
             alternateAfterSwap = false;
             entityData.set(SOURCE_SERVER_FORM_BANK, false);
             sourceServerBaseForm = targetUnitId;
