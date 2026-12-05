@@ -2727,7 +2727,12 @@ public class AttackFSM {
         }
         boolean nativePrimary = sourceMessageCandidate
                 && usesPrimaryMessageConsumer(targetState);
-        if (sourceMessageCandidate && !nativePrimary) slot.consumeAmmo();
+        // RangeInit can swap a charged stage into this slot before the debit.
+        // RestoreChargeBaseSlot carries that live magazine back to the base.
+        if (sourceMessageCandidate && !nativePrimary) {
+            var firingSlot = chargeBaseIndex == slotIndex ? weaponSlots[slotIndex] : slot;
+            firingSlot.consumeAmmo();
+        }
         if (nativePrimary) {
             if (!SourcePrimaryAttackCursor.eligible(activeSourceActionTiming))
                 throw new IllegalStateException("declared native action lost its source message plan");
