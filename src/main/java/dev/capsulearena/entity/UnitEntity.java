@@ -164,30 +164,32 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     /** The charge record whose start effect and status are attached (0: none). */
     private static final EntityDataAccessor<Integer> SOURCE_CHARGE_ATTACHED_RECORD =
             SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> SP_REPORTED_DAMAGE_RAW =
-            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> SP_REPORTED_GAIN_RAW =
-            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> SP_REPORTED_PACKET_SEQUENCE =
-            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> SP_RECEIVED_DAMAGE_RAW =
-            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> SP_RECEIVED_BASE_RAW =
-            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> SP_RECEIVED_GAIN_RAW =
-            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> LAST_SPECIAL_SP_BEFORE =
-            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> LAST_SPECIAL_SP_AFTER =
-            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> SPECIAL_SP_CONSUME_SEQUENCE =
-            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> MAP_SP_CLEAR_SEQUENCE =
-            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> MAP_SP_CLEAR_BEFORE =
-            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> MAP_SP_CLEAR_AFTER =
-            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
+    /** Consolidated internal SP/combat/critical/fatal/sniper telemetry (keeps SynchedEntityData IDs well under 254 in multi-mod packs). */
+    private static final EntityDataAccessor<CompoundTag> SOURCE_COMBAT_TELEMETRY =
+            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.COMPOUND_TAG);
+
+    private static CompoundTag defaultCombatTelemetryTag() {
+        CompoundTag tag = new CompoundTag();
+        tag.putInt("atkScalarBits", Float.floatToRawIntBits(1.0f));
+        tag.putInt("fatalMultBits", Float.floatToRawIntBits(1.0f));
+        tag.putInt("sniperMultBits", Float.floatToRawIntBits(1.0f));
+        tag.putInt("sniperReloadBits", Float.floatToRawIntBits(1.0f));
+        return tag;
+    }
+
+    private int telemetryInt(String key) {
+        return entityData.get(SOURCE_COMBAT_TELEMETRY).getInt(key);
+    }
+
+    private boolean telemetryBool(String key) {
+        return entityData.get(SOURCE_COMBAT_TELEMETRY).getBoolean(key);
+    }
+
+    private void mutateCombatTelemetry(java.util.function.Consumer<CompoundTag> updater) {
+        CompoundTag copy = entityData.get(SOURCE_COMBAT_TELEMETRY).copy();
+        updater.accept(copy);
+        entityData.set(SOURCE_COMBAT_TELEMETRY, copy);
+    }
 
     private static final EntityDataAccessor<Integer> MOVEMENT_STATE =
             SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
@@ -638,54 +640,6 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     private static final EntityDataAccessor<String> LAST_IMPACT_EFFECT_PATH =
             SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Integer> HIT_REACTION_SEQUENCE =
-            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Boolean> LAST_EQUIPMENT_CRITICAL =
-            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.BOOLEAN);
-    private static final EntityDataAccessor<Integer> LAST_EQUIPMENT_PACKET_DAMAGE_BEFORE =
-            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> LAST_EQUIPMENT_PACKET_DAMAGE_AFTER =
-            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> EQUIPMENT_CRITICAL_SEQUENCE =
-            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> LAST_ATTACK_RANDOM_RAW =
-            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> LAST_ATTACK_SCALAR_BITS =
-            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> LAST_ATTACK_PACKET_DAMAGE_BEFORE =
-            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> LAST_ATTACK_PACKET_DAMAGE_AFTER =
-            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> ATTACK_RANDOM_SEQUENCE =
-            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Boolean> LAST_ATTACK_MAXIMIZED =
-            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.BOOLEAN);
-    private static final EntityDataAccessor<Boolean> LAST_FATAL_ATTACK_AWAKENED =
-            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.BOOLEAN);
-    private static final EntityDataAccessor<Integer> LAST_FATAL_ATTACK_POWER_RAW =
-            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> LAST_FATAL_ATTACK_MULTIPLIER_BITS =
-            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> LAST_FATAL_ATTACK_PACKET_DAMAGE_BEFORE =
-            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> LAST_FATAL_ATTACK_PACKET_DAMAGE_AFTER =
-            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> FATAL_ATTACK_AWAKENING_SEQUENCE =
-            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> LAST_SNIPER_MANUAL_MODE_RAW =
-            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> LAST_SNIPER_MANUAL_MULTIPLIER_BITS =
-            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> LAST_SNIPER_PACKET_DAMAGE_BEFORE =
-            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> LAST_SNIPER_PACKET_DAMAGE_AFTER =
-            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> LAST_SNIPER_DIRECTION_CLASS_RAW =
-            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Boolean> LAST_SNIPER_MANUAL_FEATURE_ACTIVE =
-            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.BOOLEAN);
-    private static final EntityDataAccessor<Integer> SNIPER_MANUAL_SEQUENCE =
-            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Integer> SNIPER_RELOAD_RATE_BITS =
             SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> SOURCE_RESPAWNING =
             SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.BOOLEAN);
@@ -1541,10 +1495,12 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             int before = sourceSpSystem.getCurrentSp();
             boolean accepted = sourceSpSystem.tryConsumePlayerSpecial();
             if (accepted) {
-                entityData.set(LAST_SPECIAL_SP_BEFORE, before);
-                entityData.set(LAST_SPECIAL_SP_AFTER, sourceSpSystem.getCurrentSp());
-                entityData.set(SPECIAL_SP_CONSUME_SEQUENCE,
-                        entityData.get(SPECIAL_SP_CONSUME_SEQUENCE) + 1);
+                int after = sourceSpSystem.getCurrentSp();
+                mutateCombatTelemetry(tag -> {
+                    tag.putInt("lastSpecialSpBefore", before);
+                    tag.putInt("lastSpecialSpAfter", after);
+                    tag.putInt("specialSpConsumeSeq", tag.getInt("specialSpConsumeSeq") + 1);
+                });
             }
             sourceSpecialAdmissionInFlight=true;
             try {if(accepted)syncSourceSp();else publishSourceSpSnapshot();}
@@ -1554,7 +1510,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         attackFSM.setReloadRateResolver((slotIndex, scoped) -> {
             float rate = resolveSourceBankReloadRate(attackFSM.getWeaponBank(), slotIndex, scoped);
             if (!level().isClientSide && scoped && slotIndex == attackFSM.getActiveSlot()) {
-                entityData.set(SNIPER_RELOAD_RATE_BITS, Float.floatToRawIntBits(rate));
+                mutateCombatTelemetry(tag -> tag.putInt("sniperReloadBits", Float.floatToRawIntBits(rate)));
             }
             return rate;
         });
@@ -1749,18 +1705,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         builder.define(SOURCE_ACTIVE_UNIT_SKILL_MASK, 0);
         builder.define(SOURCE_BEAM_MANTLE_DEPLETED, false);
         builder.define(SOURCE_CHARGE_ATTACHED_RECORD, 0);
-        builder.define(SP_REPORTED_DAMAGE_RAW, 0);
-        builder.define(SP_REPORTED_GAIN_RAW, 0);
-        builder.define(SP_REPORTED_PACKET_SEQUENCE, 0);
-        builder.define(SP_RECEIVED_DAMAGE_RAW, 0);
-        builder.define(SP_RECEIVED_BASE_RAW, 0);
-        builder.define(SP_RECEIVED_GAIN_RAW, 0);
-        builder.define(LAST_SPECIAL_SP_BEFORE, 0);
-        builder.define(LAST_SPECIAL_SP_AFTER, 0);
-        builder.define(MAP_SP_CLEAR_SEQUENCE, 0);
-        builder.define(MAP_SP_CLEAR_BEFORE, 0);
-        builder.define(MAP_SP_CLEAR_AFTER, 0);
-        builder.define(SPECIAL_SP_CONSUME_SEQUENCE, 0);
+        builder.define(SOURCE_COMBAT_TELEMETRY, defaultCombatTelemetryTag());
         builder.define(MOVEMENT_STATE, STATE_IDLE);
         builder.define(MOVEMENT_DIRECTION, 0);
         builder.define(MOVEMENT_FSM_STATE, MovementState.WAIT.getStateId());
@@ -1894,32 +1839,6 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         builder.define(SOURCE_STOP_EFFECT, 0);
         builder.define(LAST_IMPACT_EFFECT_PATH, "");
         builder.define(HIT_REACTION_SEQUENCE, 0);
-        builder.define(LAST_EQUIPMENT_CRITICAL, false);
-        builder.define(LAST_EQUIPMENT_PACKET_DAMAGE_BEFORE, 0);
-        builder.define(LAST_EQUIPMENT_PACKET_DAMAGE_AFTER, 0);
-        builder.define(EQUIPMENT_CRITICAL_SEQUENCE, 0);
-        builder.define(LAST_ATTACK_RANDOM_RAW, 0);
-        builder.define(LAST_ATTACK_SCALAR_BITS, Float.floatToRawIntBits(1.0f));
-        builder.define(LAST_ATTACK_PACKET_DAMAGE_BEFORE, 0);
-        builder.define(LAST_ATTACK_PACKET_DAMAGE_AFTER, 0);
-        builder.define(ATTACK_RANDOM_SEQUENCE, 0);
-        builder.define(LAST_ATTACK_MAXIMIZED, false);
-        builder.define(LAST_FATAL_ATTACK_AWAKENED, false);
-        builder.define(LAST_FATAL_ATTACK_POWER_RAW, 0);
-        builder.define(LAST_FATAL_ATTACK_MULTIPLIER_BITS,
-                Float.floatToRawIntBits(1.0f));
-        builder.define(LAST_FATAL_ATTACK_PACKET_DAMAGE_BEFORE, 0);
-        builder.define(LAST_FATAL_ATTACK_PACKET_DAMAGE_AFTER, 0);
-        builder.define(FATAL_ATTACK_AWAKENING_SEQUENCE, 0);
-        builder.define(LAST_SNIPER_MANUAL_MODE_RAW, 0);
-        builder.define(LAST_SNIPER_MANUAL_MULTIPLIER_BITS,
-                Float.floatToRawIntBits(1.0f));
-        builder.define(LAST_SNIPER_PACKET_DAMAGE_BEFORE, 0);
-        builder.define(LAST_SNIPER_PACKET_DAMAGE_AFTER, 0);
-        builder.define(LAST_SNIPER_DIRECTION_CLASS_RAW, 0);
-        builder.define(LAST_SNIPER_MANUAL_FEATURE_ACTIVE, false);
-        builder.define(SNIPER_MANUAL_SEQUENCE, 0);
-        builder.define(SNIPER_RELOAD_RATE_BITS, Float.floatToRawIntBits(1.0f));
         builder.define(SOURCE_RESPAWNING, false);
         builder.define(SOURCE_MATCH_COMBAT_ACTIVE, true);
         builder.define(SOURCE_MATCH_AUTHORITY, "");
@@ -2914,19 +2833,19 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     }
 
     public boolean wasLastEquipmentAttackCritical() {
-        return entityData.get(LAST_EQUIPMENT_CRITICAL);
+        return telemetryBool("equipCrit");
     }
 
     public int getLastEquipmentPacketDamageBefore() {
-        return entityData.get(LAST_EQUIPMENT_PACKET_DAMAGE_BEFORE);
+        return telemetryInt("equipDmgBefore");
     }
 
     public int getLastEquipmentPacketDamageAfter() {
-        return entityData.get(LAST_EQUIPMENT_PACKET_DAMAGE_AFTER);
+        return telemetryInt("equipDmgAfter");
     }
 
     public int getEquipmentCriticalSequence() {
-        return entityData.get(EQUIPMENT_CRITICAL_SEQUENCE);
+        return telemetryInt("equipCritSeq");
     }
 
     public boolean setSourceAttackRandomSeedForTest(int seed) {
@@ -3004,83 +2923,83 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     }
 
     public int getLastAttackRandomRaw() {
-        return entityData.get(LAST_ATTACK_RANDOM_RAW);
+        return telemetryInt("atkRandRaw");
     }
 
     public float getLastAttackAppliedScalar() {
-        return Float.intBitsToFloat(entityData.get(LAST_ATTACK_SCALAR_BITS));
+        return Float.intBitsToFloat(telemetryInt("atkScalarBits"));
     }
 
     public int getLastAttackPacketDamageBefore() {
-        return entityData.get(LAST_ATTACK_PACKET_DAMAGE_BEFORE);
+        return telemetryInt("atkDmgBefore");
     }
 
     public int getLastAttackPacketDamageAfter() {
-        return entityData.get(LAST_ATTACK_PACKET_DAMAGE_AFTER);
+        return telemetryInt("atkDmgAfter");
     }
 
     public int getAttackRandomSequence() {
-        return entityData.get(ATTACK_RANDOM_SEQUENCE);
+        return telemetryInt("atkRandSeq");
     }
 
     public boolean wasLastAttackMaximized() {
-        return entityData.get(LAST_ATTACK_MAXIMIZED);
+        return telemetryBool("atkMax");
     }
 
     public boolean wasLastFatalAttackAwakened() {
-        return entityData.get(LAST_FATAL_ATTACK_AWAKENED);
+        return telemetryBool("fatalAwakened");
     }
 
     public int getLastFatalAttackPowerRaw() {
-        return entityData.get(LAST_FATAL_ATTACK_POWER_RAW);
+        return telemetryInt("fatalPowerRaw");
     }
 
     public float getLastFatalAttackMultiplier() {
-        return Float.intBitsToFloat(entityData.get(LAST_FATAL_ATTACK_MULTIPLIER_BITS));
+        return Float.intBitsToFloat(telemetryInt("fatalMultBits"));
     }
 
     public int getLastFatalAttackPacketDamageBefore() {
-        return entityData.get(LAST_FATAL_ATTACK_PACKET_DAMAGE_BEFORE);
+        return telemetryInt("fatalDmgBefore");
     }
 
     public int getLastFatalAttackPacketDamageAfter() {
-        return entityData.get(LAST_FATAL_ATTACK_PACKET_DAMAGE_AFTER);
+        return telemetryInt("fatalDmgAfter");
     }
 
     public int getFatalAttackAwakeningSequence() {
-        return entityData.get(FATAL_ATTACK_AWAKENING_SEQUENCE);
+        return telemetryInt("fatalSeq");
     }
 
     public int getLastSniperManualModeRaw() {
-        return entityData.get(LAST_SNIPER_MANUAL_MODE_RAW);
+        return telemetryInt("sniperModeRaw");
     }
 
     public float getLastSniperManualMultiplier() {
-        return Float.intBitsToFloat(entityData.get(LAST_SNIPER_MANUAL_MULTIPLIER_BITS));
+        return Float.intBitsToFloat(telemetryInt("sniperMultBits"));
     }
 
     public int getLastSniperPacketDamageBefore() {
-        return entityData.get(LAST_SNIPER_PACKET_DAMAGE_BEFORE);
+        return telemetryInt("sniperDmgBefore");
     }
 
     public int getLastSniperPacketDamageAfter() {
-        return entityData.get(LAST_SNIPER_PACKET_DAMAGE_AFTER);
+        return telemetryInt("sniperDmgAfter");
     }
 
     public int getLastSniperDirectionClassRaw() {
-        return entityData.get(LAST_SNIPER_DIRECTION_CLASS_RAW);
+        return telemetryInt("sniperDirRaw");
     }
 
     public boolean wasLastSniperManualFeatureActive() {
-        return entityData.get(LAST_SNIPER_MANUAL_FEATURE_ACTIVE);
+        return telemetryBool("sniperActive");
     }
 
     public int getSniperManualSequence() {
-        return entityData.get(SNIPER_MANUAL_SEQUENCE);
+        return telemetryInt("sniperSeq");
     }
 
     public float getSniperReloadRate() {
-        return Float.intBitsToFloat(entityData.get(SNIPER_RELOAD_RATE_BITS));
+        return Float.intBitsToFloat(telemetryInt("sniperReloadBits"));
     }
 
     public boolean isSourceRespawning() {
@@ -4903,13 +4822,13 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         return getSourceSp() / (float) SourceSpSystem.MAX_SP;
     }
 
-    public int getLastSpecialSpBefore() { return entityData.get(LAST_SPECIAL_SP_BEFORE); }
-    public int getLastSpecialSpAfter() { return entityData.get(LAST_SPECIAL_SP_AFTER); }
-    public int getMapSpClearSequence() { return entityData.get(MAP_SP_CLEAR_SEQUENCE); }
-    public int getMapSpClearBefore() { return entityData.get(MAP_SP_CLEAR_BEFORE); }
-    public int getMapSpClearAfter() { return entityData.get(MAP_SP_CLEAR_AFTER); }
+    public int getLastSpecialSpBefore() { return telemetryInt("lastSpecialSpBefore"); }
+    public int getLastSpecialSpAfter() { return telemetryInt("lastSpecialSpAfter"); }
+    public int getMapSpClearSequence() { return telemetryInt("mapSpClearSeq"); }
+    public int getMapSpClearBefore() { return telemetryInt("mapSpClearBefore"); }
+    public int getMapSpClearAfter() { return telemetryInt("mapSpClearAfter"); }
     public int getSpecialSpConsumeSequence() {
-        return entityData.get(SPECIAL_SP_CONSUME_SEQUENCE);
+        return telemetryInt("specialSpConsumeSeq");
     }
 
     public int getSourceCombatItemId() { return entityData.get(SOURCE_COMBAT_ITEM_ID); }
@@ -5944,12 +5863,12 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     public int getLastSourceSpActualDamageRaw() {
         return sourceSpSystem.getLastActualHpDamageRaw();
     }
-    public int getSourceSpReportedDamageRaw() { return entityData.get(SP_REPORTED_DAMAGE_RAW); }
-    public int getSourceSpReportedGainRaw() { return entityData.get(SP_REPORTED_GAIN_RAW); }
-    public int getSourceSpReportedPacketSequence() { return entityData.get(SP_REPORTED_PACKET_SEQUENCE); }
-    public int getSourceSpReceivedDamageRaw() { return entityData.get(SP_RECEIVED_DAMAGE_RAW); }
-    public int getSourceSpReceivedBaseRaw() { return entityData.get(SP_RECEIVED_BASE_RAW); }
-    public int getSourceSpReceivedGainRaw() { return entityData.get(SP_RECEIVED_GAIN_RAW); }
+    public int getSourceSpReportedDamageRaw() { return telemetryInt("spRepDmg"); }
+    public int getSourceSpReportedGainRaw() { return telemetryInt("spRepGain"); }
+    public int getSourceSpReportedPacketSequence() { return telemetryInt("spRepSeq"); }
+    public int getSourceSpReceivedDamageRaw() { return telemetryInt("spRecDmg"); }
+    public int getSourceSpReceivedBaseRaw() { return telemetryInt("spRecBase"); }
+    public int getSourceSpReceivedGainRaw() { return telemetryInt("spRecGain"); }
 
     public int getLastSourceSpBaseGainRaw() {
         return sourceSpSystem.getLastBaseGainRaw();
@@ -12039,10 +11958,14 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 // All playable MC units currently use native player SP policy,
                 // even when unmounted. Native high-bit NPC identities are not
                 // inferred from the absence of a controlling player.
-                entityData.set(MAP_SP_CLEAR_BEFORE, sourceSpSystem.getCurrentSp());
+                int beforeClear = sourceSpSystem.getCurrentSp();
                 sourceSpSystem.consumePlayerMapClear();
-                entityData.set(MAP_SP_CLEAR_AFTER, sourceSpSystem.getCurrentSp());
-                entityData.set(MAP_SP_CLEAR_SEQUENCE, getMapSpClearSequence()+1);
+                int afterClear = sourceSpSystem.getCurrentSp();
+                mutateCombatTelemetry(tag -> {
+                    tag.putInt("mapSpClearBefore", beforeClear);
+                    tag.putInt("mapSpClearAfter", afterClear);
+                    tag.putInt("mapSpClearSeq", tag.getInt("mapSpClearSeq") + 1);
+                });
                 syncSourceSp();
                 entityData.set(MAP_STOP_SEEN,true);clearSourceMapTrace();
             }
@@ -12473,13 +12396,14 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         var fatal = slot.getSpecialAttackFamily().isSpecial() ? activeFatalAttackPower() : SourceFatalAttackPower.NONE;
         int packet = fatal.active()
                 ? dev.capsulearena.combat.SourceSpecialStrikePacket.awakened(sampled, fatal.multiplier()) : sampled;
-        entityData.set(LAST_FATAL_ATTACK_AWAKENED, fatal.active());
-        entityData.set(LAST_FATAL_ATTACK_POWER_RAW, fatal.effectivePercent());
-        entityData.set(LAST_FATAL_ATTACK_MULTIPLIER_BITS, Float.floatToRawIntBits(fatal.multiplier()));
-        entityData.set(LAST_FATAL_ATTACK_PACKET_DAMAGE_BEFORE, sampled);
-        entityData.set(LAST_FATAL_ATTACK_PACKET_DAMAGE_AFTER, packet);
-        if (fatal.active())
-            entityData.set(FATAL_ATTACK_AWAKENING_SEQUENCE, entityData.get(FATAL_ATTACK_AWAKENING_SEQUENCE) + 1);
+        mutateCombatTelemetry(tag -> {
+            tag.putBoolean("fatalAwakened", fatal.active());
+            tag.putInt("fatalPowerRaw", fatal.effectivePercent());
+            tag.putInt("fatalMultBits", Float.floatToRawIntBits(fatal.multiplier()));
+            tag.putInt("fatalDmgBefore", sampled);
+            tag.putInt("fatalDmgAfter", packet);
+            if (fatal.active()) tag.putInt("fatalSeq", tag.getInt("fatalSeq") + 1);
+        });
         return packet;
     }
 
@@ -14290,13 +14214,15 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 : predicted;
         recordAttackPacketTelemetry(new SourceCombatItemWeaponRuntime.PacketDamage(targetInteger, sampled, roll.rawValue(), rand.ordinaryScalar(), scalar,
                 isSourceAttackMaximizerActive() || rand.maximized()));
-        entityData.set(LAST_SNIPER_MANUAL_MODE_RAW, back.modeRaw());
-        entityData.set(LAST_SNIPER_MANUAL_MULTIPLIER_BITS, Float.floatToRawIntBits(back.multiplier()));
-        entityData.set(LAST_SNIPER_PACKET_DAMAGE_BEFORE, targetInteger);
-        entityData.set(LAST_SNIPER_PACKET_DAMAGE_AFTER, predicted);
-        entityData.set(LAST_SNIPER_DIRECTION_CLASS_RAW, direction);
-        entityData.set(LAST_SNIPER_MANUAL_FEATURE_ACTIVE, back.featureActive());
-        if (back.modeRaw() != 0) entityData.set(SNIPER_MANUAL_SEQUENCE, entityData.get(SNIPER_MANUAL_SEQUENCE) + 1);
+        mutateCombatTelemetry(tag -> {
+            tag.putInt("sniperModeRaw", back.modeRaw());
+            tag.putInt("sniperMultBits", Float.floatToRawIntBits(back.multiplier()));
+            tag.putInt("sniperDmgBefore", targetInteger);
+            tag.putInt("sniperDmgAfter", predicted);
+            tag.putInt("sniperDirRaw", direction);
+            tag.putBoolean("sniperActive", back.featureActive());
+            if (back.modeRaw() != 0) tag.putInt("sniperSeq", tag.getInt("sniperSeq") + 1);
+        });
         boolean guard=false;int type=0,rate=0,modifier=0;
         if(victim!=null&&victim.getAttackFSM()!=null) {
             var g=victim.getAttackFSM().getGuardSystem();var p=g.getSourceProfile();type=p.shieldTypeRaw();rate=p.shieldRateRaw();
@@ -14900,16 +14826,14 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                     SourceEquipmentSkillRegistry.resolveAttackBasePacketDamage(
                             getSourceEquipmentSkillId(), getHealth(), getMaxHealth(),
                             sourceBasePacketDamage, attackRoll.rawValue());
-            entityData.set(LAST_ATTACK_RANDOM_RAW, packetResult.sourceRandomRaw());
-            entityData.set(LAST_ATTACK_SCALAR_BITS,
-                    Float.floatToRawIntBits(packetResult.appliedScalar()));
-            entityData.set(LAST_ATTACK_PACKET_DAMAGE_BEFORE,
-                    packetResult.packetDamageBefore());
-            entityData.set(LAST_ATTACK_PACKET_DAMAGE_AFTER,
-                    packetResult.packetDamageAfter());
-            entityData.set(LAST_ATTACK_MAXIMIZED, packetResult.maximized());
-            entityData.set(ATTACK_RANDOM_SEQUENCE,
-                    entityData.get(ATTACK_RANDOM_SEQUENCE) + 1);
+            mutateCombatTelemetry(tag -> {
+                tag.putInt("atkRandRaw", packetResult.sourceRandomRaw());
+                tag.putInt("atkScalarBits", Float.floatToRawIntBits(packetResult.appliedScalar()));
+                tag.putInt("atkDmgBefore", packetResult.packetDamageBefore());
+                tag.putInt("atkDmgAfter", packetResult.packetDamageAfter());
+                tag.putBoolean("atkMax", packetResult.maximized());
+                tag.putInt("atkRandSeq", tag.getInt("atkRandSeq") + 1);
+            });
             // 693F00's sampled integer packet is the actual damage carrier,
             // not just +99C/HIT/Smash telemetry. Feature 8 overrides its scalar;
             // it is not the condition for forwarding a packet to the victim.
@@ -14930,20 +14854,16 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                         scopedManualShot && hasSourceSniperFeature(),
                         sniperPacketBefore, scopedManualShot, sourceMachineTarget,
                         directionClassRaw);
-        entityData.set(LAST_SNIPER_MANUAL_MODE_RAW, sniperPacket.modeRaw());
-        entityData.set(LAST_SNIPER_MANUAL_MULTIPLIER_BITS,
-                Float.floatToRawIntBits(sniperPacket.multiplier()));
-        entityData.set(LAST_SNIPER_PACKET_DAMAGE_BEFORE,
-                sniperPacket.packetDamageBefore());
-        entityData.set(LAST_SNIPER_PACKET_DAMAGE_AFTER,
-                sniperPacket.packetDamageAfter());
-        entityData.set(LAST_SNIPER_DIRECTION_CLASS_RAW,
-                sniperPacket.directionClassRaw());
-        entityData.set(LAST_SNIPER_MANUAL_FEATURE_ACTIVE,
-                sniperPacket.featureActive());
+        mutateCombatTelemetry(tag -> {
+            tag.putInt("sniperModeRaw", sniperPacket.modeRaw());
+            tag.putInt("sniperMultBits", Float.floatToRawIntBits(sniperPacket.multiplier()));
+            tag.putInt("sniperDmgBefore", sniperPacket.packetDamageBefore());
+            tag.putInt("sniperDmgAfter", sniperPacket.packetDamageAfter());
+            tag.putInt("sniperDirRaw", sniperPacket.directionClassRaw());
+            tag.putBoolean("sniperActive", sniperPacket.featureActive());
+            if (sniperPacket.modeRaw() != 0) tag.putInt("sniperSeq", tag.getInt("sniperSeq") + 1);
+        });
         if (sniperPacket.modeRaw() != 0) {
-            entityData.set(SNIPER_MANUAL_SEQUENCE,
-                    entityData.get(SNIPER_MANUAL_SEQUENCE) + 1);
             packetDamage = ArenaStatAdapter.toMinecraftDamage(sniperPacket.packetDamageAfter());
         }
         if (equipment != null && equipment.runtimeSupported()
@@ -14959,14 +14879,12 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                     SourceEquipmentSkillRegistry.resolveAttackPacketDamage(
                             getSourceEquipmentSkillId(), getHealth(), getMaxHealth(),
                             sourcePacketDamage, roll);
-            entityData.set(LAST_EQUIPMENT_CRITICAL, critical.critical());
-            entityData.set(
-                    LAST_EQUIPMENT_PACKET_DAMAGE_BEFORE, critical.packetDamageBefore());
-            entityData.set(
-                    LAST_EQUIPMENT_PACKET_DAMAGE_AFTER, critical.packetDamageAfter());
-            entityData.set(
-                    EQUIPMENT_CRITICAL_SEQUENCE,
-                    entityData.get(EQUIPMENT_CRITICAL_SEQUENCE) + 1);
+            mutateCombatTelemetry(tag -> {
+                tag.putBoolean("equipCrit", critical.critical());
+                tag.putInt("equipDmgBefore", critical.packetDamageBefore());
+                tag.putInt("equipDmgAfter", critical.packetDamageAfter());
+                tag.putInt("equipCritSeq", tag.getInt("equipCritSeq") + 1);
+            });
             packetDamage = ArenaStatAdapter.toMinecraftDamage(critical.packetDamageAfter());
         }
         return dev.capsulearena.combat.ArenaDamageFormula.compute(
@@ -15048,13 +14966,20 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         int predicted=dev.capsulearena.combat.SourceNormalDamagePacket.finish(targetInteger,scalar,1,manual.modeRaw(),customCritical,false,precision);
         int sampled=dev.capsulearena.combat.SourceNormalDamagePacket.finish(targetInteger,scalar,1,0,1,false,precision);
         recordAttackPacketTelemetry(new SourceCombatItemWeaponRuntime.PacketDamage(Math.max(0,targetInteger),sampled,roll.rawValue(),base.ordinaryScalar(),scalar,maximized));
-        entityData.set(LAST_SNIPER_MANUAL_MODE_RAW,manual.modeRaw());entityData.set(LAST_SNIPER_MANUAL_MULTIPLIER_BITS,Float.floatToRawIntBits(manual.multiplier()));
-        entityData.set(LAST_SNIPER_PACKET_DAMAGE_BEFORE,Math.max(0,targetInteger));entityData.set(LAST_SNIPER_PACKET_DAMAGE_AFTER,predicted);
-        entityData.set(LAST_SNIPER_DIRECTION_CLASS_RAW,direction);entityData.set(LAST_SNIPER_MANUAL_FEATURE_ACTIVE,manual.featureActive());
-        if(manual.modeRaw()!=0)entityData.set(SNIPER_MANUAL_SEQUENCE,entityData.get(SNIPER_MANUAL_SEQUENCE)+1);
+        int predictedFinal = predicted;
+        mutateCombatTelemetry(tag -> {
+            tag.putInt("sniperModeRaw", manual.modeRaw());
+            tag.putInt("sniperMultBits", Float.floatToRawIntBits(manual.multiplier()));
+            tag.putInt("sniperDmgBefore", Math.max(0, targetInteger));
+            tag.putInt("sniperDmgAfter", predictedFinal);
+            tag.putInt("sniperDirRaw", direction);
+            tag.putBoolean("sniperActive", manual.featureActive());
+            if (manual.modeRaw() != 0) tag.putInt("sniperSeq", tag.getInt("sniperSeq") + 1);
+            tag.putBoolean("equipCrit", false);
+            tag.putInt("equipDmgBefore", predictedFinal);
+            tag.putInt("equipDmgAfter", predictedFinal);
+        });
         int reported=predicted;var equipment=SourceEquipmentSkillRegistry.getProfile(getSourceEquipmentSkillId());
-        entityData.set(LAST_EQUIPMENT_CRITICAL,false);entityData.set(LAST_EQUIPMENT_PACKET_DAMAGE_BEFORE,predicted);
-        entityData.set(LAST_EQUIPMENT_PACKET_DAMAGE_AFTER,predicted);
         // 6B2680 consumes melee Feature16 (CC8/CCC) AFTER target calculation.
         // Ranged projectile Feature20 (CD0/CD4) is a different producer; a
         // beam/rifle never reads the melee critical accumulator.
@@ -15088,9 +15013,16 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             }
         }
         if (critical != null) {
-            reported=critical.packetDamageAfter();entityData.set(LAST_EQUIPMENT_CRITICAL,critical.critical());
-            entityData.set(LAST_EQUIPMENT_PACKET_DAMAGE_BEFORE,predicted);entityData.set(LAST_EQUIPMENT_PACKET_DAMAGE_AFTER,reported);
-            entityData.set(EQUIPMENT_CRITICAL_SEQUENCE,entityData.get(EQUIPMENT_CRITICAL_SEQUENCE)+1);
+            reported = critical.packetDamageAfter();
+            int critAfter = reported;
+            int critBefore = predicted;
+            boolean isCrit = critical.critical();
+            mutateCombatTelemetry(tag -> {
+                tag.putBoolean("equipCrit", isCrit);
+                tag.putInt("equipDmgBefore", critBefore);
+                tag.putInt("equipDmgAfter", critAfter);
+                tag.putInt("equipCritSeq", tag.getInt("equipCritSeq") + 1);
+            });
         }
         boolean guard=false;
         if(victim!=null&&victim.getAttackFSM()!=null){var g=victim.getAttackFSM().getGuardSystem();
@@ -15101,16 +15033,14 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
 
     private void recordAttackPacketTelemetry(
             SourceCombatItemWeaponRuntime.PacketDamage packet) {
-        entityData.set(LAST_ATTACK_RANDOM_RAW, packet.sourceRandomRaw());
-        entityData.set(LAST_ATTACK_SCALAR_BITS,
-                Float.floatToRawIntBits(packet.appliedScalar()));
-        entityData.set(LAST_ATTACK_PACKET_DAMAGE_BEFORE,
-                packet.packetDamageBefore());
-        entityData.set(LAST_ATTACK_PACKET_DAMAGE_AFTER,
-                packet.packetDamageAfter());
-        entityData.set(LAST_ATTACK_MAXIMIZED, packet.maximized());
-        entityData.set(ATTACK_RANDOM_SEQUENCE,
-                entityData.get(ATTACK_RANDOM_SEQUENCE) + 1);
+        mutateCombatTelemetry(tag -> {
+            tag.putInt("atkRandRaw", packet.sourceRandomRaw());
+            tag.putInt("atkScalarBits", Float.floatToRawIntBits(packet.appliedScalar()));
+            tag.putInt("atkDmgBefore", packet.packetDamageBefore());
+            tag.putInt("atkDmgAfter", packet.packetDamageAfter());
+            tag.putBoolean("atkMax", packet.maximized());
+            tag.putInt("atkRandSeq", tag.getInt("atkRandSeq") + 1);
+        });
     }
 
     private int sourceNormalWeaponSlotIndex(WeaponSlot slot) {
@@ -15467,8 +15397,12 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                     observeCombatEvent("server-ordinary-contact-before-sp",contact,java.util.Map.of(
                             "spBefore",observedSpBefore,"reportedDamageRaw",sum,"batchContacts",hits.size()));
             int gain=sourceSpSystem.gainFromReportedDamage(sum);
-            entityData.set(SP_REPORTED_DAMAGE_RAW,sum);entityData.set(SP_REPORTED_GAIN_RAW,gain);
-            entityData.set(SP_REPORTED_PACKET_SEQUENCE,getSourceSpReportedPacketSequence()+1);
+            int totalReported = sum;
+            mutateCombatTelemetry(tag -> {
+                tag.putInt("spRepDmg", totalReported);
+                tag.putInt("spRepGain", gain);
+                tag.putInt("spRepSeq", tag.getInt("spRepSeq") + 1);
+            });
             syncSourceSp();
             for(var contact:observedContacts)
                     observeCombatEvent("server-ordinary-contact-after-sp",contact,java.util.Map.of(
@@ -15784,10 +15718,14 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 boolean feature8 = victim.isSourceUnitSkillActive(70011);
                 int before=victim.sourceSpSystem.getCurrentSp();
                 victim.sourceSpSystem.gainFromReceivedDamage(raw, victim.isAlive(), feature8);
-                victim.entityData.set(SP_RECEIVED_DAMAGE_RAW,raw);
-                victim.entityData.set(SP_RECEIVED_BASE_RAW,raw<=0?0:victim.isAlive()
-                        ?victim.sourceSpSystem.getLastBaseGainRaw():SourceSpSystem.MAP_LETHAL_VICTIM_SP);
-                victim.entityData.set(SP_RECEIVED_GAIN_RAW,victim.sourceSpSystem.getCurrentSp()-before);
+                int baseRaw = raw <= 0 ? 0 : victim.isAlive()
+                        ? victim.sourceSpSystem.getLastBaseGainRaw() : SourceSpSystem.MAP_LETHAL_VICTIM_SP;
+                int gainRaw = victim.sourceSpSystem.getCurrentSp() - before;
+                victim.mutateCombatTelemetry(tag -> {
+                    tag.putInt("spRecDmg", raw);
+                    tag.putInt("spRecBase", baseRaw);
+                    tag.putInt("spRecGain", gainRaw);
+                });
                 victim.syncSourceSp();
             }
         } else if(damageAdmitted) {

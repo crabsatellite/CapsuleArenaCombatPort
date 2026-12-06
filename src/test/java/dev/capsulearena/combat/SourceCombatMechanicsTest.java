@@ -281,4 +281,18 @@ class SourceCombatMechanicsTest {
         assertThrows(IllegalStateException.class,
                 () -> SourceTransformActionTimeline.parseRoutedJsonForTest(conflictingMs));
     }
+
+    @Test
+    void unitEntityEntityDataAccessorsLeaveHeadroomForMultiModPacks() throws Exception {
+        String source = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/java/dev/capsulearena/entity/UnitEntity.java"));
+        var matcher = java.util.regex.Pattern.compile("SynchedEntityData\\.defineId\\(UnitEntity\\.class")
+                .matcher(source);
+        long accessorCount = 0;
+        while (matcher.find()) {
+            accessorCount++;
+        }
+        assertTrue(accessorCount > 0 && accessorCount <= 205,
+                "UnitEntity EntityDataAccessor count must leave multi-mod headroom under 254: " + accessorCount);
+    }
 }
