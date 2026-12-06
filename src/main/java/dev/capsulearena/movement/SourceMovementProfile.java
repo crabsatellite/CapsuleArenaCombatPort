@@ -42,11 +42,11 @@ public record SourceMovementProfile(
         if (sourceTransformIndexRaw < 0 || sourceTransformIndexRaw > 255) {
             throw new IllegalArgumentException("source UnitSpec+0x131 outside uint8");
         }
-        if (moveLevelRaw < 1 || moveLevelRaw > 100
-                || dashLevelRaw < 1 || dashLevelRaw > 100
-                || quickStepLevelRaw < 1 || quickStepLevelRaw > 100
-                || motivePowerRaw < 1 || motivePowerRaw > 100) {
-            throw new IllegalArgumentException("source movement level outside 1..100");
+        if (moveLevelRaw < 1 || moveLevelRaw > 255
+                || dashLevelRaw < 1 || dashLevelRaw > 255
+                || quickStepLevelRaw < 1 || quickStepLevelRaw > 255
+                || motivePowerRaw < 1 || motivePowerRaw > 255) {
+            throw new IllegalArgumentException("source movement level outside 1..255");
         }
         if (runCoefficientRaw <= 0 || boostCoefficientRaw <= 0
                 || quickStepCoefficientRaw <= 0) {

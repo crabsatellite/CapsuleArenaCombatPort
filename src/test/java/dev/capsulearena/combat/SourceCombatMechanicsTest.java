@@ -1,6 +1,7 @@
 package dev.capsulearena.combat;
 
 import com.google.gson.JsonParser;
+import dev.capsulearena.movement.SourceMovementProfile;
 import dev.capsulearena.vfx.SourceWeaponVisibility;
 import dev.capsulearena.vfx.SourceWeaponVisibilityState;
 import org.junit.jupiter.api.Test;
@@ -178,5 +179,45 @@ class SourceCombatMechanicsTest {
         assertEquals(0, slot.getAmmoCurrent());
         slot.applyDynamicBonusAmmo(0);
         assertEquals(0, slot.getAmmoCurrent());
+    }
+
+    @Test
+    void movementProfileAcceptsUint8RawLevelsAboveTableDomainAndRejectsZeroOrOverflow() {
+        var profile104 = new SourceMovementProfile(
+                1, 14, 1, 104, 46, 73,
+                250, 340, 310, 1.0f,
+                200, 150, 1000,
+                1.0f, 100.0f, 50.0f, 10.0f, 120.0f,
+                0.2f, 0.4f, 0.3f,
+                1000.0f, 200.0f, 150.0f,
+                "adapter-v2", "test");
+        assertEquals(104, profile104.dashLevelRaw());
+
+        var profile255 = new SourceMovementProfile(
+                1, 255, 1, 255, 255, 255,
+                250, 340, 310, 1.0f,
+                200, 150, 1000,
+                1.0f, 100.0f, 50.0f, 10.0f, 120.0f,
+                0.2f, 0.4f, 0.3f,
+                1000.0f, 200.0f, 150.0f,
+                "adapter-v2", "test");
+        assertEquals(255, profile255.dashLevelRaw());
+
+        assertThrows(IllegalArgumentException.class, () -> new SourceMovementProfile(
+                1, 14, 1, 0, 46, 73,
+                250, 340, 310, 1.0f,
+                200, 150, 1000,
+                1.0f, 100.0f, 50.0f, 10.0f, 120.0f,
+                0.2f, 0.4f, 0.3f,
+                1000.0f, 200.0f, 150.0f,
+                "adapter-v2", "test"));
+        assertThrows(IllegalArgumentException.class, () -> new SourceMovementProfile(
+                1, 14, 1, 256, 46, 73,
+                250, 340, 310, 1.0f,
+                200, 150, 1000,
+                1.0f, 100.0f, 50.0f, 10.0f, 120.0f,
+                0.2f, 0.4f, 0.3f,
+                1000.0f, 200.0f, 150.0f,
+                "adapter-v2", "test"));
     }
 }
