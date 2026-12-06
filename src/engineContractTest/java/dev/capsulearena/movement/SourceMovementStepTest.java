@@ -116,7 +116,7 @@ class SourceMovementStepTest {
     private static MovementFSM.RuntimeBridge observer(List<String> events){
         return new MovementFSM.RuntimeBridge(){
             @Override public void playMovementAnimation(String action,boolean loop){events.add("ani:"+action+":"+loop);}
-            @Override public void attachBoostTrail(String path,int direction){events.add("attach:"+path+":"+direction);}
+            @Override public void attachBoostTrail(int direction){events.add("attach:"+direction);}
             @Override public void detachBoostTrail(int direction){events.add("detach:"+direction);}
             @Override public void consumeBoostEnergy(float amount){events.add("cost:"+amount);}
             @Override public void afterSourceUpdate(int step,MovementState state){events.add("step:"+step+":"+state);}
