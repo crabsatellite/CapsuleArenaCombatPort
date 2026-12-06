@@ -12,7 +12,23 @@ import java.util.function.BooleanSupplier;
 
 /** Native CSkill +3C latches, CUnit's 10000/20000/30000 SP slots. */
 public final class SourceUnitSkillActivation {
-    public record Profile(int skillId,int type,int threshold,boolean known,boolean battleAdmissionKnown) {
+    public record Profile(int skillId, int type, int threshold, boolean known,
+                          boolean battleAdmissionKnown, boolean recheckActiveHp) {
+        public Profile {
+            if (recheckActiveHp && (!known || type != 2 || threshold < 1 || threshold > 100)) {
+                throw new IllegalArgumentException("HP recheck requires a known HP-gated skill");
+            }
+        }
+
+        public Profile(int skillId, int type, int threshold, boolean known, boolean battleAdmissionKnown) {
+            this(skillId, type, threshold, known, battleAdmissionKnown, false);
+        }
+
+        boolean retains(float hp, float maximum, boolean battleActive) {
+            if (battleAdmissionKnown) return battleActive;
+            return !recheckActiveHp || admits(hp, maximum);
+        }
+
         public boolean admits(float hp,float maximum) {
             if(!known || !Float.isFinite(hp) || !Float.isFinite(maximum) || hp<=0 || maximum<=0)return false;
             return type==0 || type==6 || (int)(hp*100/maximum)<=threshold;
@@ -67,7 +83,7 @@ public final class SourceUnitSkillActivation {
         for (int i = activeSlots.size() - 1; i >= 0; i--) {
             int slot = activeSlots.get(i);
             if (!alive || sp < 10000 * (slot + 1)
-                    || (profile(slots.get(slot)).battleAdmissionKnown() && !battleActive)) {
+                    || !profile(slots.get(slot)).retains(hp, maximum, battleActive)) {
                 activeSlots.remove(i);
                 activeIdsDirty = true;
             }
@@ -137,8 +153,12 @@ public final class SourceUnitSkillActivation {
                 boolean battle = (p.has("battleAdmissionKnown") && p.get("battleAdmissionKnown").getAsBoolean())
                         || (type == 4 && SourceSkillVisualTypes.visualTypeRaw(id) == 1);
                 if (battle && type != 4) throw new IllegalStateException("battle admission requires a type-4 skill");
-                result.put(id,new Profile(id,type,p.get("activationValueRaw").getAsInt(),
-                        p.get("localAdmissionKnown").getAsBoolean(),battle));
+                var recheck = p.get("recheckActiveHp");
+                if (recheck != null && (!recheck.isJsonPrimitive() || !recheck.getAsJsonPrimitive().isBoolean())) {
+                    throw new IllegalStateException("skill HP recheck must be a boolean");
+                }
+                result.put(id, new Profile(id, type, p.get("activationValueRaw").getAsInt(),
+                        p.get("localAdmissionKnown").getAsBoolean(), battle, recheck != null && recheck.getAsBoolean()));
             }
             if(root.get("schemaVersion").getAsInt()!=1)throw new IllegalStateException("skill activation domain drift");
             return Map.copyOf(result);

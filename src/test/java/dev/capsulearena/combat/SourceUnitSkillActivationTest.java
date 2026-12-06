@@ -5,6 +5,26 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SourceUnitSkillActivationTest {
+    @Test void optionalHpRecheckUsesTheOriginalIntegerThreshold() {
+        var rechecked = new SourceUnitSkillActivation.Profile(1, 2, 65, true, false, true);
+        var latched = new SourceUnitSkillActivation.Profile(2, 2, 65, true, false);
+        assertTrue(rechecked.admits(659, 1000));
+        assertTrue(rechecked.retains(659, 1000, false));
+        assertFalse(rechecked.retains(660, 1000, false));
+        assertFalse(latched.admits(660, 1000));
+        assertTrue(latched.retains(660, 1000, false));
+    }
+
+    @Test void hpRecheckCannotChangeBattleOrUnknownAdmission() {
+        var battle = new SourceUnitSkillActivation.Profile(1, 4, 0, false, true);
+        assertTrue(battle.retains(1000, 1000, true));
+        assertFalse(battle.retains(1, 1000, false));
+        assertThrows(IllegalArgumentException.class,
+                () -> new SourceUnitSkillActivation.Profile(1, 4, 50, false, true, true));
+        assertThrows(IllegalArgumentException.class,
+                () -> new SourceUnitSkillActivation.Profile(1, 2, 65, false, false, true));
+    }
+
     @Test void notifyAdmissionsArePerSlotDescendingOnceAndNbtDoesNotReplay(){
         var c=new SourceUnitSkillActivation();c.update("10028",List.of(70121,70121),true,20000,100,100);
         assertEquals(List.of(new SourceUnitSkillActivation.Admission(1,70121),new SourceUnitSkillActivation.Admission(0,70121)),c.drainAdmissions());
