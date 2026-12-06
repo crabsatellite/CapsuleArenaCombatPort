@@ -3552,8 +3552,9 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             var profile=definition==null?null:definition.getSourceAttackSkillModifiers().stream()
                     .filter(m->m.skillId()==id).findFirst().orElse(null);
             var effect = SourceUnitSkillStats.profile(id);
-            if (profile == null && effect != null && SourceUnitSkillStats.isBattleDriven(id))
-                profile = effect.attackModifier();
+            // The effective skill list already contains the admitted effects,
+            // including linked effects installed by a different skill slot.
+            if (profile == null && effect != null) profile = effect.attackModifier();
             // Special70072 carries zero attack fields but participates in the
             // per-effect clamp, just like an inert ordinary Type13 skill.
             if(profile!=null)modifiers.add(profile);
