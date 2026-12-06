@@ -129,6 +129,29 @@ public final class SourceFunnelStealRuntime {
                 && stealingOwnerAlive && feature39Active;
     }
 
+    public static boolean canTransferFang(
+            boolean hijackable,
+            boolean alreadyStolen,
+            boolean originalOwnerAlive,
+            boolean candidateAlive,
+            boolean clientEligibleUnit,
+            boolean feature39Active,
+            double sourceDistanceRaw) {
+        return hijackable
+                && !alreadyStolen
+                && originalOwnerAlive && candidateAlive && clientEligibleUnit
+                && feature39Active
+                && Double.isFinite(sourceDistanceRaw)
+                && sourceDistanceRaw < STRICT_RADIUS_RAW;
+    }
+
+    public static boolean admitsStolenFangHit(boolean hijackable, boolean activeState,
+                                             int requestCount, boolean stealingOwnerAlive,
+                                             boolean feature39Active) {
+        return hijackable && activeState && requestCount == 1
+                && stealingOwnerAlive && feature39Active;
+    }
+
     private static synchronized void ensureLoaded() {
         if (profiles != null) return;
         try (InputStream stream = dev.capsulearena.content.PrivateContentStreams.open(RESOURCE)) {

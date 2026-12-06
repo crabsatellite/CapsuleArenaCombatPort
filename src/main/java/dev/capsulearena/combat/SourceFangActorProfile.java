@@ -27,7 +27,25 @@ public record SourceFangActorProfile(
         int actorTypeRaw,
         int contactLimit,
         int attackLimit,
-        String initializerFunction) {
+        String initializerFunction,
+        int volleyCount,
+        boolean blockRelaunchWhileActive,
+        boolean feature39Hijackable) {
+
+    public SourceFangActorProfile(
+            int weaponId,
+            int actorRecordId,
+            int speedRateRaw,
+            int rangeRaw,
+            String modelPath,
+            float scaleRaw,
+            int actorTypeRaw,
+            int contactLimit,
+            int attackLimit,
+            String initializerFunction) {
+        this(weaponId, actorRecordId, speedRateRaw, rangeRaw, modelPath, scaleRaw,
+                actorTypeRaw, contactLimit, attackLimit, initializerFunction, 1, false, false);
+    }
 
     private static final Map<Integer, SourceFangActorProfile> BY_WEAPON = load();
 
@@ -45,10 +63,13 @@ public record SourceFangActorProfile(
                         row.get("rangeRaw").getAsInt(), row.get("actorModelPath").getAsString(),
                         row.get("actorScaleRaw").getAsFloat(), row.get("actorTypeRaw").getAsInt(),
                         row.get("contactLimit").getAsInt(), row.get("attackLimit").getAsInt(),
-                        row.get("projectileInitFunction").getAsString());
+                        row.get("projectileInitFunction").getAsString(),
+                        row.has("volleyCount") ? row.get("volleyCount").getAsInt() : 1,
+                        row.has("blockRelaunchWhileActive") && row.get("blockRelaunchWhileActive").getAsBoolean(),
+                        row.has("feature39Hijackable") && row.get("feature39Hijackable").getAsBoolean());
                 if (profile.actorTypeRaw != 3 || profile.speedRateRaw <= 0 || profile.rangeRaw <= 0
-                        || profile.contactLimit <= 0 || profile.attackLimit <= 0 || !(profile.scaleRaw > 0)
-                        || profiles.putIfAbsent(profile.weaponId, profile) != null)
+                        || profile.contactLimit <= 0 || profile.attackLimit <= 0 || profile.volleyCount <= 0
+                        || !(profile.scaleRaw > 0) || profiles.putIfAbsent(profile.weaponId, profile) != null)
                     throw new IllegalStateException("invalid/duplicate Fang actor " + profile.weaponId);
             }
             return Map.copyOf(profiles);

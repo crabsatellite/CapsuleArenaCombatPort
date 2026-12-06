@@ -2058,6 +2058,9 @@ public final class ArenaProjectileEntity extends Projectile {
         net.minecraft.world.entity.LivingEntity target =
                 targetEntity instanceof net.minecraft.world.entity.LivingEntity living
                         && living.isAlive() ? living : null;
+        if (fangActorProfile.feature39Hijackable()) {
+            target = attemptSourceFangSteal(target);
+        }
         Vec3 direction = velocity.lengthSqr() > 1.0E-8
                 ? velocity.normalize() : new Vec3(0.0, 0.0, 1.0);
         int speedRateRaw = fangActorProfile.speedRateRaw();
@@ -2736,6 +2739,81 @@ public final class ArenaProjectileEntity extends Projectile {
                 || !originalOwner.isAlive()) {
             return currentTarget;
         }
+        UnitEntity candidate = findFeature39StealCandidate(originalOwner, true);
+        if (candidate == null) {
+            return currentTarget;
+        }
+        // Current BattleServer 0x004DBF10 validates the stealing pilot's
+        // Feature-39-active/alive state, the original owner's live source
+        // funnel record, index bounds, and non-inert record state before
+        // broadcasting opcode 0x0547. The actor instance and Shooting-only
+        // call site below are the Minecraft carriers for those record gates.
+        entityData.set(FUNNEL_STEAL_REQUEST_COUNT, 1);
+        entityData.set(FUNNEL_ORIGINAL_OWNER_ID, originalOwner.getId());
+        funnelOriginalOwnerUuid = originalOwner.getUUID();
+        entityData.set(FUNNEL_STOLEN, true);
+        setOwner(candidate);
+        entityData.set(FUNNEL_STEALING_OWNER_ID, candidate.getId());
+        entityData.set(TARGET_ID, originalOwner.getId());
+        funnelSecondaryTarget = false;
+        // 0063FC50 replans against the new +9D0 target then enters Moving;
+        // 00641940 clears +A14/+A18 and plays funnel_wait. Preserve spent
+        // attack budget, but interrupt the previous action/event cursor.
+        funnelShootingElapsedSourceUpdates = 0;
+        funnelNextAttackPoint = 0;
+        funnelStateRemainingSourceUpdates = 0;
+        entityData.set(FUNNEL_SHOOTING_ELAPSED, 0);
+        enterSourceFunnelMoving(originalOwner);
+        CapsuleArena.LOGGER.info(
+                "[Arena funnel] feature39-steal entity={} weapon={} originalOwner={} stealingOwner={} target={} request=0x{} size={} objectMessage=0x{} actionInterrupted=true nextState=MOVING attacksPreserved={}",
+                getId(), getSourceWeaponId(), originalOwner.getId(), candidate.getId(),
+                originalOwner.getId(),
+                Integer.toHexString(SourceFunnelStealRuntime.REQUEST_OPCODE),
+                SourceFunnelStealRuntime.REQUEST_SIZE,
+                Integer.toHexString(
+                        SourceFunnelStealRuntime.TARGET_CHANGE_OBJECT_MESSAGE),
+                entityData.get(FUNNEL_ATTACK_COUNT));
+        return originalOwner;
+    }
+
+    private net.minecraft.world.entity.LivingEntity attemptSourceFangSteal(
+            net.minecraft.world.entity.LivingEntity currentTarget) {
+        if (level().isClientSide || entityData.get(FAKE_FUNNEL_PROXY)
+                || fangActorProfile == null || !fangActorProfile.feature39Hijackable()
+                || entityData.get(FUNNEL_STOLEN)
+                || entityData.get(FUNNEL_STEAL_REQUEST_COUNT) > 0
+                || getSourceFangState() == SourceFangSteering.State.TERMINAL_NOOP
+                || !(getOwner() instanceof UnitEntity originalOwner)
+                || !originalOwner.isAlive()) {
+            return currentTarget;
+        }
+        UnitEntity candidate = findFeature39StealCandidate(originalOwner, false);
+        if (candidate == null) {
+            return currentTarget;
+        }
+        entityData.set(FUNNEL_STEAL_REQUEST_COUNT, 1);
+        entityData.set(FUNNEL_ORIGINAL_OWNER_ID, originalOwner.getId());
+        funnelOriginalOwnerUuid = originalOwner.getUUID();
+        entityData.set(FUNNEL_STOLEN, true);
+        setOwner(candidate);
+        entityData.set(FUNNEL_STEALING_OWNER_ID, candidate.getId());
+        entityData.set(TARGET_ID, originalOwner.getId());
+        fangTurnAtWaypoint = false;
+        fangForwardGate = false;
+        enterSourceFangFind(originalOwner);
+        CapsuleArena.LOGGER.info(
+                "[Arena fang] feature39-steal entity={} weapon={} originalOwner={} stealingOwner={} target={} request=0x{} size={} objectMessage=0x{} nextState=FIND attacksPreserved={}",
+                getId(), getSourceWeaponId(), originalOwner.getId(), candidate.getId(),
+                originalOwner.getId(),
+                Integer.toHexString(SourceFunnelStealRuntime.REQUEST_OPCODE),
+                SourceFunnelStealRuntime.REQUEST_SIZE,
+                Integer.toHexString(SourceFunnelStealRuntime.TARGET_CHANGE_OBJECT_MESSAGE),
+                entityData.get(FANG_ATTACK_COUNT));
+        return originalOwner;
+    }
+
+    private @org.jetbrains.annotations.Nullable UnitEntity findFeature39StealCandidate(
+            UnitEntity originalOwner, boolean requireType2Gate) {
         double radius = ArenaCombatSpatialAdapter.toMinecraftRange(
                 SourceFunnelStealRuntime.STRICT_RADIUS_RAW);
         List<UnitEntity> candidates = level().getEntitiesOfClass(
@@ -2758,47 +2836,22 @@ public final class ArenaProjectileEntity extends Projectile {
                     getX(), getY(), getZ(),
                     candidateOrigin.x, candidateOrigin.y, candidateOrigin.z,
                     ArenaCombatSpatialAdapter.SOURCE_RANGE_UNITS_PER_BLOCK);
-            if (!SourceFunnelStealRuntime.canTransfer(
-                    funnelActorProfile.actorTypeRaw(), false, false,
-                    originalOwner.isAlive(), candidate.isAlive(),
-                    clientEligibleUnit, feature39Active,
-                    sourceDistanceRaw)) {
-                continue;
+            boolean admitted = requireType2Gate
+                    ? SourceFunnelStealRuntime.canTransfer(
+                            funnelActorProfile.actorTypeRaw(), false, false,
+                            originalOwner.isAlive(), candidate.isAlive(),
+                            clientEligibleUnit, feature39Active,
+                            sourceDistanceRaw)
+                    : SourceFunnelStealRuntime.canTransferFang(
+                            fangActorProfile.feature39Hijackable(), false,
+                            originalOwner.isAlive(), candidate.isAlive(),
+                            clientEligibleUnit, feature39Active,
+                            sourceDistanceRaw);
+            if (admitted) {
+                return candidate;
             }
-
-            // Current BattleServer 0x004DBF10 validates the stealing pilot's
-            // Feature-39-active/alive state, the original owner's live source
-            // funnel record, index bounds, and non-inert record state before
-            // broadcasting opcode 0x0547. The actor instance and Shooting-only
-            // call site below are the Minecraft carriers for those record gates.
-            entityData.set(FUNNEL_STEAL_REQUEST_COUNT, 1);
-            entityData.set(FUNNEL_ORIGINAL_OWNER_ID, originalOwner.getId());
-            funnelOriginalOwnerUuid = originalOwner.getUUID();
-            entityData.set(FUNNEL_STOLEN, true);
-            setOwner(candidate);
-            entityData.set(FUNNEL_STEALING_OWNER_ID, candidate.getId());
-            entityData.set(TARGET_ID, originalOwner.getId());
-            funnelSecondaryTarget = false;
-            // 0063FC50 replans against the new +9D0 target then enters Moving;
-            // 00641940 clears +A14/+A18 and plays funnel_wait. Preserve spent
-            // attack budget, but interrupt the previous action/event cursor.
-            funnelShootingElapsedSourceUpdates = 0;
-            funnelNextAttackPoint = 0;
-            funnelStateRemainingSourceUpdates = 0;
-            entityData.set(FUNNEL_SHOOTING_ELAPSED, 0);
-            enterSourceFunnelMoving(originalOwner);
-            CapsuleArena.LOGGER.info(
-                    "[Arena funnel] feature39-steal entity={} weapon={} originalOwner={} stealingOwner={} target={} distanceRaw={} request=0x{} size={} objectMessage=0x{} actionInterrupted=true nextState=MOVING attacksPreserved={}",
-                    getId(), getSourceWeaponId(), originalOwner.getId(), candidate.getId(),
-                    originalOwner.getId(), sourceDistanceRaw,
-                    Integer.toHexString(SourceFunnelStealRuntime.REQUEST_OPCODE),
-                    SourceFunnelStealRuntime.REQUEST_SIZE,
-                    Integer.toHexString(
-                            SourceFunnelStealRuntime.TARGET_CHANGE_OBJECT_MESSAGE),
-                    entityData.get(FUNNEL_ATTACK_COUNT));
-            return originalOwner;
         }
-        return currentTarget;
+        return null;
     }
 
     private void enterSourceFunnelMoving(
@@ -3540,15 +3593,25 @@ public final class ArenaProjectileEntity extends Projectile {
                     entityData.get(STUN_BASE_RAW), entityData.get(STUN_FINAL_RAW), getImpactEffectPath());
         } else if (isSourceFunnelStolen()) {
             var originalOwner = resolveSourceStolenFunnelOriginalOwner();
-            boolean shootingRecord = getSourceFunnelState() == SourceFunnelState.SHOOTING
-                    || getSourceFunnelState() == SourceFunnelState.RANGED_SHOOTING;
             boolean featureActive = SourceFunnelStealRuntime.hasSelectedFeature39(owner.getSourceActiveUnitSkillIds());
+            boolean admittedGate;
+            if (getDeliveryKind() == WeaponDeliveryKind.FUNNEL) {
+                boolean shootingRecord = getSourceFunnelState() == SourceFunnelState.SHOOTING
+                        || getSourceFunnelState() == SourceFunnelState.RANGED_SHOOTING;
+                admittedGate = SourceFunnelStealRuntime.admitsStolenHit(
+                        funnelActorProfile != null ? funnelActorProfile.actorTypeRaw() : -1,
+                        shootingRecord, getSourceFunnelStealRequestCount(), owner.isAlive(), featureActive);
+            } else if (getDeliveryKind() == WeaponDeliveryKind.REMOTE_MELEE) {
+                admittedGate = SourceFunnelStealRuntime.admitsStolenFangHit(
+                        fangActorProfile != null && fangActorProfile.feature39Hijackable(),
+                        getSourceFangState() != SourceFangSteering.State.TERMINAL_NOOP,
+                        getSourceFunnelStealRequestCount(), owner.isAlive(), featureActive);
+            } else {
+                admittedGate = false;
+            }
             boolean accepted = !entityData.get(FAKE_FUNNEL_PROXY)
-                    && getDeliveryKind() == WeaponDeliveryKind.FUNNEL
                     && getSourceActorOriginVersion() == 1 && originalOwner != null
-                    && SourceFunnelStealRuntime.admitsStolenHit(
-                            funnelActorProfile != null ? funnelActorProfile.actorTypeRaw() : -1,
-                            shootingRecord, getSourceFunnelStealRequestCount(), owner.isAlive(), featureActive)
+                    && admittedGate
                     && owner.applySourceStolenFunnelProjectileHit(target, originalOwner, getSourceActorOrigin(),
                             entityData.get(PACKET_DAMAGE), entityData.get(KNOCKBACK_RAW), getHitType(),
                             entityData.get(HURT_TYPE_RAW), entityData.get(STUN_BASE_RAW),

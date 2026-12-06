@@ -48,6 +48,19 @@ public final class RemoteMeleeRuntime {
         prune(level);
         return actorIds.size();
     }
+
+    public boolean hasActiveActorForWeapon(Level level, int weaponId) {
+        prune(level);
+        if (level == null) return false;
+        for (int id : actorIds) {
+            Entity actor = level.getEntity(id);
+            if (actor instanceof dev.capsulearena.entity.ArenaProjectileEntity proj
+                    && proj.isAlive() && proj.getSourceWeaponId() == weaponId) {
+                return true;
+            }
+        }
+        return false;
+    }
     public int getSourceWeaponId() { return sourceWeaponId; }
     public String getLastActorNode() { return lastActorNode; }
     public int getLastLaunchTick() { return lastLaunchTick; }

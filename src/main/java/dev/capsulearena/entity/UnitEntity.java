@@ -11093,6 +11093,11 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
 
         @Override public boolean canAdmitOrdinaryRangeClock(LivingEntity owner,WeaponSlot slot,int slotIndex){
             if(owner!=UnitEntity.this)return true;
+            var fangProfile = dev.capsulearena.combat.SourceFangActorProfile.forWeapon(slot.getSourceWeaponId());
+            if (fangProfile != null && fangProfile.blockRelaunchWhileActive()
+                    && remoteMeleeRuntime.hasActiveActorForWeapon(level(), slot.getSourceWeaponId())) {
+                return refuseRangedClock(getUnitId() + ":" + slot.getSourceWeaponId() + ":remote-melee-active");
+            }
             if (slot.getDeliveryKind().requiresNamedMissileFactory()
                     && SourceNamedMissileProfile.forWeapon(slot.getSourceWeaponId()) == null) {
                 return refuseRangedClock(getUnitId() + ":" + slot.getSourceWeaponId()
@@ -14005,19 +14010,23 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             secondary=new Vec3(axis.x(),axis.y(),axis.z());
         }
         var target=resolveLockedTarget(getSourceEffectiveWeaponRange(slot));
-        var actor=ModEntities.PROJECTILE.get().create(level());if(actor==null)return;
+        int volley=Math.max(1,profile.volleyCount());
         int fangId=dev.capsulearena.combat.SourceFangLaunch.packetFangId(slot.ammoMax,slot.getAmmoCurrent());
-        actor.configureMoving(this,slot,start,direction,target!=null?target.getId():-1,getSourceEffectiveWeaponRange(slot));
-        actor.setSourceFangId(fangId);actor.recordSourceFangBirthBasis(direction,secondary);
-        if(level().addFreshEntity(actor)){
-            remoteMeleeRuntime.recordSourceLaunch(slot.getSourceWeaponId(),node,tickCount,actor);
-            entityData.set(ACTIVE_REMOTE_MELEE_COUNT,remoteMeleeRuntime.getActiveActorCount(level()));
-            entityData.set(LAST_REMOTE_MELEE_NODE,node);
+        for(int volleyIndex=0;volleyIndex<volley;volleyIndex++){
+            var actor=ModEntities.PROJECTILE.get().create(level());if(actor==null)break;
+            int assignedFangId=volley>1?volleyIndex:fangId;
+            actor.configureMoving(this,slot,start,direction,target!=null?target.getId():-1,getSourceEffectiveWeaponRange(slot));
+            actor.setSourceFangId(assignedFangId);actor.recordSourceFangBirthBasis(direction,secondary);
+            if(level().addFreshEntity(actor)){
+                remoteMeleeRuntime.recordSourceLaunch(slot.getSourceWeaponId(),node,tickCount,actor);
+                entityData.set(ACTIVE_REMOTE_MELEE_COUNT,remoteMeleeRuntime.getActiveActorCount(level()));
+                entityData.set(LAST_REMOTE_MELEE_NODE,node);
+            }
+            if(Boolean.getBoolean("capsulearena.tests.enabled"))CapsuleArena.LOGGER.info(
+                    "[Arena CreateFang] owner={} weapon={} slot={} node={} fangId={} ammo={} maximum={} start={} forward={} secondary={} target={} sampled={}",
+                    getId(),slot.getSourceWeaponId(),slotIndex,node,assignedFangId,slot.getAmmoCurrent(),slot.ammoMax,start,direction,secondary,
+                    target!=null?target.getId():-1,snapshot!=null);
         }
-        if(Boolean.getBoolean("capsulearena.tests.enabled"))CapsuleArena.LOGGER.info(
-                "[Arena CreateFang] owner={} weapon={} slot={} node={} fangId={} ammo={} maximum={} start={} forward={} secondary={} target={} sampled={}",
-                getId(),slot.getSourceWeaponId(),slotIndex,node,fangId,slot.getAmmoCurrent(),slot.ammoMax,start,direction,secondary,
-                target!=null?target.getId():-1,snapshot!=null);
     }
 
     /** Normal A7C9A0 / 006B1550 -> 6AD680 geometry/list/feedback, never a Missile factory. */
@@ -15137,32 +15146,38 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
 
     private void deployRemoteMeleeActor(WeaponSlot slot, int currentTick) {
         if (level().isClientSide || slot == null) return;
-        String actorNode = remoteMeleeRuntime.beginLaunch(slot, currentTick);
+        var fangProfile = dev.capsulearena.combat.SourceFangActorProfile.forWeapon(slot.getSourceWeaponId());
+        int count = fangProfile != null ? Math.max(1, fangProfile.volleyCount()) : 1;
         float range = getSourceEffectiveWeaponRange(slot);
         LivingEntity target = resolveLockedTarget(range);
         if (target == null) target = acquireSpecialTarget(range);
         Vec3 forward = getLookAngle().lengthSqr() > 1.0E-8
                 ? getLookAngle().normalize() : movementFacingFromYaw();
-        Vec3 start = combatOrigin().add(
-                new Vec3(forward.z, 0.35, -forward.x).scale(0.9));
-        Vec3 direction = target != null
-                ? target.getBoundingBox().getCenter().subtract(start) : forward;
-        ArenaProjectileEntity actor = ModEntities.PROJECTILE.get().create(level());
-        if (actor == null) return;
-        actor.configureMoving(this, slot, start, direction,
-                target != null ? target.getId() : -1, range);
-        actor.setSourceFangId(Math.max(0,
-                slot.getSourceProfile().actorNodes().indexOf(actorNode)));
-        if (level().addFreshEntity(actor)) {
-            remoteMeleeRuntime.recordActor(actor);
-            entityData.set(ACTIVE_REMOTE_MELEE_COUNT,
-                    remoteMeleeRuntime.getActiveActorCount(level()));
-            entityData.set(LAST_REMOTE_MELEE_NODE, actorNode);
+        for (int volleyIndex = 0; volleyIndex < count; volleyIndex++) {
+            String actorNode = remoteMeleeRuntime.beginLaunch(slot, currentTick);
+            double lateralSign = count > 1 && (volleyIndex % 2 == 1) ? -0.9 : 0.9;
+            Vec3 start = combatOrigin().add(
+                    new Vec3(forward.z, 0.35, -forward.x).scale(lateralSign));
+            Vec3 direction = target != null
+                    ? target.getBoundingBox().getCenter().subtract(start) : forward;
+            ArenaProjectileEntity actor = ModEntities.PROJECTILE.get().create(level());
+            if (actor == null) break;
+            actor.configureMoving(this, slot, start, direction,
+                    target != null ? target.getId() : -1, range);
+            int fallbackIndex = Math.max(0,
+                    slot.getSourceProfile().actorNodes().indexOf(actorNode));
+            actor.setSourceFangId(count > 1 ? volleyIndex : fallbackIndex);
+            if (level().addFreshEntity(actor)) {
+                remoteMeleeRuntime.recordActor(actor);
+                entityData.set(ACTIVE_REMOTE_MELEE_COUNT,
+                        remoteMeleeRuntime.getActiveActorCount(level()));
+                entityData.set(LAST_REMOTE_MELEE_NODE, actorNode);
+            }
+            CapsuleArena.LOGGER.info(
+                    "[Arena remote-melee] launch owner={} weapon={} node='{}' target={}",
+                    getId(), slot.getSourceWeaponId(), actorNode,
+                    target != null ? target.getId() : -1);
         }
-        CapsuleArena.LOGGER.info(
-                "[Arena remote-melee] launch owner={} weapon={} node='{}' target={}",
-                getId(), slot.getSourceWeaponId(), actorNode,
-                target != null ? target.getId() : -1);
     }
 
     private boolean applyCombatHit(LivingEntity target, float damage, Vec3 knockbackDir,
