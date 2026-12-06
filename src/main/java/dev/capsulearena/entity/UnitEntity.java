@@ -159,6 +159,8 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Integer> SOURCE_ACTIVE_UNIT_SKILL_MASK =
             SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Boolean> SOURCE_BEAM_MANTLE_DEPLETED =
+            SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.BOOLEAN);
     /** The charge record whose start effect and status are attached (0: none). */
     private static final EntityDataAccessor<Integer> SOURCE_CHARGE_ATTACHED_RECORD =
             SynchedEntityData.defineId(UnitEntity.class, EntityDataSerializers.INT);
@@ -1268,6 +1270,10 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     private String sourceVisualBankCacheKey = "";
     private List<dev.capsulearena.vfx.SourceFunnelLinkVisibility.Bank> sourceVisualBankCache = List.of();
 
+    private String sourceBeamMantleGroup = "";
+    private float sourceBeamMantleRemainingMc = 0.0f;
+    private boolean sourceHpFormLockedThisLife;
+
     /** Previous swing state for edge detection. */
     private boolean prevSwinging = false;
 
@@ -1741,6 +1747,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         builder.define(SOURCE_SP_CURRENT, 0);
         builder.define(SOURCE_ACTIVE_UNIT_SKILLS, "");
         builder.define(SOURCE_ACTIVE_UNIT_SKILL_MASK, 0);
+        builder.define(SOURCE_BEAM_MANTLE_DEPLETED, false);
         builder.define(SOURCE_CHARGE_ATTACHED_RECORD, 0);
         builder.define(SP_REPORTED_DAMAGE_RAW, 0);
         builder.define(SP_REPORTED_GAIN_RAW, 0);
@@ -3581,7 +3588,35 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         for (int skillId : getSourceActiveStatusSkillIds()) {
             modifiers.add(SourceAttackSkillModifier.inert(skillId, 6, 0));
         }
-        return SourceAttackSkillModifier.resolveSelected(modifiers,alternate,weaponSlotIndex);
+        var resolved = SourceAttackSkillModifier.resolveSelected(modifiers,alternate,weaponSlotIndex);
+        if (definition != null) {
+            SourceWeaponBank targetBank = sourceWeaponBanks.get(definition.getUnitId());
+            if (targetBank == null && attackFSM != null && attackFSM.getWeaponBank().formId().equals(definition.getUnitId())) {
+                targetBank = attackFSM.getWeaponBank();
+            }
+            int slotWeaponId = -1;
+            if (targetBank != null) {
+                WeaponSlot targetSlot = targetBank.slot(weaponSlotIndex);
+                if (targetSlot != null) slotWeaponId = targetSlot.getSourceWeaponId();
+            } else if (definition.getCombatWeapon(weaponSlotIndex) != null) {
+                slotWeaponId = definition.getCombatWeapon(weaponSlotIndex).getSourceWeaponId();
+            }
+            var scaleRule = dev.capsulearena.combat.SourceCombatMechanics.skillWeaponScale(
+                    definition.getUnitId(), weaponSlotIndex, slotWeaponId);
+            if (scaleRule != null && scaleRule.bonusDamageRaw() > 0
+                    && dev.capsulearena.combat.SourceCombatMechanics.isSkillWeaponScaleActive(
+                            scaleRule, definition.getUnitId(), getSourceEffectiveUnitSkillIds(),
+                            sourceHpForFormSkill(getHealth()), sourceHpForFormSkill(getMaxHealth()))) {
+                return new SourceAttackSkillModifier.Resolved(
+                        resolved.damageAddRaw() + scaleRule.bonusDamageRaw(),
+                        resolved.rangeAddRaw(),
+                        resolved.reloadRateAdd(),
+                        resolved.slotPlaybackMultiplier(),
+                        resolved.globalPlaybackMultiplier(),
+                        resolved.activeEffectCount());
+            }
+        }
+        return resolved;
     }
 
     private boolean hasSourceSpecialSkill(UnitDefinition definition) {
@@ -3639,6 +3674,32 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 clearVaccineRemovableSourceStatusEffects();
             }
             applySourceMovementAndBoostStats(definition);
+        }
+        syncSourceSkillWeaponScale();
+    }
+
+    private void syncSourceSkillWeaponScale() {
+        if (level().isClientSide) return;
+        UnitDefinition definition = getUnitDefinition();
+        if (definition == null) return;
+        var effectiveSkills = getSourceEffectiveUnitSkillIds();
+        long hp = sourceHpForFormSkill(getHealth());
+        long maxHp = sourceHpForFormSkill(getMaxHealth());
+        var banks = new java.util.LinkedHashSet<SourceWeaponBank>(sourceWeaponBanks.values());
+        if (attackFSM != null) banks.add(attackFSM.getWeaponBank());
+        for (SourceWeaponBank bank : banks) {
+            String formId = bank.formId();
+            if (formId.isBlank()) continue;
+            for (int slotIdx = 0; slotIdx < 3; slotIdx++) {
+                WeaponSlot slot = bank.slot(slotIdx);
+                if (!slot.isEnabled() || slot.getSourceWeaponId() <= 0) continue;
+                var rule = dev.capsulearena.combat.SourceCombatMechanics.skillWeaponScale(
+                        formId, slotIdx, slot.getSourceWeaponId());
+                if (rule == null) continue;
+                boolean active = dev.capsulearena.combat.SourceCombatMechanics.isSkillWeaponScaleActive(
+                        rule, formId, effectiveSkills, hp, maxHp);
+                slot.applyDynamicBonusAmmo(active ? rule.bonusAmmo() : 0);
+            }
         }
     }
     private long sourceSkillFlashSequence;
@@ -3870,6 +3931,24 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             }
             appliedUnitDefinitionId = def.getUnitId();
             contentActorReconfigure=false;
+            if (!level().isClientSide) {
+                var mantleRule = dev.capsulearena.combat.SourceCombatMechanics.beamMantle(def.getUnitId());
+                if (mantleRule == null) {
+                    sourceBeamMantleGroup = "";
+                    sourceBeamMantleRemainingMc = 0.0f;
+                    entityData.set(SOURCE_BEAM_MANTLE_DEPLETED, false);
+                } else if (refillHealth || !mantleRule.groupId().equals(sourceBeamMantleGroup)) {
+                    sourceBeamMantleGroup = mantleRule.groupId();
+                    sourceBeamMantleRemainingMc = mantleRule.maxPoolMc();
+                    entityData.set(SOURCE_BEAM_MANTLE_DEPLETED, false);
+                } else {
+                    entityData.set(SOURCE_BEAM_MANTLE_DEPLETED, sourceBeamMantleRemainingMc <= 0.0001f);
+                }
+                if (refillHealth) {
+                    sourceHpFormLockedThisLife = false;
+                }
+                syncSourceSkillWeaponScale();
+            }
         }
     }
 
@@ -4162,6 +4241,11 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             }
         });
         if (target == null || UnitRegistry.getUnit(target) == null || !hasRoutedTransform(target)) return;
+        var hpLockRule = updateSourceHpFormLockLatch();
+        if (dev.capsulearena.combat.SourceCombatMechanics.blocksTransitionTo(
+                hpLockRule, sourceHpFormLockedThisLife, target)) {
+            return;
+        }
         boolean previousServerBank = isSourceServerAlternateForm();
         entityData.set(SOURCE_SERVER_FORM_BANK, !isSourceAlternateCombatMode());
         if (!beginSourceTransform(target, false, true)) {
@@ -4211,6 +4295,11 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 : family.target(getUnitId(), route -> route.trigger() == dev.combatcontent.protocol.UnitFormRoutes.Trigger.MANUAL);
         if (targetUnitId == null || targetUnitId.isBlank() || UnitRegistry.getUnit(targetUnitId) == null
                 || (family != null && !hasRoutedTransform(targetUnitId))) {
+            return false;
+        }
+        var hpLockRule = updateSourceHpFormLockLatch();
+        if (dev.capsulearena.combat.SourceCombatMechanics.blocksTransitionTo(
+                hpLockRule, sourceHpFormLockedThisLife, targetUnitId)) {
             return false;
         }
         UnitDefinition.Transformation transformation = current.getTransformation();
@@ -9383,6 +9472,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         syncSourceUnitSkillActivation();
         advanceAuthoredFormRoute();
         advanceSourceStageRule();
+        advanceSourceHpFormLock();
         if (level().isClientSide && !isSourceRespawning()
                 && getHealth() > 0.0f && dead) {
             dead = false;
@@ -17329,6 +17419,86 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
     }
     public boolean isActiveFormShieldCrashed() {
         return isSourceAlternateCombatMode() ? isSourceAlternateShieldCrashed() : isSourcePrimaryShieldCrashed();
+    }
+
+    public boolean isSourceBeamMantleDepleted() {
+        if (!level().isClientSide) {
+            return dev.capsulearena.combat.SourceCombatMechanics.beamMantle(getUnitId()) != null
+                    && sourceBeamMantleRemainingMc <= 0.0001f;
+        }
+        return entityData.get(SOURCE_BEAM_MANTLE_DEPLETED);
+    }
+
+    public float getSourceBeamMantleRemainingMc() {
+        return sourceBeamMantleRemainingMc;
+    }
+
+    public float absorbSourceBeamMantleDamage(float healthDamageMc,
+                                              dev.capsulearena.combat.WeaponHitType hitType,
+                                              int rangeTypeRaw) {
+        if (level().isClientSide || healthDamageMc <= 0.0f) return healthDamageMc;
+        var rule = dev.capsulearena.combat.SourceCombatMechanics.beamMantle(getUnitId());
+        if (rule == null || !rule.groupId().equals(sourceBeamMantleGroup)) {
+            return healthDamageMc;
+        }
+        var step = dev.capsulearena.combat.SourceCombatMechanics.absorbBeamDamage(
+                sourceBeamMantleRemainingMc, healthDamageMc, hitType, rangeTypeRaw);
+        sourceBeamMantleRemainingMc = step.poolRemainingMc();
+        entityData.set(SOURCE_BEAM_MANTLE_DEPLETED, step.depleted());
+        return step.overflowDamageMc();
+    }
+
+    public boolean isSourceHpFormLocked() {
+        return sourceHpFormLockedThisLife;
+    }
+
+    private dev.capsulearena.combat.SourceCombatMechanics.HpFormLockRule updateSourceHpFormLockLatch() {
+        var rule = dev.capsulearena.combat.SourceCombatMechanics.hpFormLock(getUnitId());
+        if (rule != null && !level().isClientSide) {
+            sourceHpFormLockedThisLife = dev.capsulearena.combat.SourceCombatMechanics.shouldLatch(
+                    sourceHpFormLockedThisLife, sourceHpForFormSkill(getHealth()),
+                    sourceHpForFormSkill(getMaxHealth()), rule.thresholdPercent());
+        }
+        return rule;
+    }
+
+    private void advanceSourceHpFormLock() {
+        if (level().isClientSide) return;
+        var rule = updateSourceHpFormLockLatch();
+        String target = dev.capsulearena.combat.SourceCombatMechanics.desiredAutoReturnTarget(
+                rule, sourceHpFormLockedThisLife, getUnitId());
+        if (target == null || !isAlive() || isSourceRespawning() || !isSourceMatchCombatActive()
+                || pendingTransformUnitId != null || movementFSM == null
+                || (attackFSM != null && attackFSM.getCurrentState() != AttackState.IDLE)
+                || !movementFSM.getCurrentState().canTransitionTo(MovementState.TRANSFORM)
+                || isSourceJumpSquatOrLanding()) {
+            return;
+        }
+        if (UnitRegistry.getUnit(target) == null) return;
+        if (dev.capsulearena.battle.SourceRoomUnitBanks.routeFamily(getModelOriginFormId()) != null) {
+            if (!hasRoutedTransform(target)) return;
+            boolean previousServerBank = isSourceServerAlternateForm();
+            entityData.set(SOURCE_SERVER_FORM_BANK, !isSourceAlternateCombatMode());
+            if (!beginSourceTransform(target, false, true)) {
+                entityData.set(SOURCE_SERVER_FORM_BANK, previousServerBank);
+                return;
+            }
+            if (sourceFormRouteObservation != null) sourceFormRouteObservation.consumeWeapon();
+            entityData.set(SOURCE_AUTO_FORM_TARGET, target);
+            entityData.set(SOURCE_AUTO_FORM_SEQUENCE, getSourceAutoFormSequence() + 1);
+            return;
+        }
+        var current = getUnitDefinition();
+        if (current == null || current.getTransformation() == null
+                || !target.equals(current.getTransformation().getTargetUnitId())) {
+            return;
+        }
+        boolean requestedBank = !isSourceAlternateCombatMode();
+        boolean previousServerBank = isSourceServerAlternateForm();
+        entityData.set(SOURCE_SERVER_FORM_BANK, requestedBank);
+        if (!beginSourceTransform(target, false, true)) {
+            entityData.set(SOURCE_SERVER_FORM_BANK, previousServerBank);
+        }
     }
     public int getSourceShieldCrashSequence() {
         return !level().isClientSide

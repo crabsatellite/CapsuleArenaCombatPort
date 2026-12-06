@@ -25,6 +25,8 @@ public final class SourceWeaponVisibilityState {
     private int absorbedSelectionChanges;
     private boolean shieldCrashed;
     private String shieldNodes = "";
+    private boolean beamMantleDepleted;
+    private List<String> beamMantleNodes = List.of();
 
     public SourceWeaponVisibilityState(List<SourceWeaponVisibility.Node> hierarchy) {
         this.hierarchy = List.copyOf(hierarchy);
@@ -52,6 +54,25 @@ public final class SourceWeaponVisibilityState {
         this.shieldNodes = normalized;
         if (crashed && !normalized.isEmpty()) {
             mask = SourceWeaponVisibility.hide(mask, List.of(normalized), hierarchy);
+        }
+        return true;
+    }
+
+    /** Hide or reveal beam-mantle cloak nodes across weapon-slot and form updates. */
+    public boolean updateBeamMantle(List<String> nodes, boolean depleted) {
+        List<String> normalized = nodes == null ? List.of() : List.copyOf(nodes);
+        if (this.beamMantleDepleted == depleted && this.beamMantleNodes.equals(normalized)) return false;
+        if ((this.beamMantleDepleted && !depleted || !this.beamMantleNodes.equals(normalized))
+                && !this.beamMantleNodes.isEmpty()) {
+            mask = SourceWeaponVisibility.write(mask,
+                    this.beamMantleNodes.stream().map(n -> new SourceWeaponVisibility.Write(n, false)).toList(),
+                    hierarchy);
+            invalidateSelection();
+        }
+        this.beamMantleDepleted = depleted;
+        this.beamMantleNodes = normalized;
+        if (depleted && !normalized.isEmpty()) {
+            mask = SourceWeaponVisibility.hide(mask, normalized, hierarchy);
         }
         return true;
     }
@@ -159,6 +180,9 @@ public final class SourceWeaponVisibilityState {
     private void applyBrokenShieldHide() {
         if (shieldCrashed && !shieldNodes.isEmpty()) {
             mask = SourceWeaponVisibility.hide(mask, List.of(shieldNodes), hierarchy);
+        }
+        if (beamMantleDepleted && !beamMantleNodes.isEmpty()) {
+            mask = SourceWeaponVisibility.hide(mask, beamMantleNodes, hierarchy);
         }
     }
 

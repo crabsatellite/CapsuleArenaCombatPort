@@ -1628,12 +1628,19 @@ public class AttackFSM {
         boolean activeGuard = guardSystem.isGuarding();
         float healthDamage = damage;
         SourceShieldDamageRouter.Result shieldSplit = null;
+        WeaponHitType effectiveHitType = incomingHitType != null && incomingHitType != WeaponHitType.UNKNOWN
+                ? incomingHitType
+                : (shieldRoutingContext != null ? shieldRoutingContext.hitType() : WeaponHitType.UNKNOWN);
+        int rangeTypeRaw = shieldRoutingContext != null ? shieldRoutingContext.rangeTypeRaw() : 0;
         if (shieldHitValid&&(guardSystem.hasShieldPool()||sourceGuardByte!=null)) {
             shieldSplit = sourcePacket!=null
                     ? guardSystem.previewSourceDamagePacket(
                             sourcePacket.reportedRaw(), shieldRoutingContext)
                     : guardSystem.previewSourceDamage(damage,shieldRoutingContext);
             healthDamage = shieldSplit.healthDamage();
+            if (owner instanceof dev.capsulearena.entity.UnitEntity u) {
+                healthDamage = u.absorbSourceBeamMantleDamage(healthDamage, effectiveHitType, rangeTypeRaw);
+            }
             if (!applySourceHealthDamage(healthDamage)) {
                 return HitResolution.rejected(shieldHitValid);
             }
@@ -1661,20 +1668,26 @@ public class AttackFSM {
             // shield pool. Keep the stance/react state but route such damage
             // to health normally through the recovered current-server split;
             // never grant an invented infinite shield or a fake shield break.
-            if (!applySourceHealthDamage(damage)) {
+            float postMantle = owner instanceof dev.capsulearena.entity.UnitEntity u
+                    ? u.absorbSourceBeamMantleDamage(damage, effectiveHitType, rangeTypeRaw)
+                    : damage;
+            if (!applySourceHealthDamage(postMantle)) {
                 return HitResolution.rejected(shieldHitValid);
             }
             if (!owner.isAlive()) {
-                return HitResolution.accepted(false, shieldHitValid, damage);
+                return HitResolution.accepted(false, shieldHitValid, postMantle);
             }
             runtimeBridge.admittedVictimCommandInput(owner,knockbackDir,knockbackSpeed,commandHurtTypeRaw);
             forceEnterState(AttackState.GUARD_REACT, owner.tickCount);
-            return HitResolution.accepted(true, shieldHitValid, damage);
+            return HitResolution.accepted(true, shieldHitValid, postMantle);
         }
 
         // A source-valid passive shield hit already applied only the HP share.
         // Otherwise apply the full incoming damage.
         if (shieldSplit == null) {
+            if (owner instanceof dev.capsulearena.entity.UnitEntity u) {
+                healthDamage = u.absorbSourceBeamMantleDamage(healthDamage, effectiveHitType, rangeTypeRaw);
+            }
             if (!applySourceHealthDamage(healthDamage)) {
                 return HitResolution.rejected(shieldHitValid);
             }

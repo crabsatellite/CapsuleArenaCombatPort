@@ -68,8 +68,11 @@ public class WeaponSlot {
     // Ammo system
     // -------------------------------------------------------------------------
 
-    /** Maximum ammo capacity for this slot (0 = infinite / melee). */
+    /** Base maximum ammo capacity for this slot (0 = infinite / melee). */
     public final int ammoMax;
+
+    /** Dynamic skill-conditioned bonus capacity added on top of {@link #ammoMax}. */
+    private int bonusAmmoCapacity;
 
     /** Current ammo remaining. Mutable — consumed on each attack. */
     private int ammoCurrent;
@@ -427,7 +430,28 @@ public class WeaponSlot {
     }
 
     public int getAmmoMax() {
+        return ammoMax <= 0 ? 0 : Math.max(1, ammoMax + bonusAmmoCapacity);
+    }
+
+    public int getBaseAmmoMax() {
         return ammoMax;
+    }
+
+    /** Apply or remove dynamic capacity bonus while preserving expended rounds and active empty reload. */
+    public boolean applyDynamicBonusAmmo(int nextBonus) {
+        int clamped = Math.max(0, nextBonus);
+        if (ammoMax <= 0 || clamped == bonusAmmoCapacity) {
+            return false;
+        }
+        int oldMax = getAmmoMax();
+        bonusAmmoCapacity = clamped;
+        int newMax = getAmmoMax();
+        if (reloadPolicy.mode() == MagazineRecharge.Mode.EMPTY_MAGAZINE && ammoCurrent == 0 && reloadProgress > 0.0f) {
+            return true;
+        }
+        int expended = Math.max(0, oldMax - ammoCurrent);
+        ammoCurrent = Math.max(0, Math.min(newMax, newMax - expended));
+        return true;
     }
 
     /** A native special uses the player SP gate at 68D190/4C3820. */
@@ -438,7 +462,7 @@ public class WeaponSlot {
 
     /** Whether this enabled slot can pass ordinary magazine admission. */
     public boolean hasAmmo() {
-        return enabled && (usesSourceSpecialPoints() || ammoMax == 0 || ammoCurrent > 0);
+        return enabled && (usesSourceSpecialPoints() || getAmmoMax() == 0 || ammoCurrent > 0);
     }
 
     public boolean isEnabled() {
@@ -733,7 +757,8 @@ public class WeaponSlot {
      * @throws IllegalStateException if the slot is out of ammo
      */
     public void consumeAmmo() {
-        if (ammoMax == 0) return; // infinite
+        int effectiveMax = getAmmoMax();
+        if (effectiveMax == 0) return; // infinite
         if (ammoCurrent <= 0) {
             throw new IllegalStateException("WeaponSlot.consumeAmmo called with 0 ammo");
         }
@@ -742,24 +767,25 @@ public class WeaponSlot {
     /** An already-admitted native burst decrements at each message and clamps,
      * unlike the strict legacy request-time guard above. */
     public void consumeSourceMessageAmmo(int message, boolean inhibited) {
-        if (ammoMax == 0) return; // Explicit MC infinite-pool adapter (melee/debug).
-        ammoCurrent = SourceAmmoConsumption.afterMessage(ammoCurrent, ammoMax, message, inhibited);
+        int effectiveMax = getAmmoMax();
+        if (effectiveMax == 0) return; // Explicit MC infinite-pool adapter (melee/debug).
+        ammoCurrent = SourceAmmoConsumption.afterMessage(ammoCurrent, effectiveMax, message, inhibited);
     }
 
     /** Restore ammo to full. */
     public void reloadAmmo() {
-        ammoCurrent = ammoMax;
+        ammoCurrent = getAmmoMax();
     }
 
     /** Feature 26/27/28 sets current ammo to max and clears the reload accumulator. */
     public void refillFromSourceCombatItem() {
-        ammoCurrent = ammoMax;
+        ammoCurrent = getAmmoMax();
         reloadProgress = 0.0f;
     }
 
-    /** Restore a specific number of rounds (clamped to ammoMax). */
+    /** Restore a specific number of rounds (clamped to effective ammoMax). */
     public void reloadAmmo(int amount) {
-        ammoCurrent = Math.min(ammoMax, ammoCurrent + amount);
+        ammoCurrent = Math.min(getAmmoMax(), ammoCurrent + amount);
     }
 
     // -------------------------------------------------------------------------
@@ -844,14 +870,15 @@ public class WeaponSlot {
      */
     public void tickReload(float incrementMultiplier) {
         if (reloadPolicy.mode() == MagazineRecharge.Mode.NONE) return;
+        int effectiveMax = getAmmoMax();
         // Preserve the old unprofiled API's early-return and HUD accumulator
         // semantics. Declared KEEP policies validate even a full magazine.
-        if (reloadPolicy.full() == MagazineRecharge.Full.CLEAR && ammoMax == 0) return;
-        if (reloadPolicy.full() == MagazineRecharge.Full.CLEAR && ammoCurrent >= ammoMax) {
+        if (reloadPolicy.full() == MagazineRecharge.Full.CLEAR && effectiveMax == 0) return;
+        if (reloadPolicy.full() == MagazineRecharge.Full.CLEAR && ammoCurrent >= effectiveMax) {
             reloadProgress = 0.0f;
             return;
         }
-        var state = MagazineRecharge.advance(reloadPolicy,ammoCurrent,ammoMax,reloadProgress,incrementMultiplier);
+        var state = MagazineRecharge.advance(reloadPolicy,ammoCurrent,effectiveMax,reloadProgress,incrementMultiplier);
         ammoCurrent = state.ammo();reloadProgress = state.accumulator();
     }
 
@@ -868,21 +895,22 @@ public class WeaponSlot {
      */
     void advanceSourceReloadUpdate(int update, float increment, float threshold) {
         if (reloadPolicy.mode() == MagazineRecharge.Mode.NONE || update >= reloadPolicy.updatesPerAdvance()) return;
-        if (reloadPolicy.full() == MagazineRecharge.Full.CLEAR && ammoMax == 0) return;
-        if (reloadPolicy.full() == MagazineRecharge.Full.CLEAR && ammoCurrent >= ammoMax) {
+        int effectiveMax = getAmmoMax();
+        if (reloadPolicy.full() == MagazineRecharge.Full.CLEAR && effectiveMax == 0) return;
+        if (reloadPolicy.full() == MagazineRecharge.Full.CLEAR && ammoCurrent >= effectiveMax) {
             reloadProgress = 0.0f;
             return;
         }
         if (reloadPolicy.overflow() != MagazineRecharge.Overflow.DISCARD) threshold = reloadPolicy.threshold();
         var single = new MagazineRecharge.Policy(reloadPolicy.mode(), threshold, 1,
                 reloadPolicy.overflow(), reloadPolicy.full());
-        var state = MagazineRecharge.advance(single,ammoCurrent,ammoMax,reloadProgress,increment);
+        var state = MagazineRecharge.advance(single,ammoCurrent,effectiveMax,reloadProgress,increment);
         ammoCurrent = state.ammo();reloadProgress = state.accumulator();
     }
 
     /** 0x667218..0x66724F: the tag carry's count and accumulator, written as the original writes them. */
     boolean restoreTagCarry(int ammo, float sourceAccumulator) {
-        if (ammo < 0 || ammo > ammoMax || !Float.isFinite(sourceAccumulator) || sourceAccumulator < 0) return false;
+        if (ammo < 0 || ammo > getAmmoMax() || !Float.isFinite(sourceAccumulator) || sourceAccumulator < 0) return false;
         ammoCurrent = ammo;
         reloadProgress = sourceAccumulator;
         return true;
@@ -895,12 +923,13 @@ public class WeaponSlot {
 
     /** 0xAAECDB/0xAAF0CD render the native accumulator along with the loaded rounds. */
     public float getAmmoHudFraction() {
-        if (ammoMax == 0) return 1.0f;
+        int effectiveMax = getAmmoMax();
+        if (effectiveMax == 0) return 1.0f;
         float threshold = reloadPolicy.threshold();
         float charging = threshold > 0.0f ? (int) reloadProgress / threshold : 0.0f;
         if (reloadPolicy.mode() == MagazineRecharge.Mode.EMPTY_MAGAZINE && ammoCurrent == 0)
             return Math.clamp(charging, 0.0f, 1.0f);
-        return Math.clamp((ammoCurrent + charging) / ammoMax, 0.0f, 1.0f);
+        return Math.clamp((ammoCurrent + charging) / effectiveMax, 0.0f, 1.0f);
     }
     /** Validated by SourceWeaponBank.restore; never restores an action/input queue. */
     void restoreCapacityState(int ammo, float progress) {
@@ -910,7 +939,7 @@ public class WeaponSlot {
     /** 0x006BB150 on a populated slot: ammo to this record's maximum, the bank position's reload
      * accumulator left as it was (taken over from the slot that held this position). */
     void refillKeepingAccumulator(WeaponSlot position) {
-        ammoCurrent = ammoMax;
+        ammoCurrent = getAmmoMax();
         reloadProgress = position.reloadProgress;
     }
 

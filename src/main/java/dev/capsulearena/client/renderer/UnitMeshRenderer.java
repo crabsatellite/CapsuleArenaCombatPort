@@ -1722,6 +1722,9 @@ public class UnitMeshRenderer extends EntityRenderer<UnitEntity> {
         int displayedWeapon=entity.getSourceFormVisualWeaponSlot();
         if(advancePresentation){
             visibilityState.updateShieldCrash(def.getGuardProfile().shieldId(),entity.isActiveFormShieldCrashed());
+            var beamMantleRule=dev.capsulearena.combat.SourceCombatMechanics.beamMantle(def.getUnitId());
+            visibilityState.updateBeamMantle(beamMantleRule==null?List.of():beamMantleRule.cloakNodes(),
+                    entity.isSourceBeamMantleDepleted());
             visibilityState.update(def.getUnitId(),displayedWeapon,entity.getSyncedWeaponHudAmmoCurrent(displayedWeapon),
                     entity.getSyncedWeaponHudAmmoMax(displayedWeapon),entity.getSourceVisualWeaponBanks(),entity.isSourceAlternateCombatMode());
             visibilityState.consumeScript(entity.getSourceWeaponNodeScript(),def.getUnitId());
