@@ -3675,14 +3675,13 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
             }
             applySourceMovementAndBoostStats(definition);
         }
-        syncSourceSkillWeaponScale();
+        syncSourceSkillWeaponScale(effective);
     }
 
-    private void syncSourceSkillWeaponScale() {
+    private void syncSourceSkillWeaponScale(List<Integer> effectiveSkills) {
         if (level().isClientSide) return;
         UnitDefinition definition = getUnitDefinition();
         if (definition == null) return;
-        var effectiveSkills = getSourceEffectiveUnitSkillIds();
         long hp = sourceHpForFormSkill(getHealth());
         long maxHp = sourceHpForFormSkill(getMaxHealth());
         var banks = new java.util.LinkedHashSet<SourceWeaponBank>(sourceWeaponBanks.values());
@@ -3947,7 +3946,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 if (refillHealth) {
                     sourceHpFormLockedThisLife = false;
                 }
-                syncSourceSkillWeaponScale();
+                syncSourceSkillWeaponScale(effectiveUnitSkills(sourceUnitSkillActivation.activeIds()));
             }
         }
     }
@@ -4195,7 +4194,9 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
                 getUnitId(), target, alternate);
         if ((profile == null || !profile.target().equals(target))
                 && !dev.capsulearena.combat.SourceTransformActionTimeline.withoutChangeMa(
-                        getUnitId(), UnitRegistry.getUnit(target), alternate)) return false;
+                        getUnitId(), UnitRegistry.getUnit(target), alternate)
+                && !dev.capsulearena.combat.SourceTransformActionTimeline.withoutChangeMs(
+                        getUnitDefinition(), target, alternate)) return false;
         return !hasSourceRoomBinding() || sourceDeathMatchController != null
                 && sourceDeathMatchController.supportsForm(this, target);
     }
@@ -4347,7 +4348,9 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         boolean commitBeforeAnimation = !alternateBank;
         String visualUnitId = alternateBank ? getUnitId() : targetUnitId;
         if (dev.capsulearena.combat.SourceTransformActionTimeline.withoutChangeMa(
-                getUnitId(), UnitRegistry.getUnit(targetUnitId), alternateBank)) {
+                getUnitId(), UnitRegistry.getUnit(targetUnitId), alternateBank)
+                || dev.capsulearena.combat.SourceTransformActionTimeline.withoutChangeMs(
+                        getUnitDefinition(), targetUnitId, alternateBank)) {
             entityData.set(SOURCE_FORM_PRESENTATION_COMMAND, "");
             return completeUnitCatalogueHopWithoutAnimation(targetUnitId, resetLocalReady);
         }

@@ -71,9 +71,10 @@ selected weapon and elapsed time since entering a form. The server discards
 these observations when the actor leaves its form or room.
 Each animated route selects a clock for its exact source, destination and bank
 from `runtime/form_route_action_timing.json` or the existing paired-form clock.
-The optional `withoutChangeMa` array in the route timing table declares a
-bank-zero edge whose destination model has no `change_ma` action. Each entry
-names its `source`, `target` and destination `model`. The host checks the bound
+The optional `withoutChangeMa` and `withoutChangeMs` arrays in the route timing
+table declare edges whose active carrier model lacks `change_ma` (bank zero,
+destination carrier) or `change_ms` (bank one, source carrier). Each entry
+names its `source`, `target` and carrier `model`. The host checks the bound
 model and action table before using the existing animation-free Wait path.
 
 Capsule Arena Combat Port 0.1.57 and later accept schema 3 of

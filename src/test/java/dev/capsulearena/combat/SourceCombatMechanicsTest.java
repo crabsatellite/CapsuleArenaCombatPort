@@ -220,4 +220,65 @@ class SourceCombatMechanicsTest {
                 1000.0f, 200.0f, 150.0f,
                 "adapter-v2", "test"));
     }
+
+    @Test
+    void routedTimingParsesWithoutChangeMaAndWithoutChangeMsSymmetrically() {
+        var maOnly = SourceTransformActionTimeline.parseRoutedJsonForTest("""
+                {
+                  "schemaVersion": 1,
+                  "profiles": [],
+                  "withoutChangeMa": [
+                    { "source": "90001", "target": "90002", "model": "model_b" }
+                  ]
+                }
+                """);
+        assertTrue(SourceTransformActionTimeline.matchesMissingAction(
+                maOnly, "90001", "90002", 0, "change_ma", "model_b", Map.of()));
+        assertFalse(SourceTransformActionTimeline.matchesMissingAction(
+                maOnly, "90002", "90001", 1, "change_ms", "model_b", Map.of()));
+
+        var both = SourceTransformActionTimeline.parseRoutedJsonForTest("""
+                {
+                  "schemaVersion": 1,
+                  "profiles": [],
+                  "withoutChangeMa": [
+                    { "source": "90001", "target": "90002", "model": "model_b" }
+                  ],
+                  "withoutChangeMs": [
+                    { "source": "90002", "target": "90001", "model": "model_b" }
+                  ]
+                }
+                """);
+        assertTrue(SourceTransformActionTimeline.matchesMissingAction(
+                both, "90002", "90001", 1, "change_ms", "model_b", Map.of("change_ma", "x")));
+        assertFalse(SourceTransformActionTimeline.matchesMissingAction(
+                both, "90002", "90001", 1, "change_ms", "model_b", Map.of("change_ms", "anim_ms")));
+        assertFalse(SourceTransformActionTimeline.matchesMissingAction(
+                both, "90002", "90001", 1, "change_ms", "other_model", Map.of()));
+
+        String conflictingMs = """
+                {
+                  "schemaVersion": 1,
+                  "profiles": [
+                    {
+                      "source": "90002",
+                      "target": "90001",
+                      "bank": 1,
+                      "carrier": "90002",
+                      "model": "model_b",
+                      "action": "change_ms",
+                      "animation": "anim_ms",
+                      "frames": 10,
+                      "commitBeforeAnimation": false,
+                      "controls": []
+                    }
+                  ],
+                  "withoutChangeMs": [
+                    { "source": "90002", "target": "90001", "model": "model_b" }
+                  ]
+                }
+                """;
+        assertThrows(IllegalStateException.class,
+                () -> SourceTransformActionTimeline.parseRoutedJsonForTest(conflictingMs));
+    }
 }

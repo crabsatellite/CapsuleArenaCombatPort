@@ -44,9 +44,21 @@ public final class SourceTransformActionTimeline {
                            int overlayEdgeCount,int overlayResolvedProfileCount,int overlayMissingProfileCount,
                            int overlayPlayrateProfileCount) {}
     private record RouteKey(String source, String target, int bank) {}
-    private record WithoutChangeMa(String source, String target, String model) {}
-    private record RoutedLibrary(int schemaVersion, List<Profile> profiles, List<WithoutChangeMa> withoutChangeMa) {}
-    private record RoutedTiming(Map<RouteKey, Profile> animations, Map<RouteKey, String> missingChangeMa) {}
+    private record WithoutChangeAction(String source, String target, String model) {}
+    private record RoutedLibrary(int schemaVersion, List<Profile> profiles, List<WithoutChangeAction> withoutChangeMa,
+                                 List<WithoutChangeAction> withoutChangeMs) {}
+    static final class RoutedTiming {
+        private final Map<RouteKey, Profile> animations;
+        private final Map<RouteKey, String> missingActions;
+
+        RoutedTiming(Map<RouteKey, Profile> animations, Map<RouteKey, String> missingActions) {
+            this.animations = animations;
+            this.missingActions = missingActions;
+        }
+
+        Map<RouteKey, Profile> animations() { return animations; }
+        Map<RouteKey, String> missingActions() { return missingActions; }
+    }
     private static final Map<String,Profile> PROFILES=load();
     private static final RoutedTiming ROUTED = loadRouted();
     private SourceTransformActionTimeline() {}
@@ -75,8 +87,24 @@ public final class SourceTransformActionTimeline {
     /** Bank zero commits first, then the original empty-animation Wait path can complete it. */
     public static boolean withoutChangeMa(String source, dev.capsulearena.data.UnitDefinition target, boolean alternate) {
         if (alternate || target == null) return false;
-        String model = ROUTED.missingChangeMa().get(new RouteKey(source, target.getUnitId(), 0));
-        return model != null && model.equals(target.getModelId()) && !target.getNamedAnimationIds().containsKey("change_ma");
+        return matchesMissingAction(ROUTED, source, target.getUnitId(), 0, "change_ma",
+                target.getModelId(), target.getNamedAnimationIds());
+    }
+
+    /** Bank one holds commit until Wait completes when the source model has no change_ms action. */
+    public static boolean withoutChangeMs(dev.capsulearena.data.UnitDefinition source, String targetUnitId, boolean alternate) {
+        if (!alternate || source == null || targetUnitId == null) return false;
+        return matchesMissingAction(ROUTED, source.getUnitId(), targetUnitId, 1, "change_ms",
+                source.getModelId(), source.getNamedAnimationIds());
+    }
+
+    static boolean matchesMissingAction(RoutedTiming routed, String sourceId, String targetId, int bank,
+                                        String action, String carrierModelId, Map<String, String> animations) {
+        if (routed == null || sourceId == null || targetId == null || carrierModelId == null || animations == null) {
+            return false;
+        }
+        String model = routed.missingActions().get(new RouteKey(sourceId, targetId, bank));
+        return model != null && model.equals(carrierModelId) && !animations.containsKey(action);
     }
 
     public static Map<String,Profile> profiles(){return PROFILES;}
@@ -98,43 +126,57 @@ public final class SourceTransformActionTimeline {
         try (var stream = dev.capsulearena.content.PrivateContentStreams.open(path)) {
             if (stream == null) return new RoutedTiming(Map.of(), Map.of());
             var library = new Gson().fromJson(new InputStreamReader(stream, StandardCharsets.UTF_8), RoutedLibrary.class);
-            if (library == null || library.schemaVersion() != 1 || library.profiles() == null
-                    || library.profiles().size() > 16384)
-                throw new IllegalStateException("invalid route clock table");
-            var profiles = new HashMap<RouteKey, Profile>();
-            for (var p : library.profiles()) {
-                if (p == null || !numericId(p.source()) || !numericId(p.target()) || p.source().equals(p.target())
-                        || p.bank() < 0 || p.bank() > 1 || p.commitBeforeAnimation() != (p.bank() == 0)
-                        || !(p.bank() == 0 ? "change_ma" : "change_ms").equals(p.action())
-                        || !(p.bank() == 0 ? p.target() : p.source()).equals(p.carrier())
-                        || p.frames() < 1 || p.animation() == null || p.animation().isBlank()
-                        || p.model() == null || p.model().isBlank() || p.controls() == null
-                        || p.controls().stream().anyMatch(c -> c == null || c.size() != 4 || c.get(2).getAsInt() != 17))
-                    throw new IllegalStateException("invalid exact form route clock");
-                var pair = get(p.source(), p.bank() != 0);
-                if (pair != null && pair.target().equals(p.target()) && !pair.equals(p))
-                    throw new IllegalStateException("route clock conflicts with an existing exact pair");
-                if (profiles.putIfAbsent(new RouteKey(p.source(), p.target(), p.bank()), p) != null)
-                    throw new IllegalStateException("duplicate exact form route clock");
-            }
-            var missing = new HashMap<RouteKey, String>();
-            if (library.withoutChangeMa() != null) {
-                if (library.withoutChangeMa().size() > 8192)
-                    throw new IllegalStateException("excessive empty-animation route declarations");
-                for (var route : library.withoutChangeMa()) {
-                    if (route == null || !numericId(route.source()) || !numericId(route.target())
-                            || route.source().equals(route.target()) || route.model() == null || route.model().isBlank())
-                        throw new IllegalStateException("invalid empty-animation route declaration");
-                    var key = new RouteKey(route.source(), route.target(), 0);
-                    var pair = get(route.source(), false);
-                    if (profiles.containsKey(key) || pair != null && pair.target().equals(route.target())
-                            || missing.putIfAbsent(key, route.model()) != null)
-                        throw new IllegalStateException("conflicting empty-animation route declaration");
-                }
-            }
-            return new RoutedTiming(Map.copyOf(profiles), Map.copyOf(missing));
+            return parseRoutedLibrary(library);
         } catch (java.io.IOException error) {
             throw new IllegalStateException("route clock table unavailable", error);
+        }
+    }
+
+    static RoutedTiming parseRoutedJsonForTest(String json) {
+        return parseRoutedLibrary(new Gson().fromJson(json, RoutedLibrary.class));
+    }
+
+    private static RoutedTiming parseRoutedLibrary(RoutedLibrary library) {
+        if (library == null || library.schemaVersion() != 1 || library.profiles() == null
+                || library.profiles().size() > 16384)
+            throw new IllegalStateException("invalid route clock table");
+        var profiles = new HashMap<RouteKey, Profile>();
+        for (var p : library.profiles()) {
+            if (p == null || !numericId(p.source()) || !numericId(p.target()) || p.source().equals(p.target())
+                    || p.bank() < 0 || p.bank() > 1 || p.commitBeforeAnimation() != (p.bank() == 0)
+                    || !(p.bank() == 0 ? "change_ma" : "change_ms").equals(p.action())
+                    || !(p.bank() == 0 ? p.target() : p.source()).equals(p.carrier())
+                    || p.frames() < 1 || p.animation() == null || p.animation().isBlank()
+                    || p.model() == null || p.model().isBlank() || p.controls() == null
+                    || p.controls().stream().anyMatch(c -> c == null || c.size() != 4 || c.get(2).getAsInt() != 17))
+                throw new IllegalStateException("invalid exact form route clock");
+            var pair = get(p.source(), p.bank() != 0);
+            if (pair != null && pair.target().equals(p.target()) && !pair.equals(p))
+                throw new IllegalStateException("route clock conflicts with an existing exact pair");
+            if (profiles.putIfAbsent(new RouteKey(p.source(), p.target(), p.bank()), p) != null)
+                throw new IllegalStateException("duplicate exact form route clock");
+        }
+        var missing = new HashMap<RouteKey, String>();
+        registerMissingActions(library.withoutChangeMa(), 0, profiles, missing);
+        registerMissingActions(library.withoutChangeMs(), 1, profiles, missing);
+        return new RoutedTiming(Map.copyOf(profiles), Map.copyOf(missing));
+    }
+
+    private static void registerMissingActions(List<WithoutChangeAction> routes, int bank,
+                                               Map<RouteKey, Profile> profiles, Map<RouteKey, String> missing) {
+        if (routes == null) return;
+        if (routes.size() > 8192)
+            throw new IllegalStateException("excessive empty-animation route declarations");
+        boolean alternate = bank != 0;
+        for (var route : routes) {
+            if (route == null || !numericId(route.source()) || !numericId(route.target())
+                    || route.source().equals(route.target()) || route.model() == null || route.model().isBlank())
+                throw new IllegalStateException("invalid empty-animation route declaration");
+            var key = new RouteKey(route.source(), route.target(), bank);
+            var pair = get(route.source(), alternate);
+            if (profiles.containsKey(key) || pair != null && pair.target().equals(route.target())
+                    || missing.putIfAbsent(key, route.model()) != null)
+                throw new IllegalStateException("conflicting empty-animation route declaration");
         }
     }
 
