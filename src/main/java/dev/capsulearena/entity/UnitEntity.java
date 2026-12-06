@@ -16222,8 +16222,10 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         if (level().isClientSide || attackFSM == null || originalOwner == this
                 || originalOwner.level() != level() || !isAlive() || !isValidCombatTarget(target)) return false;
         var bank = SourceWeaponBank.resolveActorBank(originalOwner.sourceWeaponBanks.values(), origin);
-        if (bank == null || bank.slot(origin.slot()).getDeliveryKind() != WeaponDeliveryKind.FUNNEL) return false;
+        if (bank == null) return false;
         var slot = bank.slot(origin.slot());
+        var deliveryKind = slot.getDeliveryKind();
+        if (deliveryKind != WeaponDeliveryKind.FUNNEL && deliveryKind != WeaponDeliveryKind.REMOTE_MELEE) return false;
         // CFunnelFSM keeps creator at +B2C (63FF76/63FF7C); 693F00 reads
         // its live attack/type/ID even after OBJ_MSG 5E retargets the actor.
         // The server remaps HP/SP attribution, not these packet inputs.
@@ -16233,7 +16235,7 @@ public class UnitEntity extends Mob implements PlayerRideableJumping {
         var reaction = new SourceHitReactionProfile(origin.weaponId(), hitType, hurtTypeRaw,
                 stunBaseRaw, stunFinalRaw, stunBaseRaw, SourceUnitHurtState.NORMAL, 0, false,
                 knockbackRaw, impactEffectPath, "source-a2a-stolen-original-weapon-remapped-pilot",
-                hurtTypeRaw,SourceHitReactionProfile.actorCommandSource(WeaponDeliveryKind.FUNNEL));
+                hurtTypeRaw,SourceHitReactionProfile.actorCommandSource(deliveryKind));
         applyCombatHits(List.of(new CombatHit(target, damage, knockbackDirectionTo(target),
                 sourceHitPushVelocity(target, knockbackRaw, hitType), reaction, false, null, slot,originalOwner.sourceAttackFeedbackSnapshot(),packet)));
         return true;
