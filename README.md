@@ -20,6 +20,11 @@ Use Java 21. Use a C compiler on PATH to build the bundled Lua runtime. Build th
 .\gradlew.bat jar
 ```
 
+## Photon shader compatibility
+
+If rounded unit surfaces show triangular patches in Iris, use the optional
+[Photon compatibility tool](tools/photon/README.md) to generate a separate shader pack.
+
 ## Install content
 
 With no external packs configured, the framework JAR loads its 4 bundled
